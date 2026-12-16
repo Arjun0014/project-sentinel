@@ -87,6 +87,21 @@ reproduced yet, so none of this is a proven cause.
   offset the wheel has already left. That is gone; whether it was the cause is not shown.
 - The app does not reset the scroll on a redraw by itself. It does follow the end after a reply with `follow_end`.
 
+**Looked into further on 16 December (2.0, branch `sentinel-2.0-desktop`), still not reproduced.** With `tools/desktop-wire`, against a
+real Claude Code 2.1.348:
+
+- `Pane` is not among the sites whose page is kept on a redraw (the set `E$`): **each row scrolled asks for a redraw, and each redraw
+  replaces the panel's whole tree.** While a pointer is down in the pane the app holds its redraws, which fits the owner's words that
+  dragging the scrollbar helps for a while. That this is the cause is not shown.
+- The engine answers a wheel's report with the row it was sent, also for reports that overlap, that come late or that start from a row it
+  does not hold. It names another row only past the end of the page as reported, or after a plugin's own scroll.
+- In a real Chromium with the app's scroller and its full swap: never pulled back at 0 to 400 ms of delay, on the Dashboard and on
+  Operations. **It went back where the page became shorter under the wheel near its end** (623 to 594 px, figures changing meanwhile).
+- `$.ui.scroll({ to: { key } })` lands on Desktop only for what the app lists, its buttons (`data-press-key`): our scroll to a card's
+  key (`cardKey`) is refused there each time, three tries. A card's information mark (`help-<card>`) is a button and would do.
+- The app keeps a focused control in view after each redraw while `focusRequestedId` names the pane (it was opened with `focus`) and no
+  wheel has moved it since. Not modelled in the lab: the next thing to look at, with the app itself.
+
 Next: in a disposable Desktop chat, trace `ui.scroll` (offset sent, the answer, `bodyRows`, `contentRows`) with a hook that
 only passes it on, scroll at the top, middle and bottom, idle and during a turn.
 
