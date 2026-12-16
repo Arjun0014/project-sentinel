@@ -16,7 +16,7 @@ import { clip, spaced } from '../primitives'
 import { glassUi } from './elements'
 import * as draw from './ink'
 import type { Icon } from './ink'
-import { type Action, type Tile, actions, allClear, art, calm, cards, layer, leadRow, lift, notice, panel, pill, ruled, span, tiles } from './parts'
+import { type Action, type Tile, actions, allClear, art, calm, cards, layer, leadRow, lift, more, notice, panel, pill, ruled, span, tiles } from './parts'
 
 /** A state in one word, for its pill; the words beside it say the rest. */
 const STATE_WORD: Record<HudState, string> = {
@@ -49,7 +49,7 @@ function nextSteps(kit: Kit, g: GlanceModel, pane: PaneShell): Action[] {
 }
 
 function hero(kit: Kit, g: GlanceModel, pane: PaneShell): RenderElement {
-  const { Box, Text } = glassUi(kit)
+  const { Box, Text, Button } = glassUi(kit)
   const s = g.session
   const line = g.headline
   const look = draw.STATE_HUE[line.state]
@@ -69,6 +69,8 @@ function hero(kit: Kit, g: GlanceModel, pane: PaneShell): RenderElement {
   const used = ctx.tokens === null ? 'no reading yet' : `${about}${fmt.tokens(ctx.tokens)}${ctx.window === null ? '' : ` of ${fmt.tokens(ctx.window)}`}`
   const share100 = ctx.pct === null ? '—' : `${about}${ctx.pct}%`
   const isLive = look.isLive && g.isAnimated
+  const openContext = (): void => kit.actions.setTab('context', 'now')
+  const told = `Context ${ctx.pct === null ? 'not read yet' : `${share100} used, ${used}`}${mark > 0 ? `; hands off at ${Math.round(mark * 100)}%` : ''}`
   const meta = spaced(kit, [
     isCalm ? null : name,
     s.run === null ? null : `Session ${s.index}`,
@@ -83,7 +85,10 @@ function hero(kit: Kit, g: GlanceModel, pane: PaneShell): RenderElement {
         {lift(kit)}
         <Box flexDirection="row" alignItems="center" gap="md">
           <Box flexDirection="column" flexGrow={isSpread ? 0 : 1} flexShrink={1} minWidth={0} gap="sm" {...(isSpread ? { width: '56%' } : {})}>
-            <Box flexDirection="row">{pill(kit, STATE_WORD[line.state], look.hue, { isOn: true, isPulsing: isLive })}</Box>
+            <Box flexDirection="row" alignItems="center" columnGap={1}>
+              {pill(kit, STATE_WORD[line.state], look.hue, { isOn: true, isPulsing: isLive })}
+              {more(kit, { key: 'mission-link', label: 'Run', onPress: () => kit.actions.setTab('run', 'mission') })}
+            </Box>
             <Box flexDirection="column">
               <Text size="title" weight="bold" maxLines={2}>
                 {isCalm ? name : line.text}
@@ -124,11 +129,20 @@ function hero(kit: Kit, g: GlanceModel, pane: PaneShell): RenderElement {
             )}
           </Box>
           {isSpread ? <Box flexGrow={1} /> : null}
-          {hasDial ? art(kit, draw.dial(share, mark, share100, used, ctx.tone, size), size, size, `Context ${ctx.pct === null ? 'not read yet' : `${share100} used, ${used}`}${mark > 0 ? `; hands off at ${Math.round(mark * 100)}%` : ''}`) : null}
+          {hasDial ? (
+            <Box key="dial" flexShrink={0}>
+              <Button key="vitals-link" label={told} plain onPress={openContext}>
+                <Box>{art(kit, draw.dial(share, mark, share100, used, ctx.tone, size), size, size)}</Box>
+              </Button>
+            </Box>
+          ) : null}
         </Box>
         {hasDial ? null : (
           <Box flexDirection="column" gap="xs">
-            <Text>{`Context ${share100} · ${used}`}</Text>
+            <Box flexDirection="row" alignItems="center" justifyContent="space-between" columnGap={2}>
+              <Text>{`${share100} · ${used}`}</Text>
+              {more(kit, { key: 'vitals-link', label: 'Context', onPress: openContext })}
+            </Box>
             {span(kit, draw.bar(share, mark, ctx.tone === 'bad' ? 'red' : ctx.tone === 'warn' ? 'amber' : 'sky', 12), 12, 'Context used')}
           </Box>
         )}

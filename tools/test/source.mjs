@@ -11,6 +11,7 @@
 // 3. No `get`/`set` accessors: the directory warns that they run code when merely read.
 // 4. No test files and no system files in the plugin folder: the directory scans every file in it.
 // 5. Every Client names its surface module with a fixed string in the JSX element itself.
+// 6. Nothing touches the session's theme (`$.theme`): it is the look of the person's whole app, and one stands at a time.
 
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -65,6 +66,8 @@ for (const file of files) {
   for (const m of code.matchAll(/^\s*(?:(?:public|private|protected|static|readonly)\s+)*(get|set)\s+[A-Za-z_$][\w$]*\s*\(/gm)) {
     report(file, lineOf(code, m.index), `a ${m[1]} accessor (runs code when merely read); use a method`)
   }
+
+  for (const m of code.matchAll(/\$\s*(?:\?\.|\.)\s*theme\b|\$\[\s*['"]theme/g)) report(file, lineOf(code, m.index), 'the session\'s theme is the person\'s: the panel draws its own ground (docs/DESIGN.md)')
 
   for (const m of code.matchAll(/<([A-Za-z_$][\w$.]*\b)?Client\b([^>]*)>/g)) {
     if (!/\bmodule\s*=\s*"\.\/[^"]+\.(tsx|ts|jsx|js|mjs)"/.test(m[2])) report(file, lineOf(code, m.index), 'a Client without a fixed module path in the element')
