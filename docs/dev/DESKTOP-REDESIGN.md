@@ -100,7 +100,7 @@ in the glass, each with a design of its own, the decisions ours; **the wheel fau
 ## Where it stands
 
 **Every page is built** (17 December, session 11): Run, Context, Agents, Runtime, Security, Extensions, Settings, each with the lead
-the table below decided, on the branch `sentinel-2.0-desktop`, **not merged yet**. `tests/glass.test.ts` holds every page to the rules:
+the table below decided, built on the branch `sentinel-2.0-desktop` and merged into `sentinel-2.0` on 17 December. `tests/glass.test.ts` holds every page to the rules:
 each control of the plain page, 36 to 260 columns, one loud button, under 50 pictures, also in a crowded scene with everything on and
 open. Seen in the app's own pane code from made-up data (`tools/desktop-wire/gallery.mjs`), at 690 and 1400 px, dark and light.
 Run → Mission, Context → Now and Runtime → Activity were also drawn from a live Claude Code in the lab (`look.mjs`), right.
@@ -171,7 +171,7 @@ control keeps its key and its action. The glass forms go in a new `desk/shared.t
 
 ## What is left, in order
 
-1. What "Where it stands" says is not done.
+1. The owner's word on the pages and the status bar they have not seen yet.
 2. **The scroll fault, last, as the owner asked.** They still see it with the pilot. [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only)
-   has all that was tried. Ask them then for *Panel scrolled* from `/cr diagnostics`, typed right after it happened in a chat that draws the pilot.
+   has all that was tried. Ask them then for *Panel scrolled* from `/cr diagnostics`, typed in a chat that draws the new look (it keeps a pull by itself since session 12).
    No session can be given control of the Claude app's window.
