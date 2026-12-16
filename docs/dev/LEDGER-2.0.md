@@ -35,13 +35,13 @@ publish or release without the owner's review. Each line here is done and tested
 | The real terminal: every section at 150 columns, the main ones at 80, 100 and 200, the wheel, clicks, pickers, the three bar sizes, Kit, an agent, a finding, the cache question, handoffs by hand and by itself | `.build/desk` (scripts below) | pictures in `docs/images`, the rest in `.build/desk/walk` |
 | The regression matrix | [REGRESSION-2.0.md](REGRESSION-2.0.md) | read against the tests |
 | The final report; going back to 1.8 | [REPORT-2.0.md](REPORT-2.0.md) | 1.8.0's own code run over a store 2.0 wrote |
-| Desktop's own look, as a pilot: the frame, Dashboard, Run → Operations (branch `sentinel-2.0-desktop`) | `ui/desk/*`; facts shared through `ui/pane/dashboard.tsx`, `operations.tsx` | `glass.test.ts`; the preview in both themes; every page on the other surfaces the same before and after. **Not seen in the app** |
+| Desktop's own look on every page of the panel (branch `sentinel-2.0-desktop`, not merged since the pilot; the status bar and the minimized panel are left) | `ui/desk/*`; facts shared through the pages in `ui/pane/` | `glass.test.ts`; the preview in both themes; every page on the other surfaces the same before and after. **Not seen in the app** |
 | The Desktop side without the app | `tools/desktop-wire` | a real CLI 2.1.348 attached to as the app attaches; the app's own pane code and styles in a Chromium; a real wheel |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Not done
 
-- **The Desktop look is approved** (17 December, after the owner tried the pilot), and built for the frame, the Dashboard and Run → Operations.
+- **The Desktop look is approved** (17 December, after the owner tried the pilot), and built for every page of the panel; the status bar and the minimized panel are left.
   Every other page is still plain cards. The plan for each, and the owner's words: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
 - **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
   build in a worktree of its own. A conversation keeps the version it was started with: on 17 December this one, open since the 16th at

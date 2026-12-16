@@ -61,10 +61,13 @@ The rules are in [DESIGN.md](../DESIGN.md#desktop-sentinel-glass). The code is `
 | `elements.ts` | The element table as 2.1.337 takes it, typed (the declarations laid here are an older engine's) |
 | `parts.tsx` | `isGlass` (the gate), layers, cards, tiles, rows, buttons, notices, help behind a mark |
 | `shell.tsx` | The frame: ground, sign, sections beside or above the page, the views, the profile |
-| `dashboard.tsx`, `operations.tsx` | The two pilot pages |
+| `shared.tsx`, `cards.ts` | The shared parts of every page in the glass (`Kit.glass`), and each card's sign and hue by its key |
+| `lead.tsx`, `figures.ts` | The card that leads a page, rings, paths of stops; the sections' signs and the charts, as SVG source |
+| `dashboard.tsx`, `operations.tsx`, `run.tsx`, `context.tsx`, `agents.tsx`, `runtime.tsx`, `security.tsx`, `extensions.tsx`, `settings.tsx` | The pages that have a layout of their own. Agents → Policy, Security → Rules and Exceptions, Settings → Behavior and Notifications are the plain pages, in the shared parts |
 
-Their facts, words, choices and actions come from `ui/pane/dashboard.tsx` and `ui/pane/operations.tsx`, which the terminal draws from too.
-The other sections keep their plain cards on the new ground until the pilot is approved.
+Their facts, words, choices and actions come from the pages in `ui/pane/`, which the terminal draws from too.
+
+Of the pilot (the frame, the Dashboard, Run → Operations):
 
 Checked: 60, 78, 90, 158 and 170 columns in the preview, dark, the Dashboard also light (78 and 158 are the owner's own widths); every page at
 36 to 260 columns by `tests/glass.test.ts`; every control of the plain pages is on the glass ones; every page on the terminal, VS Code and
@@ -100,8 +103,8 @@ the table below decided, on the branch `sentinel-2.0-desktop`, **not merged yet*
 each control of the plain page, 36 to 260 columns, one loud button, under 50 pictures, also in a crowded scene with everything on and
 open. The terminal, VS Code and the phones draw as before (560 drawings compared, the same but for measured times and ids).
 Seen in the app's own pane code from made-up data (`tools/desktop-wire/gallery.mjs`), at 690 and 1400 px, Context also light.
-**Not done:** the status bar and the minimized panel; every page in light; a live session in the lab (`look.mjs`) since the pages
-changed; the README's pictures and the changelog; the merge.
+Run → Mission, Context → Now and Runtime → Activity were also drawn from a live Claude Code in the lab (`look.mjs`), right.
+**Not done:** the status bar and the minimized panel; the other pages looked at in light; the README's pictures; the merge.
 
 ## The plan (decided from reading every page; built but for the status bar)
 
@@ -165,7 +168,7 @@ control keeps its key and its action. The glass forms go in a new `desk/shared.t
 
 ## What is left, in order
 
-1. The plan above.
+1. What "Where it stands" says is not done.
 2. **The scroll fault, last, as the owner asked.** They still see it with the pilot. [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only)
    has all that was tried. Ask them then for *Panel scrolled* from `/cr diagnostics`, typed right after it happened in a chat that draws the pilot.
    No session can be given control of the Claude app's window.

@@ -23,9 +23,11 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   sets the sections beside the page and its cards in two columns. Controls keep their keys.
 - **The panel is drawn again only when something it shows changed.** It was drawn again at every reading of the machine,
   every two seconds, whichever page was open. (Whether that is why the wheel sometimes pulls back on Desktop is not proven.)
-- **The panel on Claude Desktop has a look of its own** (from Claude Code 2.1.337), so far for its frame, the Dashboard and Run →
-  Operations: glass in each section's color over a lit ground, the run with its context as a dial, the cache, the plan and the machine as
-  tiles, one loud button, and routine explanations behind an information mark that opens on hover or by a press. It follows the app's
+- **The panel on Claude Desktop has a look of its own** (from Claude Code 2.1.337): glass in each section's color over a lit ground, a
+  card that leads each page and answers its question at a glance, one loud button, and routine explanations behind an information mark that
+  opens on hover or by a press; what costs, deletes or is held back stays in sight. The context is a dial, the cache's time a ring and Keep
+  warm's a line; the handoff is three stages, milestones and checkpoints are paths, agents hang under the one that started them, the
+  processor and the memory are rings with their last minutes. It follows the app's
   light or dark theme and never sets one. The terminal, VS Code, the phones and older versions keep theirs. Every control is where it was.
   Icons that stand together are one picture, and lights and hover labels are none: the app reads each picture again at every redraw.
 - **`/cr diagnostics` on Claude Desktop also says where the panel stood** while it was scrolled last, row by row, for the wheel that at times
