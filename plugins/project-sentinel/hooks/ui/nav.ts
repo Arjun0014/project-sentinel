@@ -18,7 +18,7 @@
 import type { TabId } from '../../types'
 import { ACCENT } from './theme'
 
-export type AtomKey = 'glance' | 'live' | 'resources' | 'runtime' | 'chain' | 'activity' | 'permissions' | 'ops' | 'history'
+export type AtomKey = 'glance' | 'live' | 'resources' | 'runtime' | 'extensions' | 'chain' | 'activity' | 'permissions' | 'ops' | 'history'
 
 export type View = { id: string; label: string; needs: readonly AtomKey[] }
 
@@ -41,7 +41,8 @@ export const SECTIONS: readonly Section[] = [
   ]),
   section('agents', 'Agents', [
     { id: 'now', label: 'Now', needs: ['ops'] },
-    { id: 'policy', label: 'Policy', needs: ['live'] },
+    { id: 'policy', label: 'Policy', needs: ['live', 'ops'] },
+    { id: 'access', label: 'Access', needs: ['extensions'] },
   ]),
   section('runtime', 'Runtime', [
     { id: 'activity', label: 'Activity', needs: ['activity', 'runtime'] },
@@ -51,7 +52,14 @@ export const SECTIONS: readonly Section[] = [
     { id: 'log', label: 'Tool log', needs: ['activity'] },
   ]),
   section('security', 'Security', [{ id: 'permissions', label: 'Permissions', needs: ['permissions'] }]),
-  section('extensions', 'Extensions', [{ id: 'overview', label: 'Overview', needs: ['history'] }]),
+  section('extensions', 'Extensions', [
+    { id: 'overview', label: 'Overview', needs: ['extensions', 'history'] },
+    { id: 'skills', label: 'Skills', needs: ['extensions'] },
+    { id: 'servers', label: 'Servers', needs: ['extensions'] },
+    { id: 'plugins', label: 'Plugins', needs: ['extensions'] },
+    { id: 'tools', label: 'Tools', needs: ['extensions'] },
+    { id: 'packs', label: 'Packs', needs: ['extensions'] },
+  ]),
   section('settings', 'Settings', [
     { id: 'behavior', label: 'Behavior', needs: ['live'] },
     { id: 'profiles', label: 'Profiles', needs: [] },

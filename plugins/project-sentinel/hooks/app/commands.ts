@@ -47,6 +47,8 @@ const HELP = [
   '  /cr models on|off · <kind> agent|session|haiku|sonnet|opus|fable · type <agent-type> <model>|clear',
   '  /cr advisor [model|off]   Claude Code’s advisor: what it is set to, whether it was consulted; sets it with /advisor',
   '  /cr style standard|brief|ste|mission|quest   how Claude writes to you',
+  '  /cr extensions            what Claude has access to here · hide|show|light|manual|pin|unpin|hold|unhold <name> · now|drop|undo',
+  '  /cr pack [name]           capability packs, or use one · /cr pack save <name>',
   '  /cr services              the servers of this project that listen on a port · /cr tasks: what runs in the background',
   '  /cr journal               what happened in this run, newest first',
   '  /cr checkpoint [words]    record how the run stands · /cr checkpoints: the list · /cr checkpoint C-3 [continue]',

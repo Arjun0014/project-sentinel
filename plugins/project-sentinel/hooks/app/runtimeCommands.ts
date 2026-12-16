@@ -1,6 +1,6 @@
 /**
- * The Runtime section as commands: `/cr services`, `/cr tasks`, `/cr journal`, `/cr checkpoint`, `/cr checkpoints`. They
- * answer in words, so they work where no panel is drawn; null for a word that is not theirs.
+ * The 2.0 sections as commands: `/cr services`, `/cr tasks`, `/cr journal`, `/cr checkpoint`, `/cr checkpoints`,
+ * `/cr extensions`, `/cr pack`. They answer in words, so they work where no panel is drawn; null for a word that is not theirs.
  */
 
 import * as fmt from '../core/format'
@@ -19,6 +19,13 @@ export async function runtimeCommand(rt: Runtime, args: string, words: readonly 
       return { text: journalText(rt) }
     case 'checkpoints':
       return { text: checkpointsText(rt) }
+    case 'extensions':
+    case 'extension':
+    case 'ext':
+      return { text: await extensionsText(rt, args, words) }
+    case 'pack':
+    case 'packs':
+      return { text: await packText(rt, args, words) }
     case 'checkpoint': {
       const found = a1 === undefined ? null : rt.checkpoints.find(a1)
       if (found !== null && a2 === undefined) return { text: await rt.checkpoints.text(found) }
@@ -69,4 +76,50 @@ function checkpointsText(rt: Runtime): string {
   const list = [...rt.checkpoints.list()].reverse()
   if (list.length === 0) return 'No checkpoint in this run yet: one is taken at each handoff and verified milestone, or with /cr checkpoint.'
   return ['◆ Checkpoints, newest first', ...list.map(c => `  ${c.id.padEnd(5)} ${fmt.when(c.at, Date.now())}  session ${c.session}  ${c.done}/${c.total}  ${c.why}`), 'See one: /cr checkpoint C-1'].join('\n')
+}
+
+const EXT_USAGE = 'Usage: /cr extensions [hide|show|light|manual|pin|unpin|hold|unhold <name>] · now · drop · undo'
+
+async function extensionsText(rt: Runtime, args: string, words: readonly string[]): Promise<string> {
+  const x = rt.extensions
+  await x.refresh()
+  const verb = words[1]
+  if (verb === 'now') return x.now()
+  if (verb === 'drop' || verb === 'cancel') return x.drop()
+  if (verb === 'undo') return x.undo()
+  if (verb !== undefined && verb !== 'list') {
+    const name = args.trim().split(/\s+/).slice(2).join(' ').replace(/^\//, '').toLowerCase()
+    if (name === '' || !['hide', 'off', 'show', 'auto', 'light', 'manual', 'pin', 'unpin', 'hold', 'unhold'].includes(verb)) return EXT_USAGE
+    const found = x.rows.filter(r => r.kind !== 'plugin' && (r.name.toLowerCase() === name || r.id.toLowerCase() === name))
+    const row = found[0] ?? x.rows.find(r => r.kind !== 'plugin' && r.name.toLowerCase().includes(name))
+    if (row === undefined) return `Claude Code lists no server, skill or tool named “${name}” here.`
+    if (row.isManaged) return `${row.name} is set by your organization.`
+    if (row.kind === 'skill' && row.isWholePlugin) return `/${row.name} comes with its plugin: turn the plugin off in /plugin.`
+    const needs = verb === 'hold' || verb === 'unhold' ? 'servers' : row.kind === 'skill' ? 'skills' : 'tools'
+    if (verb !== 'pin' && verb !== 'unpin' && !x.can(needs)) return `This Claude Code does not honour that choice: it needs ${x.view().since[needs]} or newer.`
+    if (verb === 'pin' || verb === 'unpin') return x.pin(row.id, verb === 'pin')
+    if (verb === 'hold' || verb === 'unhold') return row.kind === 'mcp' ? x.hold(row.id, verb === 'hold') : 'Only a server can be held.'
+    if ((verb === 'light' || verb === 'manual') && row.kind !== 'skill') return `${row.name} is offered or hidden; light and manual are for skills.`
+    return x.set(row.id, verb === 'hide' || verb === 'off' ? 'off' : verb === 'light' ? 'light' : verb === 'manual' ? 'manual' : 'auto')
+  }
+  const v = x.view()
+  const line = (r: (typeof v.servers)[number]) => `  ${(r.kind === 'skill' ? `/${r.name}` : r.name).slice(0, 34).padEnd(35)} ${r.visibility === 'auto' ? '' : `${r.visibility} · `}${r.state === null ? '' : `${r.state} · `}${r.tools === null ? '' : `${fmt.plural(r.tools, 'tool')} · `}${r.uses > 0 ? `used ${r.uses}×` : 'not used here'}${r.isPinned ? ' · pinned' : ''}`
+  const top = <T,>(list: readonly T[], n: number): readonly T[] => list.slice(0, n)
+  return [
+    `◆ Extensions · ${fmt.plural(v.counts.mcp, 'server')}, ${fmt.plural(v.counts.skill, 'skill')}, ${fmt.plural(v.counts.plugin, 'plugin')}`,
+    ...(v.servers.length === 0 ? [] : ['Servers', ...top(v.servers, 20).map(line)]),
+    ...(v.skills.length === 0 ? [] : ['Skills', ...top(v.skills, 20).map(line)]),
+    ...(v.skills.length > 20 ? [`  … ${v.counts.skill - 20} more`] : []),
+    ...(v.recommendations.length === 0 ? [] : ['Suggested', ...v.recommendations.map(r => `  ${r.text}: ${r.why}`)]),
+    v.pending.items.length === 0 ? EXT_USAGE : `Waits for the next fresh context: ${v.pending.items.map(i => `${i.label} ${i.from} → ${i.to}`).join('; ')}. /cr extensions now, or drop.`,
+  ].join('\n')
+}
+
+async function packText(rt: Runtime, args: string, words: readonly string[]): Promise<string> {
+  const x = rt.extensions
+  await x.refresh()
+  if (words[1] === 'save') return x.savePack(args.trim().split(/\s+/).slice(2).join(' '))
+  const name = args.trim().split(/\s+/).slice(1).join(' ')
+  if (name !== '') return x.applyPack(name)
+  return ['◆ Capability packs', ...x.view().packs.map(p => `  ${p.id.padEnd(14)} ${p.name}${p.isActive ? ' (in use)' : p.isSuggested ? ' (fits this run)' : ''}: ${p.tagline}`), 'Use one: /cr pack <name> · save the choices as they are: /cr pack save <name>'].join('\n')
 }

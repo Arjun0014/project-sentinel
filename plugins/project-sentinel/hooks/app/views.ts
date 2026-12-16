@@ -18,6 +18,7 @@ import type {
   MissionView,
   ChainView,
   EvidenceRowView,
+  ExtensionsView,
   FocusModel,
   HistoryView,
   HudAlert,
@@ -884,6 +885,9 @@ export function chainOf(rt: Runtime): ChainView {
 
 /** Runtime: Claude's background tasks, the ports its servers listen on, the run's journal. */
 export const runtimeOf = (rt: Runtime): RuntimeView => ({ tasks: rt.services.taskRows(), log: rt.ui.runtime.log, services: rt.services.servicesView(), journal: rt.journal.view() })
+
+/** Extensions: what Claude is offered in this project, and the person's choices about it. */
+export const extensionsOf = (rt: Runtime): ExtensionsView => rt.extensions.view()
 
 /** The calls the tool log's search and filter leave, newest first. */
 function callsOf(rt: Runtime): { items: ActivityItem[]; found: number } {

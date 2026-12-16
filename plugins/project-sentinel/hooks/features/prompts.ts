@@ -390,6 +390,8 @@ export function continuationContext(input: {
   earlyTools?: readonly string[]
   /** Servers of this project that listen now and that no task above stands for ("http://localhost:5173 (node, since 14:02)"). */
   services?: readonly string[]
+  /** Extensions the person pinned for this project ("/review", "github server"). */
+  pinned?: readonly string[]
 }): string {
   const run = input.runNumber === null ? '' : ` (Control Room run #${input.runNumber}, session ${input.sessionNumber})`
   const lines = [
@@ -398,6 +400,8 @@ export function continuationContext(input: {
   ]
   const left = leftRunningText(input.leftRunning ?? [])
   if (left !== null) lines.push(left)
+  const pinned = input.pinned ?? []
+  if (pinned.length > 0) lines.push(`The user keeps these at hand for this project: ${pinned.join(', ')}. Prefer them where they fit the work; none needs to be used.`)
   const services = input.services ?? []
   if (services.length > 0) lines.push(`Already listening for this project: ${services.join('; ')}. Use ${services.length === 1 ? 'it' : 'them'} instead of starting another.`)
   if (input.stale !== undefined && input.stale !== null) lines.push(input.stale)

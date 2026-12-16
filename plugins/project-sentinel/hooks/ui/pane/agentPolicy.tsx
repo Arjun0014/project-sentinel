@@ -5,11 +5,12 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { AgentModelChoice, LiveModel, PaneModel, PaneShell } from '../../../types'
+import type { AgentModelChoice, ExtensionsView, LiveModel, OpsView, PaneModel, PaneShell } from '../../../types'
 import { AGENT_CATEGORIES } from '../../core/settings'
 import { CATEGORY_LABEL as AGENT_CATEGORY_LABEL, SUGGESTED as SUGGESTED_AGENT_MODELS } from '../../features/agentModels'
+import * as fmt from '../../core/format'
 import type { Kit } from '../kit'
-import { card, link, listItem, note, picker, row, stepper, switchControl, twoUp } from '../primitives'
+import { card, emptyState, link, listItem, note, picker, row, stepper, switchControl, twoUp } from '../primitives'
 import { G } from '../theme'
 
 const AGENT_HINT: Record<string, string> = {
@@ -68,7 +69,8 @@ export function modelName(id: string): string {
   return m[2] === undefined ? family : `${family} ${m[2]}${m[3] === undefined ? '' : `.${m[3]}`}`
 }
 
-export function agentPolicyPage(kit: Kit, pane: PaneShell, live: LiveModel | undefined): RenderElement {
+export function agentPolicyPage(kit: Kit, pane: PaneShell, live: LiveModel | undefined, ops: OpsView | undefined): RenderElement {
+  const bounds = ops?.agentLimits ?? null
   if (live === undefined) return note(kit, 'Loading…', 'agent-policy-loading')
   const s = pane.settings
   const u = kit.actions.update
@@ -78,6 +80,7 @@ export function agentPolicyPage(kit: Kit, pane: PaneShell, live: LiveModel | und
         title: 'What Claude may start',
         aside: live.agents.running.length > 0 ? `${live.agents.running.length} running` : undefined,
         link: { label: 'See what is running', onPress: () => kit.actions.openAgents() },
+        footer: bounds === null ? undefined : `Claude Code’s own bounds: ${bounds.concurrent} at once, ${bounds.depth === 1 ? 'no agent starts another' : `nested ${bounds.depth} deep`}${bounds.isBackgroundEnabled ? '' : ', none in the background'}.`,
         rows: k => [
           row(k, {
             key: 'sa-mode',
@@ -176,4 +179,39 @@ export function agentPolicyPage(kit: Kit, pane: PaneShell, live: LiveModel | und
     k => [allowedCard(k)],
     k => [modelsCard(k)],
   )
+}
+
+// ---------------------------------------------------------------------------
+// Access
+
+/**
+ * Agents → Access: what one kind of agent may not use, on top of what is hidden from everyone here. An agent starts a
+ * fresh context of its own, so a limit holds from the next one it starts and costs the main cache nothing.
+ */
+export function agentAccessPage(kit: Kit, x: ExtensionsView | undefined): RenderElement {
+  if (x === undefined) return note(kit, 'Loading…', 'agent-access-loading')
+  const limitedOf = (c: string): number => x.agents.limited.find(l => l.kind === c)?.n ?? 0
+  const label = AGENT_CATEGORY_LABEL[x.agents.kind as keyof typeof AGENT_CATEGORY_LABEL] ?? x.agents.kind
+  const subject = [...x.servers, ...x.tools].filter(r => r.visibility !== 'off')
+  return card(kit, {
+    key: 'agent-access',
+    title: 'What agents may use',
+    aside: x.agents.limited.length === 0 ? 'no limits' : `${fmt.plural(x.agents.limited.length, 'kind')} limited`,
+    footer: 'Only ever less than Claude itself has, and within Claude Code’s own permissions. A kind is told from the agent’s type and the words of its task.',
+    rows: k => [
+      x.can.tools ? null : note(k, `Limiting agents needs Claude Code ${x.since.tools} or newer.`, 'access-old', 'warn'),
+      row(k, {
+        key: 'access-kind',
+        label: 'Kind of agent',
+        control: picker(k, { key: 'access-kind', value: x.agents.kind, options: AGENT_CATEGORIES.map(c => ({ value: c, label: AGENT_CATEGORY_LABEL[c], ...(limitedOf(c) === 0 ? {} : { hint: `${limitedOf(c)} kept from it` }) })), onSelect: v => k.actions.accessKind(v) }),
+      }),
+      ...(x.can.tools
+        ? subject.map(r => {
+            const isOff = x.agents.off.includes(r.id)
+            return row(k, { key: `access-${r.id}`, label: r.name, subtitle: r.kind === 'mcp' ? (r.tools === null ? 'MCP server' : `MCP server · ${fmt.plural(r.tools, 'tool')}`) : 'Claude Code’s own tool', isDim: isOff, control: switchControl(k, { key: `access-${r.id}`, isOn: !isOff, onPress: () => k.actions.accessSet(x.agents.kind, r.id, !isOff) }) })
+          })
+        : []),
+      x.can.tools && subject.length === 0 ? emptyState(k, x.at === null ? 'Reading what Claude Code lists…' : `Nothing optional is offered, so there is nothing to keep from ${label} agents.`, 'access-none') : null,
+    ],
+  })
 }

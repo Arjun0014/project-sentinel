@@ -867,6 +867,58 @@ export type CheckpointView = {
 }
 
 // ---------------------------------------------------------------------------
+// Extensions (2.0)
+
+export type ExtensionRowView = {
+  /** "mcp:github", "skill:review", "plugin:easel", "tool:WebSearch". */
+  id: string
+  kind: 'mcp' | 'skill' | 'plugin' | 'tool'
+  name: string
+  origin: string
+  state: 'connected' | 'pending' | 'failed' | 'needs-auth' | 'disabled' | 'held' | 'enabled' | null
+  visibility: 'auto' | 'light' | 'manual' | 'off'
+  isPinned: boolean
+  isManaged: boolean
+  isWholePlugin: boolean
+  tools: number | null
+  loaded: number | null
+  uses: number
+  tokens: number | null
+  note: string | null
+  /** Not connected from the next session on. */
+  isHeldNext: boolean
+}
+
+export type ExtensionsView = {
+  /** When the list was last read; null before. */
+  at: number | null
+  isReading: boolean
+  /** Whether this Claude Code honours each kind of choice, and the version each needs. */
+  can: { skills: boolean; servers: boolean; tools: boolean }
+  since: { skills: string; servers: string; tools: string }
+  smart: SmartMode
+  search: string
+  counts: { mcp: number; skill: number; plugin: number; tool: number }
+  servers: ExtensionRowView[]
+  skills: ExtensionRowView[]
+  plugins: ExtensionRowView[]
+  tools: ExtensionRowView[]
+  more: { mcp: number; skill: number; plugin: number; tool: number }
+  attention: { id: string; name: string; kind: string; state: string; note: string | null }[]
+  recurring: number | null
+  /** Chosen and not in this context yet, and the warm cache that applying them now would write again. */
+  pending: { items: { id: string; label: string; from: string; to: string }[]; tokens: number }
+  recommendations: { id: string; text: string; why: string; action: 'hide' | 'light' | 'pin' | 'fix' }[]
+  contexts: { counted: number; enough: number }
+  packs: { id: string; name: string; tagline: string; isCustom: boolean; isActive: boolean; isSuggested: boolean }[]
+  preview: { id: string; name: string; kept: number; diff: { id: string; label: string; from: string; to: string }[] } | null
+  /** What one kind of agent may not use, for the kind being looked at; and every kind with a limit. */
+  agents: { kind: string; off: string[]; limited: { kind: string; n: number }[] }
+  undo: { what: string; at: number } | null
+  said: string | null
+}
+
+// ---------------------------------------------------------------------------
 // Runtime (2.0): tasks, services, the journal
 
 /** One background task: Claude Code's own, or one an earlier context left running. */
@@ -1246,6 +1298,11 @@ export type AgentRowView = {
   compactions: number
   compactedAt: number | null
   compactedTo: number | null
+  /** Its context as its latest request measured it, and how many requests it made; null before one was answered here. */
+  tokens: number | null
+  requests: number
+  /** Its latest calls, newest first. */
+  recent: { label: string; status: string }[]
   /** How it was first known: its spawn, Claude Code's list, or Claude Code's SubagentStart hook. */
   source: 'spawn' | 'list' | 'hook'
 }
@@ -1336,6 +1393,8 @@ export type OpsView = {
   /** What the layer did lately, newest first ("14:00 W-1 woke the run in this context"). */
   log: { at: number; text: string }[]
   isSleeping: boolean
+  /** Claude Code's own bounds on agents (2.1.333); null where it does not say. */
+  agentLimits: { concurrent: number; depth: number; isBackgroundEnabled: boolean } | null
   /** A turn runs now: queued work waits for its boundary, a watcher due now waits for its end. */
   isTurnRunning: boolean
   /** The page's own state: the forms' choices and drafts, what is open (module memory, per session). */
@@ -1548,6 +1607,8 @@ declare module 'claude-code' {
       resources: ResourcesView
       /** Claude's background tasks, the ports its servers listen on, the run's journal (2.0). */
       runtime: RuntimeView
+      /** What Claude is offered in this project, and the person's choices about it (2.0). */
+      extensions: ExtensionsView
       chain: ChainView
       activity: ActivityView
       permissions: PermissionsView

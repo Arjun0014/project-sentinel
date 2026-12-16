@@ -17,7 +17,7 @@ import type {
   TextProps,
 } from 'claude-code'
 
-import type { ActivityView, ControlRoomSettings, DrawCaps, HistoryScope, HistoryView, JournalQueryView, QueueTarget, TabId, WatchStrategy } from '../../types'
+import type { ActivityView, ControlRoomSettings, ExtensionRowView, DrawCaps, HistoryScope, HistoryView, JournalQueryView, QueueTarget, TabId, WatchStrategy } from '../../types'
 
 export type Ui = {
   Box: ElementConstructor<BoxProps>
@@ -92,6 +92,25 @@ export type Actions = {
   journalQuery: (change: Partial<JournalQueryView>) => void
   callsSearch: (text: string, isReset?: boolean) => void
   callsStatus: (status: ActivityView['log']['status']) => void
+  // Extensions: each a choice for this project, in force with the next fresh context unless said otherwise
+  extensionsSearch: (text: string) => void
+  extensionSet: (id: string, visibility: ExtensionRowView['visibility']) => void
+  extensionPin: (id: string, isPinned: boolean) => void
+  /** Not connected from the next session on (or connected again); Claude Code's own connection now. */
+  extensionHold: (id: string, isHeld: boolean) => void
+  extensionConnect: (id: string) => void
+  extensionsNow: () => void
+  extensionsDrop: () => void
+  extensionsUndo: () => void
+  suggestionTake: (id: string) => void
+  suggestionDismiss: (id: string) => void
+  packPreview: (id: string | null) => void
+  packApply: (id: string) => void
+  packSave: (name: string) => void
+  packDelete: (id: string) => void
+  /** Agents → Access: the kind looked at, and one extension kept from it (or open again). */
+  accessKind: (kind: string) => void
+  accessSet: (kind: string, id: string, isOff: boolean) => void
   /** Checkpoints: take one, look at one, and put the prompt that goes on from one in the prompt box. */
   checkpointTake: () => void
   checkpointOpen: (id: string | null) => void

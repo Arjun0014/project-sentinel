@@ -35,6 +35,7 @@ const LIVE = { plugin: 'project-sentinel', key: 'live' } as const
 const GLANCE = { plugin: 'project-sentinel', key: 'glance' } as const
 const RESOURCES = { plugin: 'project-sentinel', key: 'resources' } as const
 const RUNTIME = { plugin: 'project-sentinel', key: 'runtime' } as const
+const EXTENSIONS = { plugin: 'project-sentinel', key: 'extensions' } as const
 const CHAIN = { plugin: 'project-sentinel', key: 'chain' } as const
 const ACTIVITY = { plugin: 'project-sentinel', key: 'activity' } as const
 const PERMISSIONS = { plugin: 'project-sentinel', key: 'permissions' } as const
@@ -54,6 +55,9 @@ const HISTORY = { plugin: 'project-sentinel', key: 'history' } as const
 /** The prompt cache's last request in this context: a reload keeps knowing when it lapses. */
 const CACHE_MEMO = { plugin: 'project-sentinel', key: 'cacheMemo' } as const
 const AGENT_LEDGER = { plugin: 'project-sentinel', key: 'agents' } as const
+/** Claude Code's own lists (2.1.333), read only: the inventory in Extensions. */
+const ENGINE_SERVERS = { plugin: 'engine', key: 'servers' } as const
+const ENGINE_PLUGINS = { plugin: 'engine', key: 'plugins' } as const
 
 const blank = new Runtime()
 const blankHud = Views.hudOf(blank)
@@ -64,6 +68,7 @@ const liveAtom = atom(LIVE, Panel.liveOf(blankPane))
 const glanceAtom = atom(GLANCE, Panel.glanceOf(blank, blankHud, null, { handoff: false, fresh: false }))
 const resourcesAtom = atom(RESOURCES, Views.resourcesOf(blank))
 const runtimeAtom = atom(RUNTIME, Views.runtimeOf(blank))
+const extensionsAtom = atom(EXTENSIONS, Views.extensionsOf(blank))
 const chainAtom = atom(CHAIN, Views.chainOf(blank))
 const activityAtom = atom(ACTIVITY, Views.activityOf(blank))
 const permissionsAtom = atom(PERMISSIONS, Views.permissionsOf(blank))
@@ -207,6 +212,7 @@ function hostOf($: EngineInterface): Host {
     publishGlance: v => $.state.set(GLANCE, v).then(() => undefined),
     publishResources: v => $.state.set(RESOURCES, v).then(() => undefined),
     publishRuntime: v => $.state.set(RUNTIME, v).then(() => undefined),
+    publishExtensions: v => $.state.set(EXTENSIONS, v).then(() => undefined),
     publishChain: v => $.state.set(CHAIN, v).then(() => undefined),
     publishActivity: v => $.state.set(ACTIVITY, v).then(() => undefined),
     publishPermissions: v => $.state.set(PERMISSIONS, v).then(() => undefined),
@@ -224,6 +230,21 @@ function hostOf($: EngineInterface): Host {
     saveAgentLedger: list => $.state.set(AGENT_LEDGER, list).then(() => undefined),
     loadAgentLedger: () => $.state.get(AGENT_LEDGER).then(read => read.value ?? null),
 
+    engineServers: () => $.state.get(ENGINE_SERVERS as never).then(read => listedOf((read as { value?: unknown }).value)),
+    enginePlugins: () => $.state.get(ENGINE_PLUGINS as never).then(read => listedOf((read as { value?: unknown }).value)),
+    // `tool.offer` is newer than the oldest engine supported: one that does not know it refuses here, and nothing was asked.
+    invalidateOffers: () => {
+      try {
+        $.ui.invalidate('tool.offer' as never)
+      } catch {
+        // An older Claude Code: Extensions says that hiding a tool needs a newer one.
+      }
+    },
+    connectServer: name => $.mcp.connect(name as never).then(r => r as { isConnected: boolean; message?: string }),
+    agentLimits: async () => {
+      const limits = await ($.agent as unknown as { limits: () => Promise<unknown> }).limits()
+      return isRecord(limits) && typeof limits.concurrent === 'number' && typeof limits.depth === 'number' ? { concurrent: limits.concurrent, depth: limits.depth, isBackgroundEnabled: limits.isBackgroundEnabled !== false } : null
+    },
     invalidateDescribes: () => $.ui.invalidate('tool.describe'),
     invalidatePromptContext: () => $.ui.invalidate('prompt.context'),
     trace: text => $.ui.log(text, { to: 'debug' }),
@@ -231,6 +252,10 @@ function hostOf($: EngineInterface): Host {
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** One of Claude Code's own lists, in the fields read here; null for anything else. */
+const listedOf = (v: unknown): { name: string; scope: string; state: string }[] | null =>
+  Array.isArray(v) ? v.filter(isRecord).map(x => ({ name: String(x.name ?? ''), scope: String(x.scope ?? ''), state: String(x.state ?? '') })).filter(x => x.name !== '') : null
 
 export const register: Register = on => {
   const rt = new Runtime()
@@ -525,6 +550,42 @@ export const register: Register = on => {
   )
 
   // -------------------------------------------------------------------------
+  // Extensions: what Claude is offered in this project. Each answer only narrows; with no choice made, every question
+  // is passed on as it came.
+
+  // The skill listing (2.1.304): this project's choices join `skillOverrides`, only ever stricter than the settings say.
+  // A read of one source alone is left as it is, so what the person's files hold can still be seen.
+  on('settings.read', async ($, e, next) => {
+    const answer = await next(e)
+    if (rt.isStandby || (e as { source?: unknown }).source !== undefined || !isRecord(answer) || !isRecord(answer.value)) return answer
+    await rt.extensions.ready(rt.host ?? hostOf($))
+    const value = rt.extensions.overlay(answer.value)
+    return value === answer.value ? answer : ({ ...answer, value } as typeof answer)
+  }).catch(($, e, next) => next(e))
+
+  // A server at the session's start (2.1.323): one the person holds in this project is not dialled. /mcp says who holds it.
+  on('mcp.connect', async ($, e, next) => {
+    // Only Claude Code's own dial at the session's start: another mod's call, or the person's Connect now, is theirs.
+    if (rt.isStandby || next.origin.plugin !== 'engine') return next(e)
+    await rt.extensions.ready(rt.host ?? hostOf($))
+    if (rt.extensions.mayConnect(e.server)) return next(e)
+    return { value: { isConnected: false as const, reason: 'disabled' as const, message: 'Held by Project Sentinel in this project, as you chose: Extensions → Servers.' } }
+  }).catch(($, e, next) => next(e))
+
+  // Each tool, to the main conversation or an agent (`tool.offer`, 2.1.331). The namespace with `for` is that event and no
+  // other, so a Claude Code from before it loads this module too, and never asks.
+  // Its shapes are newer than the declarations this module is checked against, so they are read as plain records.
+  on('tool.*', { for: ['list', 'call'] } as never, (async ($: EngineInterface, e: unknown, next: (e: never) => Promise<unknown>) => {
+    if (rt.isStandby || !isRecord(e) || typeof e.tool !== 'string') return next(e as never)
+    await rt.extensions.ready(rt.host ?? hostOf($))
+    const agent = typeof e.agentId === 'string' ? { id: e.agentId, type: typeof e.subagentType === 'string' ? e.subagentType : '' } : null
+    const own = rt.extensions.offer(e.tool, e.for === 'call' ? 'call' : 'list', agent)
+    if (own === null) return next(e as never)
+    if ('isOffered' in own) return own
+    return { ...((await next(e as never)) as object), ...own }
+  }) as never)
+
+  // -------------------------------------------------------------------------
   // Commands
 
   // The person ran /advisor themself: what it set is read back (the panel shows the setting, never a guess).
@@ -610,6 +671,7 @@ export const register: Register = on => {
       live: needs.includes('live') ? await read($, liveAtom) : undefined,
       resources: needs.includes('resources') ? await read($, resourcesAtom) : undefined,
       runtime: needs.includes('runtime') ? await read($, runtimeAtom) : undefined,
+      extensions: needs.includes('extensions') ? await read($, extensionsAtom) : undefined,
       chain: needs.includes('chain') ? await read($, chainAtom) : undefined,
       activity: needs.includes('activity') ? await read($, activityAtom) : undefined,
       permissions: needs.includes('permissions') ? await read($, permissionsAtom) : undefined,

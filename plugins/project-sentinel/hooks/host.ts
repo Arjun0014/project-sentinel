@@ -38,6 +38,7 @@ import type {
   AutopilotRecord,
   CacheMemo,
   ChainView,
+  ExtensionsView,
   FocusModel,
   HistoryView,
   HudModel,
@@ -204,6 +205,7 @@ export type Host = {
   publishGlance(value: GlanceModel): Promise<void>
   publishResources(value: ResourcesView): Promise<void>
   publishRuntime(value: RuntimeView): Promise<void>
+  publishExtensions(value: ExtensionsView): Promise<void>
   publishChain(value: ChainView): Promise<void>
   publishActivity(value: ActivityView): Promise<void>
   publishPermissions(value: PermissionsView): Promise<void>
@@ -224,6 +226,16 @@ export type Host = {
   /** What this session saw of its agents, in `$.state`: a reload keeps it (gone at a restart, as the agents are). */
   saveAgentLedger(list: AgentMemo[]): Promise<void>
   loadAgentLedger(): Promise<AgentMemo[] | null>
+
+  /** Claude Code's own list of the session's MCP servers and of its plugins (2.1.333); null where it gives none. */
+  engineServers(): Promise<{ name: string; scope: string; state: string }[] | null>
+  enginePlugins(): Promise<{ name: string; scope: string; state: string }[] | null>
+  /** Has Claude Code ask again which tools are offered (a choice in Extensions changed). */
+  invalidateOffers(): void
+  /** Claude Code's own connection of a server this session did not dial, on the person's press. */
+  connectServer(name: string): Promise<{ isConnected: boolean; message?: string }>
+  /** Claude Code's bounds on the session's agents (2.1.333). */
+  agentLimits(): Promise<{ concurrent: number; depth: number; isBackgroundEnabled: boolean } | null>
 
   /** Re-runs agent listings (Subagent Control changed what is offered). */
   invalidateDescribes(): void

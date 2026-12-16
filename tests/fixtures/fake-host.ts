@@ -68,6 +68,8 @@ export function fakeHost(
     forks: [] as number[],
     /** `git status` runs. */
     gitRuns: 0,
+    /** How often Claude Code was asked to ask again which tools are offered. */
+    offersAsked: 0,
     /** `$.state`'s autopilot record: kept across a new Runtime (a reload), as the engine keeps it. */
     autopilotRecord: null as import('../../types').AutopilotRecord | null,
     /** `$.state`'s standby note: kept across a new Runtime (a reload), as the engine keeps it. */
@@ -158,6 +160,12 @@ export function fakeHost(
     /** Whether the store keeps versions (Claude Code 2.1.333), and writes of other sessions that land between a read and a write. */
     isStoreVersioned: true,
     storeRaces: [] as ((raw: unknown) => unknown)[],
+    /** Claude Code's version, its lists of servers and plugins, its bounds on agents, and whether a server connects. */
+    version: '2.1.292',
+    servers: null as { name: string; scope: string; state: string }[] | null,
+    plugins: null as { name: string; scope: string; state: string }[] | null,
+    agentLimits: null as { concurrent: number; depth: number; isBackgroundEnabled: boolean } | null,
+    connects: true,
     /** Services & Ports: what the port list, `ps` and `ps -o args` print (features/services.ts), and the port list's exit code. */
     ports: '',
     portsExit: 0,
@@ -189,7 +197,7 @@ export function fakeHost(
     sessionModel: async () => live.model,
     usage: async () => live.usage,
     usageSummary: async () => live.usage,
-    version: async () => ({ version: '2.1.292', base: '2.1.292' }),
+    version: async () => ({ version: live.version, base: live.version }),
     surfaces: async () => live.surfaces,
     compact: async () => {
       // A headless or SDK session (Claude Code 2.1.295): compaction runs only inside a turn, as a /compact prompt.
@@ -329,7 +337,7 @@ export function fakeHost(
       versions[key] = (versions[key] ?? 0) + 1
       delete kept.store[key]
     },
-    settings: async () => live.userSettings,
+    settings: async source => (source === undefined || source === 'user' ? live.userSettings : {}),
     cacheTtlConfig: async () => options.ttlConfig ?? {},
     configEnv: async () => options.configEnv ?? { claudeConfigDir: undefined, userProfile: undefined, home: undefined },
     formerHud: async () => options.formerHud,
@@ -399,6 +407,15 @@ export function fakeHost(
     loadCacheMemo: async () => kept.cacheMemo,
     saveAgentLedger: async list => void (kept.agentLedger = JSON.parse(JSON.stringify(list))),
     loadAgentLedger: async () => kept.agentLedger,
+    publishExtensions: async v => void (kept.published.extensions = v),
+    engineServers: async () => live.servers,
+    enginePlugins: async () => live.plugins,
+    invalidateOffers: () => void (kept.offersAsked += 1),
+    connectServer: async name => {
+      kept.commands.push(`connect ${name}`)
+      return live.connects ? { isConnected: true } : { isConnected: false, message: 'not resolved' }
+    },
+    agentLimits: async () => live.agentLimits,
     invalidateDescribes: () => undefined,
     invalidatePromptContext: () => undefined,
   }

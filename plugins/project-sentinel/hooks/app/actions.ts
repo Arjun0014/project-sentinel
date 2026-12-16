@@ -122,6 +122,38 @@ export function actionsOf(rt: Runtime): Actions {
       rt.ui.runtime.calls.status = status
       rt.publisher.mark('activity')
     },
+    extensionsSearch: text => {
+      rt.ui.extensions.search = text.trim().slice(0, 60)
+      rt.publisher.mark('extensions')
+    },
+    extensionSet: (id, v) => {
+      rt.ui.openPicker = null
+      rt.sayToPerson(rt.extensions.set(id, v))
+    },
+    extensionPin: (id, isPinned) => rt.sayToPerson(rt.extensions.pin(id, isPinned)),
+    extensionHold: (id, isHeld) => rt.sayToPerson(rt.extensions.hold(id, isHeld)),
+    extensionConnect: id => void rt.extensions.connect(id).then(text => rt.sayToPerson(text)),
+    extensionsNow: () => rt.sayToPerson(rt.extensions.now()),
+    extensionsDrop: () => rt.sayToPerson(rt.extensions.drop()),
+    extensionsUndo: () => rt.sayToPerson(rt.extensions.undo()),
+    suggestionTake: id => rt.sayToPerson(rt.extensions.take(id)),
+    suggestionDismiss: id => rt.extensions.dismiss(id),
+    packPreview: id => {
+      rt.ui.extensions.pack = id
+      rt.publisher.mark('extensions')
+    },
+    packApply: id => {
+      rt.ui.extensions.pack = null
+      void rt.extensions.applyPack(id).then(text => rt.sayToPerson(text))
+    },
+    packSave: name => rt.sayToPerson(rt.extensions.savePack(name)),
+    packDelete: id => rt.extensions.deletePack(id),
+    accessKind: kind => {
+      rt.ui.extensions.agentKind = kind
+      rt.ui.openPicker = null
+      rt.publisher.mark('extensions', 'pane')
+    },
+    accessSet: (kind, id, isOff) => void rt.extensions.limitAgents(kind, id, isOff),
     checkpointTake: () => void rt.checkpoints.take('manual', 'You asked for it').then(c => rt.sayToPerson(c === null ? 'There is no run to record yet.' : `${c.id} recorded: ${c.done} of ${c.total} milestones done.`)),
     checkpointOpen: id => void rt.checkpoints.look(id),
     checkpointContinue: (id, surface) => void rt.checkpoints.prepare(id, surface).then(text => rt.sayToPerson(text.length > 300 ? 'The prompt could not be put in the box or copied: /cr checkpoint prints it.' : text)),

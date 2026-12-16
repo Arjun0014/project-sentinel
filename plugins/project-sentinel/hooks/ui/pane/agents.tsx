@@ -8,8 +8,8 @@
  *   Earlier       agents that ended in the last few minutes: their result, or why they stopped, and
  *                 Resume where Claude Code resumes a finished subagent (a message to its id)
  *
- * Nothing made up: no percent from time or calls, no cost or context usage per agent (Claude Code reports
- * neither); an agent's own compactions are shown as they happen.
+ * Nothing made up: no percent from time or calls, no cost per agent (Claude Code reports none). An agent's context is
+ * the size its own latest request measured; its compactions are shown as they happen.
  */
 
 import type { RenderElement } from 'claude-code'
@@ -53,7 +53,7 @@ function agentBlock(k: Kit, ops: OpsView, a: AgentRowView, depth: number): Rende
   const gap = isNative(k) ? 1 : 0
   // What it is doing now, when it last did anything, and how much: observed, never estimated.
   const now = alive ? spaced(k, [a.activity ?? (a.calls === 0 ? 'No calls yet' : null), agoText(a.activeAt, k.now) === null ? null : `last call ${agoText(a.activeAt, k.now)}`, fmt.plural(a.calls, 'call')]) : (a.result ?? null)
-  // Its own context: Claude Code reports no usage per agent, only its compactions (a subagent compacts natively when its window fills).
+  // Its own context compacts natively when its window fills.
   const compacted = a.compactions === 0 ? null : `Compacted its own context ${a.compactions === 1 ? 'once' : `${a.compactions}×`}${a.compactedAt === null ? '' : `, last ${agoText(a.compactedAt, k.now) ?? ''}`}${a.compactedTo === null ? '' : ` (to ${fmt.tokens(a.compactedTo)} tokens)`}`
   return (
     <Box key={`agent-${a.id}`} flexDirection="column" rowGap={gap} marginLeft={Math.min(3, depth) * 2}>
@@ -88,7 +88,7 @@ function agentBlock(k: Kit, ops: OpsView, a: AgentRowView, depth: number): Rende
       )}
       {isOpen(ops, a.id) ? (
         <Box key={`agent-${a.id}-details`} marginLeft={3} flexDirection="column">
-          <Text dimColor wrap="wrap">{spaced(k, [a.type, a.model === null ? 'model not known' : a.model, a.effort === null ? null : `${a.effort} effort`, a.isBackground === null ? null : a.isBackground ? 'background' : 'foreground', a.isFork ? 'fork' : null, a.isTeammate ? 'teammate' : null])}</Text>
+          <Text dimColor wrap="wrap">{spaced(k, [a.type, a.model === null ? 'model not known' : a.model, a.effort === null ? null : `${a.effort} effort`, a.tokens === null ? null : `context ${fmt.tokens(a.tokens)} after ${fmt.plural(a.requests, 'request')}`, a.isBackground === null ? null : a.isBackground ? 'background' : 'foreground', a.isFork ? 'fork' : null, a.isTeammate ? 'teammate' : null])}</Text>
           <Text dimColor wrap="wrap">
             {spaced(k, [
               a.workflow !== null ? `workflow ${a.workflow.runId}, agent ${a.workflow.index}` : a.parentId === null ? 'started by the main conversation' : `started by ${a.parentId}`,
@@ -98,6 +98,7 @@ function agentBlock(k: Kit, ops: OpsView, a: AgentRowView, depth: number): Rende
             ])}
           </Text>
           {a.result === null ? null : <Text wrap="wrap">{a.result}</Text>}
+          {a.recent.map((c, i) => listItem(k, { key: `agent-${a.id}-call-${i}`, glyph: c.status === 'running' ? G.run : c.status === 'ok' ? G.ok : G.fail, tone: c.status === 'running' ? 'info' : c.status === 'ok' ? 'muted' : 'bad', text: c.label, isDim: c.status === 'ok' }))}
           <Text dimColor wrap="truncate-end">{a.id}</Text>
         </Box>
       ) : null}
@@ -221,7 +222,7 @@ export function agentsPage(kit: Kit, ops: OpsView | undefined): RenderElement {
             aside: 'last 10 minutes',
             rows: k => entries(k, ops, hierarchyOf(ended)),
           })}
-      {note(kit, 'As Claude Code reports them: status from its agent list and its SubagentStart/Stop hooks, activity from each agent’s own calls. Stop, Message and Resume are its TaskStop and SendMessage, offered where it takes them. Each subagent has its own context and compacts it itself; Claude Code reports no usage per agent, so none is shown. No progress is estimated and no cost per agent is reported.', 'agents-footer')}
+      {note(kit, 'As Claude Code reports them: status from its agent list and its SubagentStart/Stop hooks, activity from each agent’s own calls. Stop, Message and Resume are its TaskStop and SendMessage, offered where it takes them. Each subagent has its own context and compacts it itself; Autopilot never clears or compacts one. No progress is estimated, and Claude Code reports no cost per agent.', 'agents-footer')}
     </Box>
   )
 }

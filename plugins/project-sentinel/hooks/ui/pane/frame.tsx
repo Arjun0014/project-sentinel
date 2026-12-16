@@ -8,20 +8,20 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { ActivityView, ChainView, GlanceModel, HistoryView, LiveModel, OpsView, PaneModel, PaneShell, PermissionsView, ResourcesView, RuntimeView } from '../../../types'
+import type { ActivityView, ChainView, ExtensionsView, GlanceModel, HistoryView, LiveModel, OpsView, PaneModel, PaneShell, PermissionsView, ResourcesView, RuntimeView } from '../../../types'
 import type { Kit } from '../kit'
 import { SECTIONS, sectionOf, viewOf } from '../nav'
 import { type NavItem, SIDE_NAV, buttons, callout, card, clip, listItem, navBar, note, sideNav, subNav } from '../primitives'
 import { G } from '../theme'
 import { changeActions } from '../hud'
 import { activityPage, logPage } from './activity'
-import { agentPolicyPage } from './agentPolicy'
+import { agentAccessPage, agentPolicyPage } from './agentPolicy'
 import { agentsPage } from './agents'
 import { analyticsPage } from './analytics'
 import { behaviorPage } from './behavior'
 import { autopilotPage, contextCachePage, contextNowPage } from './context'
 import { dashboardPage } from './dashboard'
-import { extensionsPage } from './extensions'
+import { extensionsPage, packsPage, pluginsPage, serversPage, skillsPage, toolsPage } from './extensions'
 import { operationsPage } from './operations'
 import { handoffsPage, missionPage } from './run'
 import { machinePage, processesPage, servicesPage } from './runtime'
@@ -35,6 +35,7 @@ export type PaneData = {
   live?: LiveModel
   resources?: ResourcesView
   runtime?: RuntimeView
+  extensions?: ExtensionsView
   chain?: ChainView
   activity?: ActivityView
   permissions?: PermissionsView
@@ -62,7 +63,9 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'agents/now':
       return agentsPage(kit, d.ops)
     case 'agents/policy':
-      return agentPolicyPage(kit, pane, d.live)
+      return agentPolicyPage(kit, pane, d.live, d.ops)
+    case 'agents/access':
+      return agentAccessPage(kit, d.extensions)
     case 'runtime/activity':
       return activityPage(kit, d.activity, d.runtime)
     case 'runtime/processes':
@@ -76,7 +79,17 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'security/permissions':
       return permissionsPage(kit, pane, d.permissions)
     case 'extensions/overview':
-      return extensionsPage(kit, d.history)
+      return extensionsPage(kit, d.extensions, d.history)
+    case 'extensions/skills':
+      return skillsPage(kit, d.extensions)
+    case 'extensions/servers':
+      return serversPage(kit, d.extensions)
+    case 'extensions/plugins':
+      return pluginsPage(kit, d.extensions)
+    case 'extensions/tools':
+      return toolsPage(kit, d.extensions)
+    case 'extensions/packs':
+      return packsPage(kit, d.extensions)
     case 'settings/behavior':
       return behaviorPage(kit, pane, d.live)
     case 'settings/profiles':

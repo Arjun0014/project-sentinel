@@ -80,6 +80,9 @@ export type AgentDetail = {
   compactions: number
   compactedAt: number | null
   compactedTo: number | null
+  /** Its context as its latest request measured it, and the requests answered. */
+  tokens: number | null
+  requests: number
   /** How this runtime first knew of it: its spawn, Claude Code's list, or a SubagentStart hook. */
   source: 'spawn' | 'list' | 'hook'
 }
@@ -130,6 +133,8 @@ const blank = (id: string, at: number | null): AgentDetail => ({
   compactions: 0,
   compactedAt: null,
   compactedTo: null,
+  tokens: null,
+  requests: 0,
   source: 'spawn',
 })
 
@@ -299,6 +304,14 @@ export function noteModel(ledger: AgentLedger, agentId: string, model: string): 
   return true
 }
 
+/** One of an agent's requests answered: how large its own context is now. */
+export function noteUsage(ledger: AgentLedger, agentId: string, tokens: number): boolean {
+  const a = ledger.get(agentId)
+  if (a === undefined) return false
+  ledger.set(agentId, { ...a, tokens, requests: a.requests + 1 })
+  return true
+}
+
 /** The plan the agent keeps in its own loop: a task list call (TodoWrite, the Task tools), or the milestones tool. */
 export function notePlan(ledger: AgentLedger, agentId: string, change: { tool: string; input: Record<string, unknown>; result: unknown; now: number } | { milestones: Record<string, unknown>; now: number }): boolean {
   const a = ledger.get(agentId)
@@ -387,6 +400,8 @@ export function restoreLedger(ledger: AgentLedger, raw: unknown): number {
       compactions: typeof x.compactions === 'number' && Number.isFinite(x.compactions) ? Math.max(0, Math.round(x.compactions)) : 0,
       compactedAt: time(x.compactedAt),
       compactedTo: typeof x.compactedTo === 'number' && Number.isFinite(x.compactedTo) ? x.compactedTo : null,
+      tokens: typeof x.tokens === 'number' && Number.isFinite(x.tokens) ? x.tokens : null,
+      requests: typeof x.requests === 'number' && Number.isFinite(x.requests) ? Math.max(0, Math.round(x.requests)) : 0,
       source: x.source === 'list' || x.source === 'hook' ? x.source : 'spawn',
     })
     n += 1
@@ -404,7 +419,7 @@ function planView(plan: Plan | null): AgentRowView['plan'] {
 }
 
 /** The row of one agent, from the ledger and, when Claude Code lists it, its list entry. */
-function rowOf(d: AgentDetail, l: ListedAgent | undefined, activity: { label: string | null; calls: number }): AgentRowView {
+function rowOf(d: AgentDetail, l: ListedAgent | undefined, activity: { label: string | null; calls: number; recent?: AgentRowView['recent'] }): AgentRowView {
   // Once reconciled with the list, the ledger's status is the one to show (an end it saw outranks a list a moment behind).
   const status = l === undefined || d.listedAt === null ? (l?.status ?? d.status) : d.status
   const alive = isAlive(status)
@@ -444,6 +459,9 @@ function rowOf(d: AgentDetail, l: ListedAgent | undefined, activity: { label: st
     compactions: d.compactions,
     compactedAt: d.compactedAt,
     compactedTo: d.compactedTo,
+    tokens: d.tokens,
+    requests: d.requests,
+    recent: activity.recent ?? [],
     source: d.source,
     note: alive && l === undefined && d.workflow === null ? (d.status === 'starting' ? 'Starting: not listed by Claude Code yet' : `Not in Claude Code's list for ${d.missed} look${d.missed === 1 ? '' : 's'}`) : null,
   }
@@ -455,7 +473,7 @@ function rowOf(d: AgentDetail, l: ListedAgent | undefined, activity: { label: st
  * then starting, waiting and idle, then the ended ones newest first. `activityOf` is a fallback for an
  * agent the ledger has no calls for.
  */
-export function agentRows(ledger: AgentLedger, listed: readonly ListedAgent[], now: number, activityOf: (agentId: string) => { label: string | null; calls: number } = () => ({ label: null, calls: 0 })): AgentRowView[] {
+export function agentRows(ledger: AgentLedger, listed: readonly ListedAgent[], now: number, activityOf: (agentId: string) => { label: string | null; calls: number; recent?: AgentRowView['recent'] } = () => ({ label: null, calls: 0 })): AgentRowView[] {
   const rows: AgentRowView[] = []
   const seen = new Set<string>()
   for (const l of listed) {

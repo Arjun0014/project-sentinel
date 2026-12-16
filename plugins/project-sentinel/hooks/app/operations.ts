@@ -19,9 +19,10 @@ import type { PromptOrigin, Timer } from 'claude-code'
 
 import type { ColdResumeView, ForeignOpsView, HudOps, OpsView, QueueTarget, Tone, WatchStrategy } from '../../types'
 import * as fmt from '../core/format'
+import { maskSecrets } from '../core/mask'
 import { clean } from '../core/text'
 import type { AgentRowView } from '../../types'
-import { type AgentLedger, agentRows, aliveRows, isAlive, noteCall, noteCompaction, noteEnd, noteHookStart, noteHookStop, noteModel, notePlan, noteSpawn, noteStep, noteWorkflowEnd, reconcile, restoreLedger } from '../features/agents'
+import { type AgentLedger, agentRows, aliveRows, isAlive, noteCall, noteCompaction, noteEnd, noteHookStart, noteHookStop, noteModel, noteUsage, notePlan, noteSpawn, noteStep, noteWorkflowEnd, reconcile, restoreLedger } from '../features/agents'
 import * as Cache from '../features/cache'
 import * as Chain from '../features/chain'
 import * as Evidence from '../features/evidence'
@@ -1581,6 +1582,20 @@ export class Operations {
     this.rt.publisher.mark('ops', 'hud', 'activity', 'pane')
   }
 
+  /** One of an agent's own requests answered: its context as that request measured it. */
+  noteAgentUsage(agentId: string, tokens: number): void {
+    if (noteUsage(this.agentLedger, agentId, tokens)) this.saveAgents()
+  }
+
+  /** Claude Code's own bounds on agents, read when their page opens. */
+  limits: OpsView['agentLimits'] = null
+  async refreshLimits(): Promise<void> {
+    const limits = await this.rt.host?.agentLimits().catch(() => null)
+    if (limits === undefined || limits === null || JSON.stringify(limits) === JSON.stringify(this.limits)) return
+    this.limits = limits
+    this.rt.publisher.mark('ops')
+  }
+
   noteAgentModel(agentId: string, model: string): void {
     if (noteModel(this.agentLedger, agentId, model)) this.saveAgents()
   }
@@ -1684,7 +1699,7 @@ export class Operations {
     const activityOf = (agentId: string) => {
       const items = rt.activity.items.filter(i => i.agentId === agentId)
       const last = items.find(i => i.status === 'running') ?? items[0]
-      return { label: last === undefined ? null : doingOf(last), calls: items.length }
+      return { label: last === undefined ? null : doingOf(last), calls: items.length, recent: items.slice(-6).reverse().map(i => ({ label: clean(maskSecrets(`${i.tool} ${i.label}`), 90), status: i.status })) }
     }
     return agentRows(this.agentLedger, listed, this.now(), activityOf)
   }
@@ -1853,6 +1868,7 @@ export class Operations {
       foreign: this.foreign,
       log: ops.log.slice(0, 8),
       isSleeping: this.isSleeping(),
+      agentLimits: this.limits,
       isTurnRunning: rt.turn.isRunning,
       ui: { ...rt.ui.ops, expanded: [...rt.ui.ops.expanded] },
     }

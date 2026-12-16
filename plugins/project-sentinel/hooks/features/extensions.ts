@@ -169,7 +169,7 @@ const originWords = (scope: string): string => SCOPE_WORDS[scope.toLowerCase()] 
 const STATES = ['connected', 'pending', 'failed', 'needs-auth', 'disabled', 'enabled'] as const
 const stateOf = (s: string): ExtensionRow['state'] => STATES.find(x => x === s) ?? null
 
-const visibilityOf = (id: string, c: Choices): Visibility => (c.off.includes(id) ? 'off' : c.manual.includes(id) ? 'manual' : c.light.includes(id) ? 'light' : 'auto')
+export const visibilityOf = (id: string, c: Choices): Visibility => (c.off.includes(id) ? 'off' : c.manual.includes(id) ? 'manual' : c.light.includes(id) ? 'light' : 'auto')
 
 /** Everything Claude Code lists, with the choices and the use of each. Nothing is listed that it does not name. */
 export function inventory(i: InventoryInput): ExtensionRow[] {
@@ -298,6 +298,17 @@ export const BUILTIN_PACKS: readonly BuiltinPack[] = [
   { id: 'research', name: 'Research', tagline: 'Web, documentation and paper tools', match: /search|web|browse|fetch|docs|context7|wiki|arxiv|paper|research|notion|drive/i },
   { id: 'release', name: 'Release / QA', tagline: 'Code hosting, review, test and deploy tools', match: /git|review|qa|test|ci\b|deploy|release|ship|security|cso|audit|sentry|lint/i },
 ]
+
+/** Words of an objective that say which built-in pack fits it; the first that match win. */
+const PACK_WORDS: readonly { id: string; words: RegExp }[] = [
+  { id: 'game', words: /\b(game|unity|unreal|godot|blender|sprite|shader|npc|gameplay|level design)\b/i },
+  { id: 'release', words: /\b(release|publish|deploy\w*|ship|changelog|regression|qa)\b/i },
+  { id: 'research', words: /\b(research|survey|literature|paper|compare|investigate|report on)\b/i },
+  { id: 'frontend', words: /\b(ui|ux|frontend|front-end|css|react|vue|svelte|web ?page|website|landing page|component|dashboard|responsive)\b/i },
+]
+
+/** The pack the run's objective points at, by its words alone; null when none does. */
+export const packFor = (objective: string | null): string | null => (objective === null ? null : (PACK_WORDS.find(p => p.words.test(objective))?.id ?? null))
 
 export type PackPlan = { id: string; name: string; keep: string[]; hide: string[] }
 

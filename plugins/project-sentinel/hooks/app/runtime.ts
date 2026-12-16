@@ -74,6 +74,7 @@ import { CARRIED_MARK, type CarriedMarker, carriedWrites, configDirFromEnv, conf
 import { CacheGuardian } from './cacheGuardian'
 import { ChangeGuard, type ChangeOutcome } from './changes'
 import { Checkpoints } from './checkpoints'
+import { Extensions } from './extensions'
 import { Historian } from './historian'
 import { Journal } from './journal'
 import { ServiceWatch } from './services'
@@ -284,6 +285,8 @@ export class Runtime {
       messaging: null as string | null,
     },
     /** Context → Analytics: what is looked at. */
+    /** Extensions: the words searched for, the pack being looked at, the kind of agent whose access is shown. */
+    extensions: { search: '', pack: null as string | null, agentKind: 'explore' },
     /** Runtime: what the journal shows, the task whose output is open, the tool log's search. */
     runtime: {
       query: { filter: 'all', scope: 'run', agent: null, milestone: null } as JournalQueryView,
@@ -320,6 +323,8 @@ export class Runtime {
   readonly historian: Historian
   /** Claude's background tasks across contexts, and the ports the work's servers listen on (app/services.ts). */
   readonly services: ServiceWatch
+  /** What Claude is offered in this project, by the person's choices (app/extensions.ts). */
+  readonly extensions: Extensions
   /** What happened in the run, grouped (app/journal.ts). */
   readonly journal: Journal
   /** How the run stood at its handoffs and verified milestones (app/checkpoints.ts). */
@@ -474,6 +479,7 @@ export class Runtime {
     this.historian = new Historian(this)
     this.changes = new ChangeGuard(this)
     this.services = new ServiceWatch(this)
+    this.extensions = new Extensions(this)
     this.journal = new Journal(this)
     this.checkpoints = new Checkpoints(this)
     this.cache = new CacheGuardian({
@@ -757,6 +763,7 @@ export class Runtime {
     const memo = await host.loadCacheMemo().catch(() => null)
     if (memo !== null) this.cache.restoreMemo(memo, this.sessionId)
     await this.historian.load()
+    await this.extensions.ready()
     if (memo !== null) this.historian.mark('Project Sentinel was loaded again')
     // A session starting fresh takes what an earlier one left waiting; a reload or a resumed context keeps it waiting.
     await this.changes.load(this.isFreshStart)
@@ -1460,6 +1467,7 @@ export class Runtime {
     this.nativeCache = null
     // Nothing is cached here yet: what waited for a fresh context applies now, before its first request.
     await this.changes.atBoundary('a fresh context began')
+    this.extensions.atBoundary('a fresh context began')
     this.reads = []
     this.contextStartedAt = Date.now()
     if (wasOurs && this.run !== null) {
@@ -1514,6 +1522,7 @@ export class Runtime {
       stale: Evidence.staleText(this.staleEvidence()),
       earlyTools: costlyLoads(this.historian.loads).slice(0, 4),
       services: this.services.looseServices(),
+      pinned: this.extensions.pinnedNames(),
     })
     if (left.length > 0) {
       this.trace(`autopilot: the fresh context is told what still runs (${left.map(t => `${t.id} ${t.class ?? 'unknown'}`).join(', ')})`)
@@ -3071,6 +3080,7 @@ export class Runtime {
       // The context this request is made in: its answer counts for this context only.
       this.stepEpochs.set(`${e.turnId}:${e.index}`, this.ctx.id)
       if (this.stepEpochs.size > 64) this.stepEpochs.delete(this.stepEpochs.keys().next().value as string)
+      this.extensions.requestSent()
       this.observeMainRequest(e.model, effort)
       this.cache.stepStarted(`${e.turnId}:${e.index}`, effort)
       this.ledger.stepStarted({ key: `${e.turnId}:${e.index}`, at: this.clock(), turnId: e.turnId, step: e.index, model: e.model, effort })
@@ -3098,7 +3108,11 @@ export class Runtime {
       }
     }
     if (e.agentId !== undefined) {
-      if (result.usage !== null) this.ops.noteAgentModel(e.agentId, result.usage.model)
+      if (result.usage !== null) {
+        const u = result.usage
+        this.ops.noteAgentModel(e.agentId, u.model)
+        this.ops.noteAgentUsage(e.agentId, u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens + u.output_tokens)
+      }
       else if (result.stopReason === null) this.noteAgentModelRefused(e.agentId)
       return
     }
@@ -3135,6 +3149,8 @@ export class Runtime {
     if (!this.isFillAsked) {
       this.isFillAsked = true
       void this.refreshFill()
+      // What is offered, once in a context: the suggestions and Automatic rest on it. Skipped where nothing is suggested.
+      if (this.settings.extensions.smart !== 'manual') void this.extensions.refresh()
     }
     this.showUsage()
     if (this.run !== null) this.run = Chain.measure(this.run, { tokens, window: this.usage.window, costUsd: undefined }, Date.now())
@@ -3311,6 +3327,7 @@ export class Runtime {
     this.historian.mark('The conversation was compacted')
     // The system prompt is composed again and most of the cache is gone anyway: what waited costs little here.
     void this.changes.atBoundary('the conversation was compacted')
+    this.extensions.atBoundary('the conversation was compacted')
     this.publisher.mark('hud', 'chain')
   }
 
@@ -4118,6 +4135,8 @@ export class Runtime {
   private onPlace(): void {
     const view = this.ui.views[this.ui.tab]
     if (this.ui.tab === 'runtime' && (view === 'services' || view === 'processes')) this.services.opened()
+    if (this.ui.tab === 'extensions' || (this.ui.tab === 'agents' && view === 'access')) this.extensions.opened()
+    if (this.ui.tab === 'agents' && view === 'policy') void this.ops.refreshLimits()
     if (this.ui.tab === 'context' && view === 'now' && (this.fill === null || this.clock() - this.fill.at > 60_000)) void this.refreshFill()
   }
 
