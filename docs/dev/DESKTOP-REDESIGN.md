@@ -2,7 +2,8 @@
 
 D-1 was answered on 16 December 2026, after the owner looked at 2.0 in the Desktop app. **The visual design there was not
 approved**; the information architecture and the functionality were. A pilot of the new look (the frame, the Dashboard, Run → Operations)
-is built on the branch `sentinel-2.0-desktop`. **The owner has not seen it, and it has not been drawn by the app yet.**
+is built on the branch `sentinel-2.0-desktop`. **The owner has not seen it.** The app's own
+pane code has drawn it, in a lab; the app's window has not.
 
 ## The owner's words
 
@@ -67,8 +68,15 @@ The other sections keep their plain cards on the new ground until the pilot is a
 
 Checked: 60, 78, 90, 158 and 170 columns in the preview, dark, the Dashboard also light (78 and 158 are the owner's own widths); every page at
 36 to 260 columns by `tests/glass.test.ts`; every control of the plain pages is on the glass ones; every page on the terminal, VS Code and
-the phones drawn before and after, the same but for ids and clocks. **Not checked:** the app itself, the status bar beside it (not
-redesigned), a screen reader, how heavy it feels while scrolling (a page is 80 to 90 KB against about 30 before).
+the phones drawn before and after, the same but for measured times. **On 17 December also by the app's own pane code and styles**
+(`tools/desktop-wire/app.mjs`, pictures by `look.mjs`): both pages at 690 and 1400 px, dark, the Dashboard also light, a run under way, hover
+labels and help. Three things only that showed, all put right: a button holding nothing but an empty Box shows its label, each picture
+costs the app a reading at every redraw, and an opened card was never scrolled to.
+
+How heavy it is, in that same lab (a redraw of the page, at each row scrolled; the middle of some 45): Operations 12 ms plain, 60 ms in
+the glass as first built, 45 ms now; the Dashboard 11, 30 and 27 ms. The scrolling itself does not wait for it.
+
+**Not checked:** the app's own window, the status bar beside it (not redesigned), a screen reader.
 
 ## What the platform allows (read in the app's renderer, 19.9903.1; probed on 2.1.289 and 2.1.348)
 
@@ -81,13 +89,11 @@ redesigned), a screen reader, how heavy it feels while scrolling (a page is 80 t
 
 ## What is left, in order
 
-1. **A scroll to a card on Desktop never lands.** The engine knows only the keys the app lists, its buttons; `scrollPaneTo(cardKey(…))` is
-   refused three times over. A card's mark (`help-ops-queue` for `ops-queue`) is a button at its head: aim there when the glass is drawn.
-   The same for `callout-change`, which has no mark (its first button will do).
-2. **The app.** Merge, then look at both pages narrow and wide in a disposable chat, with computer control (ask for it), and scroll with a
-   real wheel: just opened from the status bar, after pressing a section, and while a turn runs.
-3. **The scroll fault.** [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only) has
-   what was read and measured. Next suspect: the app keeping a focused control in view after each redraw while the pane was opened with
-   `focus` (our `openPane(true)`). It is fixed only when it was reproduced and then no longer happens.
-4. **Show the owner the pilot**, with pictures from the app, before any other section changes.
-5. After their yes: the other sections, then the README's pictures.
+1. **The owner sees the pilot.** No session can be given control of the Claude app's window (refused for good, by design), so the look in the
+   app and the wheel there are the owner's to try. They were shown the pictures of 17 December and asked whether the pilot should be
+   merged into `sentinel-2.0` in the main checkout, which is what their app loads: a new conversation draws it then, one already open keeps
+   the version it started with. Merge only on their yes.
+2. **The scroll fault.** [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only) has all
+   that was tried. What is needed is `/cr diagnostics`, typed right after the wheel misbehaved, in that conversation. It is fixed only when
+   it was reproduced and then no longer happens.
+3. After their yes to the look: the other sections, then the README's pictures (`look.mjs` makes them).

@@ -36,7 +36,7 @@ publish or release without the owner's review. Each line here is done and tested
 | The regression matrix | [REGRESSION-2.0.md](REGRESSION-2.0.md) | read against the tests |
 | The final report; going back to 1.8 | [REPORT-2.0.md](REPORT-2.0.md) | 1.8.0's own code run over a store 2.0 wrote |
 | Desktop's own look, as a pilot: the frame, Dashboard, Run → Operations (branch `sentinel-2.0-desktop`) | `ui/desk/*`; facts shared through `ui/pane/dashboard.tsx`, `operations.tsx` | `glass.test.ts`; the preview in both themes; every page on the other surfaces the same before and after. **Not seen in the app** |
-| The Desktop side without the app | `tools/desktop-wire` | a real CLI 2.1.348 attached to as the app attaches; a real wheel in a real Chromium |
+| The Desktop side without the app | `tools/desktop-wire` | a real CLI 2.1.348 attached to as the app attaches; the app's own pane code and styles in a Chromium; a real wheel |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Not done
@@ -44,12 +44,16 @@ publish or release without the owner's review. Each line here is done and tested
 - **The Desktop design is not approved.** The owner looked at 2.0 in the app on 16 December (D-1). A pilot of the new look is built and
   waits to be drawn by the app and looked at by the owner. Their words, what is built, what is left:
   [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
-- **On Desktop the panel never scrolls to a card it was opened at** (a chip, `/cr agents`): the key is not one the app lists.
 - **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
-  build in a worktree of its own.
+  build in a worktree of its own. A conversation keeps the version it was started with: on 17 December this one, open since the 16th at
+  13:12, still ran 1.8.0 (its policy text names an effort, which 2.0 does not), while a newer one had written 2.0's entries to the store.
+  So what the owner sees in a long conversation may be 1.8.0.
 - Seen in the app through their screenshots: every section draws, the section column's active row is a hard-edged block (no rounded
   corners), fields are narrower than their placeholders. Not seen: the light theme, the status bar of 2.0, figures on real long runs.
-- The scroll bug: the needless redraws are gone, **and the owner still sees it at times**; its cause is not traced (below).
+- The scroll bug: the needless redraws are gone, **and the owner still sees it at times**. It could not be made to happen, not even in the
+  app's own pane code (below). What is left is evidence from the owner's app: `/cr diagnostics` right after it happened.
+- **No session can be given control of the Claude app's window** (asked on 17 December: refused for good, by design). What only the app
+  itself can show is the owner's to look at.
 - A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
 - No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
 - The evidence of a rebuild was read live, from a real Claude Code's own request records, but every rebuild was the stand-in's
@@ -106,8 +110,27 @@ real Claude Code 2.1.348:
 - The app keeps a focused control in view after each redraw while `focusRequestedId` names the pane (it was opened with `focus`) and no
   wheel has moved it since. Not modelled in the lab: the next thing to look at, with the app itself.
 
-Next: in a disposable Desktop chat, trace `ui.scroll` (offset sent, the answer, `bodyRows`, `contentRows`) with a hook that
-only passes it on, scroll at the top, middle and bottom, idle and during a turn.
+**Looked for in the app's own pane on 17 December, still not reproduced.** `tools/desktop-wire/app.mjs` loads the pane's own code and
+styles from the installed app into a Chromium of the lab's, over a real Claude Code 2.1.348, with a real wheel. Every move of the page is
+recorded with the code that made it. 1.8.0, 2.0 and the pilot, some 350 turns of the wheel in all:
+
+| Suspect | What was done | Found |
+| --- | --- | --- |
+| The app keeps a focused control in view | Opened with `focus`, sections pressed, a mark in the page pressed, a card opened; the code read | The first turn of the wheel ends it; never again true by itself |
+| The engine answers with another row | Reports with a control holding the focus, 60 at once, while commands run, up to 900 ms late | Always the row it was sent |
+| The app's main process reorders or joins reports | Its code read | It passes each one on |
+| Text fields that take the wheel, hover, pictures that load late | Fields measured at three scales, the pointer anywhere, each frame's height over a turn | None changes the page's height or holds the wheel |
+| A slow machine | The page's thread slowed 4 and 6 times | The picture scrolls at once (the compositor does it); the page's script learns of it late, by seconds at worst. Nothing goes back |
+
+**The one way it goes back**: the page became shorter than where it stood (a queue delivered while one scrolls near the end), in every version.
+That is the browser's own doing and is over in one frame.
+
+Not covered: the app's window and everything around the pane in it, its graphics card, the owner's mouse, a session of days. So the panel now
+remembers where it stood on Desktop (`features/scrollTrace.ts`: what the app sends with each redraw, in memory, the last 80 places), and
+`/cr diagnostics` shows it. How to read a trace: rows that go back in small steps between the wheel's are a pull, *by itself* is our own
+scroll, a fall to one same row is a control held in view, a fall near the end is the page grown shorter.
+
+Next: the owner's trace, taken right after it happened, and which version that conversation runs (the first line of the same answer).
 
 ## What the panel may draw on each engine (probed with `claude plugin test` on both)
 
