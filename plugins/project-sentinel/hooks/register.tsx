@@ -703,7 +703,8 @@ export const register: Register = on => {
       ops: needs.includes('ops') ? await read($, opsAtom) : undefined,
       history: needs.includes('history') ? await read($, historyAtom) : undefined,
     }
-    return paneView(kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement), data)
+    const rows = (e.props as { scroll?: { bodyRows?: unknown } }).scroll?.bodyRows
+    return paneView({ ...kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement), rows: typeof rows === 'number' && rows > 0 ? rows : undefined }, data)
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {

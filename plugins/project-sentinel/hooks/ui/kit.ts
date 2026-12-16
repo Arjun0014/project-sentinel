@@ -226,6 +226,8 @@ export type Kit = {
    * Code 2.1.325+) `widget`, the small form of a minimized pane, which draws a glance (clicks may not reach it).
    */
   placement?: 'dock' | 'inline' | 'widget'
+  /** Lines of the pane in view, where the surface says. */
+  rows?: number
   /** What this Claude Code draws beyond the oldest one supported; absent: nothing more. */
   caps?: DrawCaps
 }

@@ -35,30 +35,36 @@ REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 # The plugin folder the marketplace names; the tests and their fixtures live in the repository's tests/.
 PLUGIN = os.path.normpath(os.path.join(REPO, json.load(open(os.path.join(REPO, '.claude-plugin', 'marketplace.json'), encoding='utf-8'))['plugins'][0]['source']))
 
-# Desktop's type steps (guesses but for their order).
-SIZES = {'caption': '12px', 'footnote': '13px', 'body': '15px', 'heading': '18px', 'title': '22px'}
-
 # Desktop's row unit: rowGap, marginY and paddingY count half lines (`--engine-row-unit`, .5lh).
 ROW = '.5lh'
 
-DARK = {
-    'text': '#E8E6E3', 'dim': '#9B9A97', 'claude': '#D97757', 'success': '#5CB979', 'error': '#F0707B', 'warning': '#E8B04B',
-    'suggestion': '#8EA2F7', 'subtle': '#4A4A47', 'inactive': '#9B9A97', 'ide': '#5A9BF6', 'planMode': '#48A89A', 'autoAccept': '#AF87FF',
-    'permission': '#8EA2F7', 'promptBorder': '#4A4A47', 'remember': '#8EA2F7', 'merged': '#AF87FF',
+# The app's own tokens, as its stylesheet works them out (Claude Desktop 19.9903.1, read with headless Chrome).
+SIZES = {'caption': ('12px', '17px'), 'footnote': ('13px', '17px'), 'body': ('14px', '20px'), 'heading': ('15px', '20px'), 'title': ('22px', '28px')}
+WEIGHTS = {'regular': 400, 'medium': 500, 'semibold': 580, 'bold': 600}
+GAP = {'xs': '8px', 'sm': '12px', 'md': '16px', 'lg': '28px', 'xl': '40px'}
+PAD = {'xs': '6px', 'sm': '8px', 'md': '12px', 'lg': '16px', 'xl': '24px'}
+
+NIGHT = {
+    'text': 'rgba(255,255,255,.93)', 'dim': 'rgba(255,255,255,.57)', 'accent': '#6aabf1', 'danger': '#f49090', 'success': '#53c556', 'warning': '#e49c06', 'pro': '#a89af0',
+    'merged': '#b796ff', 'brand': '#ba5b3c', 'placeholder': 'rgba(255,255,255,.455)', 'surface0': '#0b0b0b', 'surface1': '#191919', 'surface2': '#1f1f1f', 'border': 'rgba(255,255,255,.04)', 'strong': 'rgba(255,255,255,.2)',
+    'primary': '#efefef', 'onprimary': '#191919', 'secondary': 'rgba(255,255,255,.15)', 'field': 'rgba(255,255,255,.05)', 'ghost': 'rgba(255,255,255,.075)', 'accentbg': 'rgba(37,125,224,.12)',
 }
+DAY = {
+    'text': 'rgba(0,0,0,.9)', 'dim': 'rgba(0,0,0,.6)', 'accent': '#1757ac', 'danger': '#a42528', 'success': '#006c10', 'warning': '#895902', 'pro': '#5437b8',
+    'merged': '#8e6bd9', 'brand': '#ba5b3c', 'placeholder': 'rgba(0,0,0,.537)', 'surface0': '#f9f9f9', 'surface1': '#fff', 'surface2': '#fff', 'border': 'rgba(0,0,0,.08)', 'strong': 'rgba(11,11,11,.2)',
+    'primary': '#191919', 'onprimary': '#fff', 'secondary': 'rgba(0,0,0,.05)', 'field': 'rgba(11,11,11,.05)', 'ghost': 'rgba(0,0,0,.05)', 'accentbg': 'rgba(37,125,224,.12)',
+}
+# Theme keys, as the app names its own tokens for them.
+KEYS = {
+    'text': 'text', 'inverseText': 'onprimary', 'inactive': 'dim', 'subtle': 'dim', 'background': 'accentbg', 'promptBorder': 'strong', 'error': 'danger', 'success': 'success', 'warning': 'warning', 'claude': 'brand',
+    'permission': 'accent', 'suggestion': 'accent', 'remember': 'accent', 'ide': 'accent', 'autoAccept': 'pro', 'merged': 'merged', 'planMode': 'success', 'userMessageBackground': 'surface1', 'composerSidebarBackground': 'surface2',
+}
+T = dict(NIGHT)
 
 
-LIGHT = {
-    'text': '#1F1E1D', 'dim': '#73726C', 'claude': '#C6613F', 'success': '#2E7D46', 'error': '#B53333', 'warning': '#8A5A00',
-    'suggestion': '#4A5FC1', 'subtle': '#DEDCD1', 'inactive': '#73726C', 'ide': '#2C6FD1', 'planMode': '#2A7A6F', 'autoAccept': '#7A4FD0',
-    'permission': '#4A5FC1', 'promptBorder': '#DEDCD1', 'remember': '#4A5FC1', 'merged': '#7A4FD0',
-}
-LIGHT_CSS = {
-    'background:#262624;color:#E8E6E3': 'background:#FAF9F5;color:#1F1E1D', 'background:#30302E;border:1px solid #3d3d3a': 'background:#FFFFFF;border:1px solid #DEDCD1',
-    'background:#1F1E1D;border:1px solid #3d3d3a': 'background:#FFFFFF;border:1px solid #DEDCD1', 'background:none;color:#E8E6E3': 'background:none;color:#1F1E1D',
-    'background:#3A3936;box-shadow:inset 0 0 0 1px #4A4A47': 'background:#F5F4ED;box-shadow:inset 0 0 0 1px #DEDCD1', 'background:#F0EEE6;color:#1F1E1D': 'background:#1F1E1D;color:#FAF9F5',
-    'background:#1F1E1D;box-shadow:inset 0 0 0 1px #4A4A47': 'background:#FFFFFF;box-shadow:inset 0 0 0 1px #DEDCD1', 'background:#2B2A28;box-shadow:inset 0 0 0 1px #4A4A47': 'background:#FFFFFF;box-shadow:inset 0 0 0 1px #DEDCD1',
-}
+def color(v):
+    """A theme key as the app's token; a raw color as it is."""
+    return T[KEYS[v]] if v in KEYS else v
 
 
 def trees_of(out_dir):
@@ -92,47 +98,65 @@ def unit(v, u):
     return None
 
 
-def rows(v):
-    return f'calc({v} * {ROW})' if num(v) else None
+def space(v, is_down, steps):
+    """A spacing: a step's own size, or a count of columns (across) or half lines (down)."""
+    if isinstance(v, str) and v in steps:
+        return steps[v]
+    if num(v):
+        return f'calc({v} * {ROW})' if is_down else f'{v}ch'
+    return None
 
 
 def spacing(p, k):
+    steps = GAP if k == 'margin' else PAD
     out = []
-    if num(p.get(k)):
-        out.append(f'{k}:{rows(p[k])} {p[k]}ch')
-    for side, axis, conv in (('Top', 'Y', rows), ('Bottom', 'Y', rows), ('Left', 'X', lambda v: unit(v, 'ch')), ('Right', 'X', lambda v: unit(v, 'ch'))):
-        v = p.get(k + side, p.get(k + axis))
-        if num(v):
-            out.append(f'{k}-{side.lower()}:{conv(v)}')
+    if k in p and space(p[k], True, steps) is not None:
+        out.append(f'{k}:{space(p[k], True, steps)} {space(p[k], False, steps)}')
+    for side, axis, down in (('Top', 'Y', True), ('Bottom', 'Y', True), ('Left', 'X', False), ('Right', 'X', False)):
+        v = space(p.get(k + side, p.get(k + axis)), down, steps)
+        if v is not None:
+            out.append(f'{k}-{side.lower()}:{v}')
     return out
 
 
-def box_style(p):
+def offsets(p):
+    return [f'{side}:{p[side]}{u}' for side, u in (('top', 'lh'), ('bottom', 'lh'), ('left', 'ch'), ('right', 'ch')) if num(p.get(side))]
+
+
+def border(p):
+    if not p.get('borderStyle'):
+        return []
+    return [f"border:1px solid {color(p['borderColor']) if 'borderColor' in p else T['border']}", f"border-radius:{'12px' if p['borderStyle'] == 'round' else '8px'}"]
+
+
+def box_style(p, holds_absolute=False):
     s = ['display:flex', 'box-sizing:border-box', f"flex-direction:{p.get('flexDirection', 'row')}"]
+    if p.get('position') == 'absolute':
+        s += ['position:absolute'] + offsets(p)
+    elif holds_absolute:
+        s.append('position:relative')
     for k, css in (('flexGrow', 'flex-grow'), ('flexShrink', 'flex-shrink')):
         if num(p.get(k)):
             s.append(f'{css}:{p[k]}')
     for k, css in (('flexWrap', 'flex-wrap'), ('alignItems', 'align-items'), ('alignSelf', 'align-self'), ('justifyContent', 'justify-content')):
         if k in p:
             s.append(f'{css}:{p[k]}')
-    if num(p.get('gap')):
-        s.append(f"gap:{rows(p['gap'])} {p['gap']}ch")
-    if num(p.get('columnGap')):
-        s.append(f"column-gap:{p['columnGap']}ch")
-    if num(p.get('rowGap')):
-        s.append(f"row-gap:{rows(p['rowGap'])}")
+    if space(p.get('gap'), True, GAP) is not None:
+        s.append(f"gap:{space(p['gap'], True, GAP)} {space(p['gap'], False, GAP)}")
+    for k, css, down in (('columnGap', 'column-gap', False), ('rowGap', 'row-gap', True)):
+        v = space(p.get(k), down, GAP)
+        if v is not None:
+            s.append(f'{css}:{v}')
     for k, css, u in (('width', 'width', 'ch'), ('height', 'height', 'lh'), ('minWidth', 'min-width', 'ch'), ('minHeight', 'min-height', 'lh')):
         v = unit(p.get(k), u)
         if v is not None:
             s.append(f'{css}:{v}')
     s += spacing(p, 'margin')
     if p.get('borderStyle'):
-        # A bordered box: the app's border and radius, its padding (md lg) before paddingX overrides the sides.
-        s.insert(3, 'padding:8px 12px')
-        s.append(f"border:1px solid {DARK.get(p.get('borderColor', 'subtle'), '#4A4A47')};border-radius:10px")
-    s += spacing(p, 'padding')
+        s.append(f"padding:{PAD['md']} {PAD['lg']}")
+    s += spacing(p, 'padding') + border(p)
     if 'backgroundColor' in p:
-        s.append(f"background-color:{DARK.get(p['backgroundColor'], p['backgroundColor'])}")
+        s.append(f"background-color:{color(p['backgroundColor'])}")
     if p.get('overflow') in ('hidden', 'visible'):
         s.append(f"overflow:{p['overflow']}")
     if p.get('display') == 'none':
@@ -142,31 +166,37 @@ def box_style(p):
 
 def text_style(p):
     s = []
-    if p.get('color'):
-        s.append(f"color:{DARK.get(p['color'], p['color'])}")
     if p.get('dimColor'):
-        s.append(f"color:{DARK['dim']}")
-    if p.get('bold'):
-        s.append('font-weight:600')
+        s.append(f"color:{T['dim'] if 'color' not in p else 'color-mix(in srgb,' + color(p['color']) + ' 60%,transparent)'}")
+    elif p.get('color'):
+        s.append(f"color:{color(p['color'])}")
     if p.get('size') in SIZES:
-        s.append(f"font-size:{SIZES[p['size']]}")
+        s.append('font-size:%s;line-height:%s' % SIZES[p['size']])
+    weight = p.get('weight') or ('semibold' if p.get('bold') else None)
+    if weight in WEIGHTS:
+        s.append(f'font-weight:{WEIGHTS[weight]}')
+    if p.get('tabular'):
+        s.append('font-variant-numeric:tabular-nums')
     if p.get('italic'):
         s.append('font-style:italic')
     if p.get('wrap') in (None, 'wrap'):
         s.append('white-space:pre-wrap;overflow-wrap:anywhere')
+        if num(p.get('maxLines')):
+            s.append(f"display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:{p['maxLines']};overflow:hidden")
     else:
         s.append('display:inline-block;max-width:100%;white-space:pre;overflow:hidden;text-overflow:ellipsis;min-width:0')
     return ';'.join(s)
 
 
 def button(p, kids=()):
-    # Children of strings and Text (a chip: its mark in its tone, then its words) are drawn in the label's place.
+    # A Box or an Svg inside makes it a card: its children stack as a block, with no chrome of the app's when plain.
     label = ''.join(render(c) for c in kids) if kids else html.escape(str(p.get('label', '')))
-    if any(isinstance(c, dict) and c.get('type') in ('Box', 'Svg') for c in kids):
-        return f'<button class="cardbutton">{label}</button>'
+    name = html.escape(str(p.get('label', '')), quote=True)
+    if any(isinstance(c, dict) and c.get('type') in ('Box', 'Svg', 'Image') for c in kids):
+        return f'<button class="card{" plain" if p.get("plain") else ""}" aria-label="{name}"><span class="held">{label}</span></button>'
     if p.get('plain'):
-        dim = f";color:{DARK['dim']}" if p.get('dimColor') else ''
-        return f'<button class="plain" style="{dim[1:]}">{label}</button>'
+        dim = f"color:{T['dim']}" if p.get('dimColor') else ''
+        return f'<button class="plain" style="{dim}">{label}</button>'
     look = 'primary' if p.get('variant') == 'primary' else 'secondary'
     return f'<button class="{look}">{label}</button>'
 
@@ -175,17 +205,19 @@ def select(p):
     options = p.get('options') or []
     value = p.get('value')
     shown = next((o.get('label') or o.get('value') for o in options if o.get('value') == value), options[0].get('label') if options else '')
-    caret = '<svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="#9B9A97" stroke-width="1.5"/></svg>'
+    caret = '<svg width="16" height="16" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>'
     return f'<span class="field"><button class="select"><span>{html.escape(str(shown))}</span>{caret}</button></span>'
 
 
 def text_input(p):
-    """An `Input` as drawn without focus: its label, then the field with its text, or its placeholder
-    dim (the submit word shows only while it has focus). The field's look is a close guess."""
-    label = f'<span style="color:{DARK["dim"]}">{html.escape(str(p["label"]))}</span>' if p.get('label') else ''
-    value = str(p.get('value') or '')
-    shown = html.escape(value) if value else f'<span style="color:{DARK["dim"]}">{html.escape(str(p.get("placeholder", "")))}</span>'
-    return f'<span class="field input">{label}<span class="text">{shown}</span></span>'
+    """An `Input` as the app builds it: a form of its label, the field (a browser's default width on one line; all the room
+    there is from two) and, where a word for submitting is given, its button."""
+    label = f'<span style="color:{T["dim"]};white-space:nowrap">{html.escape(str(p["label"]))}</span>' if p.get('label') else ''
+    value, place = html.escape(str(p.get('value') or ''), quote=True), html.escape(str(p.get('placeholder') or ''), quote=True)
+    rows_ = p.get('rows')
+    field = f'<textarea rows="{rows_}" placeholder="{place}">{value}</textarea>' if num(rows_) and rows_ > 1 else f'<input type="text" value="{value}" placeholder="{place}">'
+    submit = f'<button class="secondary">{html.escape(str(p["submitLabel"]))}</button>' if p.get('submitLabel') else ''
+    return f'<form class="form" style="align-items:{"flex-start" if num(rows_) and rows_ > 1 else "center"}">{label}{field}{submit}</form>'
 
 
 def module_fault(n):
@@ -210,7 +242,22 @@ def module_fault(n):
     return None
 
 
-def render(n):
+HOVERS = []
+
+
+def is_absolute(c):
+    return isinstance(c, dict) and c.get('type') == 'Box' and (c.get('props') or {}).get('position') == 'absolute'
+
+
+def svg_uri(source):
+    """The drawing as the app hands it to the page: an image, with the text's color and face on its root."""
+    at = source.index('>')
+    end = at - 1 if source[at - 1] == '/' else at
+    ink = f' font-family="ui-sans-serif, system-ui, Segoe UI, sans-serif" color="{T["text"]}"'
+    return 'data:image/svg+xml;charset=utf-8,' + urllib.parse.quote(source[:end] + ink + source[end:])
+
+
+def render(n, scope=None):
     if isinstance(n, str):
         return html.escape(n)
     if not isinstance(n, dict):
@@ -224,9 +271,24 @@ def render(n):
     if t == 'Box':
         # The app marks a row box that sets no alignment; its texts, buttons and images centre on the row.
         is_row = str(p.get('flexDirection', 'row')).startswith('row') and 'alignItems' not in p
-        return f'<div{" data-row" if is_row else ""} style="{box_style(p)}">' + ''.join(render(c) for c in kids) + '</div>'
+        mark = ''
+        if isinstance(p.get('key'), str) and p['key']:
+            scope = f'k{len(HOVERS)}'
+            HOVERS.append('')
+            mark += f' data-hover="{scope}" data-key="{html.escape(p["key"], quote=True)}"'
+        h = n.get('hover') or {}
+        if h and scope is not None:
+            me = f'h{len(HOVERS)}'
+            rules = [f"background-color:{color(h['backgroundColor'])} !important"] if 'backgroundColor' in h else []
+            rules += ['display:flex !important'] if h.get('display') == 'flex' else []
+            rules += [f"border-color:{color(h['borderColor'])} !important"] if 'borderColor' in h else []
+            HOVERS.append(f'[data-hover="{scope}"]:hover .{me},[data-hover="{scope}"].lit .{me},[data-hover="{scope}"].{me}:hover{{{";".join(rules)}}}')
+            mark += f' class="{me}"'
+            if h.get('display') == 'flex':
+                mark += ' data-tip'
+        return f'<div{" data-row" if is_row else ""}{mark} style="{box_style(p, any(is_absolute(c) for c in kids))}">' + ''.join(render(c, scope) for c in kids) + '</div>'
     if t == 'Text':
-        return f'<span style="{text_style(p)}">' + ''.join(render(c) for c in kids) + '</span>'
+        return f'<span style="{text_style(p)}">' + ''.join(render(c, scope) for c in kids) + '</span>'
     if t == 'Button':
         return button(p, kids)
     if t == 'Select':
@@ -235,33 +297,42 @@ def render(n):
         return text_input(p)
     if t == 'Svg':
         size = ''.join(f';{k}:{p[k]}px' for k in ('width', 'height') if num(p.get(k)))
-        return f'<img src="data:image/svg+xml;charset=utf-8,{urllib.parse.quote(p.get("source", ""))}" alt="{html.escape(str(p.get("alt", "")))}" style="display:block;max-width:100%;border:0{size}">'
-    return ''.join(render(c) for c in kids)
+        return f'<img src="{svg_uri(p.get("source", ""))}" alt="{html.escape(str(p.get("alt", "")), quote=True)}" style="display:block;max-width:100%;border:0{size}">'
+    return ''.join(render(c, scope) for c in kids)
 
 
-CSS = (
-    'body{background:#262624;color:#E8E6E3;font:15px/24px system-ui,-apple-system,"Segoe UI",sans-serif;margin:24px}'
-    'h2{font-size:12px;line-height:16px;font-weight:500;color:#9B9A97;margin:22px 0 6px}'
-    '.band{background:#30302E;border:1px solid #3d3d3a;border-radius:12px;padding:12px 16px;box-sizing:content-box}'
-    '.pane{background:#1F1E1D;border:1px solid #3d3d3a;border-radius:12px;padding:12px 16px;box-sizing:content-box}'
-    'button{font:inherit;appearance:none;display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;gap:.375rem;box-sizing:border-box;'
-    'width:fit-content;max-width:100%;min-width:0;margin:0;border:0;padding:0;background:none;color:#E8E6E3;white-space:nowrap}'
-    'button.secondary{height:30px;padding:0 10px;border-radius:6px;background:#3A3936;box-shadow:inset 0 0 0 1px #4A4A47}'
-    'button.primary{height:30px;padding:0 10px;border-radius:6px;background:#F0EEE6;color:#1F1E1D;font-weight:500}'
-    'button.plain{min-height:1lh;padding:0 4px;border-radius:4px}'
-    'button.cardbutton{display:block;text-align:left;white-space:normal;width:auto}'
-    '.field{display:inline-flex;align-items:center;min-width:0;max-width:100%;position:relative}'
-    '[data-row]>span,[data-row]>b,[data-row]>a,[data-row]>button,[data-row]>form,[data-row]>img,[data-row]>.field{align-self:center}'
-    '.input{gap:8px;width:100%}'
-    '.input>.text{flex:1 1 auto;min-width:0;height:30px;padding:0 10px;border-radius:6px;background:#1F1E1D;box-shadow:inset 0 0 0 1px #4A4A47;display:flex;align-items:center;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}'
-    'button.select{justify-content:space-between;height:30px;padding:0 6px 0 10px;border-radius:6px;background:#2B2A28;box-shadow:inset 0 0 0 1px #4A4A47}'
-)
+def css():
+    """The app's rules for what it draws itself: its controls, its rows, its card buttons."""
+    field = f"font:inherit;color:inherit;appearance:none;box-sizing:border-box;min-width:0;max-width:100%;margin:0;border:0;border-radius:8px;background:{T['field']};outline:0"
+    return (
+        f"body{{background:{T['surface0']};color:{T['text']};font:14px/20px ui-sans-serif,system-ui,'Segoe UI',sans-serif;margin:0;padding:24px}}"
+        f"h2{{font-size:12px;line-height:16px;font-weight:500;color:{T['dim']};margin:22px 0 6px}}section:first-child h2{{margin-top:0}}"
+        f".band{{background:{T['surface2']};border-radius:12px;padding:12px 16px;box-sizing:content-box}}"
+        f".pane{{background:{T['surface1']};padding:16px;box-sizing:content-box;isolation:isolate}}"
+        f"button{{font:inherit;appearance:none;display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;gap:.375rem;box-sizing:border-box;width:fit-content;max-width:100%;min-width:0;margin:0;border:0;padding:0;background:none;color:{T['text']};white-space:nowrap;cursor:pointer}}"
+        f"button.secondary{{height:28px;padding:4px 12px;border-radius:8px;background:{T['secondary']}}}"
+        f"button.primary{{height:28px;padding:4px 12px;border-radius:8px;background:{T['primary']};color:{T['onprimary']};font-weight:500}}"
+        'button.plain{min-height:1lh;padding:0 6px;border-radius:6px}'
+        f"button.plain:not(.card):hover{{background:{T['ghost']}}}"
+        'button.card{display:flex;flex-shrink:1;align-self:auto;align-items:stretch;width:auto;min-width:auto;height:auto;padding:12px;text-align:start;border-radius:12px;white-space:normal;overflow:visible}'
+        'button.card.plain{padding:0}'
+        f"button.card:hover::before{{content:'';flex:none;width:100%;margin-inline:-.375rem -100%;position:relative;inset-inline-start:.375rem;border-radius:inherit;pointer-events:none;background:{T['ghost']}}}"
+        '.held{display:flex;flex:auto;flex-direction:column;min-width:0;overflow:hidden;white-space:pre-wrap;overflow-wrap:break-word}.held>*{max-width:100%}.held>div:only-child{flex-grow:1}'
+        '.field{display:inline-flex;align-items:center;min-width:0;max-width:100%;position:relative}'
+        '[data-row]>span,[data-row]>b,[data-row]>a,[data-row]>button,[data-row]>form,[data-row]>img,[data-row]>.field{align-self:center}'
+        '[data-tip]{isolation:isolate;contain:paint}'
+        '.form{display:inline-flex;gap:8px;min-width:0;max-width:100%;margin:0}'
+        f"input{{{field};height:28px;padding:0 12px}}textarea{{{field};flex:1 1 auto;padding:8px 12px;resize:none}}input::placeholder,textarea::placeholder{{color:{T['placeholder']};opacity:1}}"
+        f"button.select{{justify-content:space-between;height:28px;padding:0 8px 0 12px;border-radius:8px;background:{T['field']};color:{T['text']}}}"
+    )
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(HERE, 'out'))
     ap.add_argument('--light', action='store_true', help='the app in its light theme')
+    ap.add_argument('--hover', action='append', help='draw the Box with this key as if the pointer were on it')
+    ap.add_argument('--columns', type=int, default=None, help='only the drawings of this width')
     ap.add_argument('--reuse', action='store_true', help='draw the trees of the last run again instead of running the plugin')
     ap.add_argument('--state', default=None, help='only the states that start with this (ready, working-no-plan, working, done-failing, away, kit (and Kit through a turn: kit-idle, kit-thinking, kit-finished, kit-touched), or a pane page: pane-overview, pane-guardrails, pane-activity; Operations: ops-review, sleeping, pane-operations)')
     args = ap.parse_args()
@@ -273,17 +344,17 @@ def main():
     else:
         trees = trees_of(args.out)
         json.dump(trees, open(kept, 'w', encoding='utf-8'))
-    css = CSS
     if args.light:
-        DARK.update(LIGHT)
-        for a, b in LIGHT_CSS.items():
-            css = css.replace(a, b)
+        T.update(DAY)
     for t in trees:
-        if t['surface'] != 'desktop' or (args.state and not t['name'].startswith(args.state)):
+        if t['surface'] != 'desktop' or (args.state and not t['name'].startswith(args.state)) or (args.columns and t['columns'] != args.columns):
             continue
         kind = 'pane' if t['name'].startswith('pane-') else 'band'
         parts.append(f'<section><h2>{html.escape(t["name"])} · {t["columns"]} columns</h2><div class="{kind}" style="width:{t["columns"]}ch">{render(t["tree"])}</div></section>')
-    page = f'<!doctype html><html><head><meta charset="utf-8"><title>Control Room on Desktop (preview)</title><style>{css}</style></head><body>{"".join(parts)}</body></html>'
+    # A hover shown without a pointer: every keyed Box whose key is named.
+    lit = f"<script>for(const k of {json.dumps(args.hover or [])})document.querySelectorAll('[data-key=\\x22'+k+'\\x22]').forEach(e=>e.classList.add('lit'))</script>"
+    style = css() + ''.join(HOVERS)
+    page = f'<!doctype html><html><head><meta charset="utf-8"><title>Control Room on Desktop (preview)</title><style>{style}</style></head><body>{"".join(parts)}{lit}</body></html>'
     path = os.path.join(args.out, 'preview.html')
     open(path, 'w', encoding='utf-8').write(page)
     print(f'{len(parts)} drawings -> {path}')

@@ -21,7 +21,7 @@ const band = (bodyColumns: number) => ({ hasSurvey: false, isWorking: true, maxR
 // From a full window (1400 px, about 175 columns) down to about 500 px (64 columns).
 const WIDTHS = [175, 140, 120, 96, 80, 64]
 // A docked panel about 500 px wide, one between, and a full window.
-const PANES = [60, 90, 170]
+const PANES = [60, 78, 90, 158, 170]
 const cmd = (args: string) => ({ command: 'cr', args, origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 120 } })
 
 describe('preview', () => {
@@ -82,6 +82,15 @@ describe('preview', () => {
       }
     }
     await dump('ready')
+    // A run that only talked: nothing open, the machine read, as the owner saw it on 16 December.
+    const paneAt = (bodyColumns: number) => ({ title: 'Control Room', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 36 }, view: {} })
+    await w.clock.advance(3_000)
+    for (const columns of PANES) {
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneAt(columns), viewport: { columns, rows: 80 } })
+      await go(ui, w, 'dashboard')
+      console.log(`PREVIEW\tpane-dashboard-calm\tdesktop\t${columns}\t${JSON.stringify(await ui.drawn())}`)
+      await ui.unmount()
+    }
     await $.turn.start({ text: 'go', turnId: 't1' })
     // A turn under way before Claude lists milestones, the cache warm from its first request.
     for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 2 })) void _
@@ -144,7 +153,6 @@ describe('preview', () => {
     await frame('touched', 500)
     await live.unmount()
     // The panel's pages at each width, as a docked pane or a full window draws them.
-    const paneAt = (bodyColumns: number) => ({ title: 'Control Room', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 80 }, view: {} })
     const show = async (name: string, tab: (typeof SECTIONS)[number]['id'], view: string | undefined, widths: readonly number[], then?: (ui: Awaited<ReturnType<typeof $.ui.mount>>) => Promise<void>) => {
       for (const columns of widths) {
         const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneAt(columns), viewport: { columns, rows: 80 } })
@@ -206,8 +214,9 @@ describe('preview', () => {
     await $.command.run(cmd('budget $30'))
     await w.clock.advance(300)
     await dump('ops-review')
-    await show('operations', 'run', 'ops', [60, 170])
+    await show('operations', 'run', 'ops', PANES)
     await show('dashboard-busy', 'dashboard', undefined, PANES)
+    await show('operations-help', 'run', 'ops', [78], async ui => void (await ui.press({ key: 'help-ops-queue' })))
     await $.command.run(cmd('decide D-1 SQLite'))
     await $.command.run(cmd('watch in 2h S-002 result --warm'))
     await w.clock.advance(300)

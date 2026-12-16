@@ -11,7 +11,7 @@ import type { RenderElement } from 'claude-code'
 import type { Tone } from '../../../types'
 import type { Kit } from '../kit'
 import { cardKey, clip } from '../primitives'
-import { toneProps } from '../theme'
+import { G, toneProps } from '../theme'
 import * as draw from './ink'
 import type { Hue, Icon } from './ink'
 import { glassUi } from './elements'
@@ -82,11 +82,11 @@ export const iconOf = (kit: Kit, name: Icon, hue: Hue | 'text' | 'onPrimary', si
 const helpId = (key: string): string => `help:${key}`
 export const isHelpOpen = (kit: Kit, key: string): boolean => kit.openPicker === helpId(key)
 
-/** A text over the page while the pointer is on the keyed Box it sits in. It opens upward, inside its card's width. */
-function tip(kit: Kit, text: string, side: 'left' | 'right'): RenderElement {
+/** A text over the page while the pointer is on the keyed Box it sits in, `up` lines above that one's foot: it opens upward, inside its card's width. */
+function tip(kit: Kit, text: string, side: 'left' | 'right', up = 1): RenderElement {
   const { Box, Text } = glassUi(kit)
   return (
-    <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={1} {...(side === 'right' ? { right: 0 } : { left: 0 })} width={Math.min(42, Math.max(24, kit.columns - 6))} marginBottom="xs">
+    <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={up} {...(side === 'right' ? { right: 0 } : { left: 0 })} width={Math.min(42, Math.max(24, kit.columns - 6))} marginBottom="xs">
       {layer(kit, draw.tipGlass())}
       <Box paddingX="md" paddingY="sm">
         {lift(kit)}
@@ -203,10 +203,37 @@ export function cards(kit: Kit, key: string, columns: number, list: readonly ((k
   )
 }
 
-/** Something that needs the person, in its tone's glass: what it is, the facts, the ways on (the first one loud). */
+/** Two stacks of cards beside each other, or one in `stacked`'s order where the page is narrow. */
+export function split(kit: Kit, key: string, left: (k: Kit) => readonly Child[], right: (k: Kit) => readonly Child[], stacked: (k: Kit) => readonly Child[]): RenderElement {
+  const { Box } = glassUi(kit)
+  if (kit.columns < 92) {
+    return (
+      <Box key={key} flexDirection="column" gap="sm">
+        {present(stacked(kit))}
+      </Box>
+    )
+  }
+  const half: Kit = { ...kit, columns: Math.floor((kit.columns - 2) / 2) }
+  return (
+    <Box key={key} flexDirection="row" alignItems="flex-start" gap="sm">
+      <Box flexDirection="column" width="50%" flexShrink={1} minWidth={0} gap="sm">
+        {present(left(half))}
+      </Box>
+      <Box flexDirection="column" width="50%" flexShrink={1} minWidth={0} gap="sm">
+        {present(right(half))}
+      </Box>
+    </Box>
+  )
+}
+
+/**
+ * Something that needs the person, in its tone's glass: what it is, the facts, the ways on. The likeliest is lit in the
+ * notice's own hue, and coral only where `isLoud` (one thing on a page is).
+ */
 export function notice(
   kit: Kit,
   input: { key: string; tone: Tone; title: string; text?: string; icon?: Icon; actions?: readonly { key: string; label: string; onPress: () => void; isPrimary?: boolean }[] },
+  isLoud = false,
 ): RenderElement {
   const { Box, Text } = glassUi(kit)
   const hue = draw.TONE_HUE[input.tone]
@@ -219,7 +246,7 @@ export function notice(
         <Box flexDirection="column" flexGrow={1} flexShrink={1} minWidth={0} gap="xs">
           <Text weight="semibold">{input.title}</Text>
           {input.text === undefined ? null : <Text wrap="wrap">{input.text}</Text>}
-          {input.actions === undefined || input.actions.length === 0 ? null : actions(kit, `callout-${input.key}-acts`, input.actions.map(a => ({ ...a, kind: a.isPrimary === true ? ('primary' as const) : ('glass' as const) })))}
+          {input.actions === undefined || input.actions.length === 0 ? null : actions(kit, `callout-${input.key}-acts`, input.actions.map(a => ({ ...a, kind: a.isPrimary !== true ? ('glass' as const) : isLoud ? ('primary' as const) : ('chosen' as const), hue: a.isPrimary === true && !isLoud ? hue : undefined })))}
         </Box>
       </Box>
     </Box>
@@ -231,23 +258,36 @@ export function notice(
 
 export type Action = { key: string; label: string; icon?: Icon; onPress: () => void; kind?: 'primary' | 'glass' | 'chosen'; hue?: Hue; isHidden?: boolean }
 
-/** A button with a face of its own: coral for the one loud action, quiet glass, or a hue where it is the one chosen. */
+/** The see-through face of a quiet button or a pill: what a `Box` can draw by itself, so it needs no layer. */
+export const face = (hue: Hue, fill: number, line: number): { borderStyle: string; borderColor: string; backgroundColor: string } => ({ borderStyle: 'round', borderColor: draw.flat(hue, line), backgroundColor: draw.flat(hue, fill) })
+
+/** A button with a face of its own: coral for the one loud action, quiet glass, or a hue where it is the likely one. */
 export function action(kit: Kit, a: Action): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
   const kind = a.kind ?? 'glass'
+  const words = (look: object): RenderElement => (
+    <Button key={a.key} label={a.label} plain onPress={a.onPress}>
+      <Box flexDirection="row" alignItems="center" columnGap={1} paddingX="md" paddingY="xs" {...look}>
+        {a.icon === undefined ? null : iconOf(kit, a.icon, kind === 'primary' ? 'onPrimary' : (a.hue ?? 'text'), 16)}
+        <Text weight="medium" wrap="truncate-end" {...(kind === 'primary' ? { color: '#2b1512' } : {})}>
+          {a.label}
+        </Text>
+      </Box>
+    </Button>
+  )
+  if (kind !== 'primary') {
+    return (
+      <Box key={`act-${a.key}`} flexShrink={0}>
+        {words(kind === 'chosen' ? face(a.hue ?? 'steel', 0.26, 0.6) : face('steel', 0.14, 0.26))}
+      </Box>
+    )
+  }
   return (
     <Box key={`act-${a.key}`} flexShrink={0} flexDirection="column">
-      {layer(kit, draw.buttonFace(kind, a.hue ?? 'steel'))}
+      {layer(kit, draw.loudFace())}
       <Box flexDirection="column">
         {lift(kit)}
-        <Button key={a.key} label={a.label} plain onPress={a.onPress}>
-          <Box flexDirection="row" alignItems="center" columnGap={1} paddingX="md" paddingY="xs">
-            {a.icon === undefined ? null : iconOf(kit, a.icon, kind === 'primary' ? 'onPrimary' : (a.hue ?? 'text'), 16)}
-            <Text weight="medium" wrap="truncate-end" {...(kind === 'primary' ? { color: '#2b1512' } : {})}>
-              {a.label}
-            </Text>
-          </Box>
-        </Button>
+        {words({ borderStyle: 'round', borderColor: '#00000000' })}
       </Box>
     </Box>
   )
@@ -263,22 +303,58 @@ export function actions(kit: Kit, key: string, list: readonly Action[]): RenderE
   )
 }
 
+/** A small button that is its icon alone: its name shows while the pointer is on it, and a reader is told it. */
+export function iconAction(kit: Kit, a: { key: string; label: string; icon: Icon; onPress: () => void; hue?: Hue; isHidden?: boolean }): RenderElement | null {
+  if (a.isHidden === true) return null
+  const { Box, Text, Button } = glassUi(kit)
+  return (
+    <Box key={`act-${a.key}`} flexShrink={0}>
+      <Button key={a.key} label={a.label} plain onPress={a.onPress}>
+        <Box paddingX="xs" paddingY="xs">
+          {iconOf(kit, a.icon, a.hue ?? 'steel', 16)}
+        </Box>
+      </Button>
+      <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={1} right={0} marginBottom="sm">
+        {layer(kit, draw.tipGlass())}
+        <Box paddingX="sm">
+          {lift(kit)}
+          <Text size="footnote" wrap="truncate-end">
+            {a.label}
+          </Text>
+        </Box>
+      </Box>
+    </Box>
+  )
+}
+
+export function iconActions(kit: Kit, key: string, list: readonly Parameters<typeof iconAction>[1][]): RenderElement | null {
+  const { Box } = glassUi(kit)
+  const shown = present(list.map(a => iconAction(kit, a)))
+  return shown.length === 0 ? null : (
+    <Box key={key} flexDirection="row" alignItems="center" flexShrink={0}>
+      {shown}
+    </Box>
+  )
+}
+
 /** "Open ›" at a card's right. */
 export function more(kit: Kit, input: { key: string; label: string; onPress: () => void }): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
   return (
     <Box flexShrink={0}>
       <Button key={input.key} label={input.label} plain onPress={input.onPress}>
-        <Box flexDirection="row" alignItems="center">
+        <Box>
           <Text size="footnote" dimColor>
-            {input.label}
+            {`${input.label} ${G.chevron}`}
           </Text>
-          {art(kit, draw.chevron(), 12, 20)}
         </Box>
       </Button>
     </Box>
   )
 }
+
+/** Below this a row's arrow leaves its place to the words. */
+const ARROW_FROM = 36
 
 /** A line of a card that leads somewhere: the whole of it is the control. `lamp`: lit while what it names is on. */
 export function leadRow(kit: Kit, input: { key: string; label: string; value: string; tone?: Tone; lamp?: { hue: Hue; isOn: boolean }; icon?: { name: Icon; hue: Hue }; detail?: string; onPress: () => void }): RenderElement {
@@ -289,7 +365,8 @@ export function leadRow(kit: Kit, input: { key: string; label: string; value: st
         <Box flexDirection="row" alignItems="center" columnGap={1} paddingY="xs">
           {input.lamp === undefined ? null : art(kit, draw.lamp(input.lamp.hue, input.lamp.isOn, false), 12, 20)}
           {input.icon === undefined ? null : iconOf(kit, input.icon.name, input.icon.hue)}
-          <Box flexDirection="column" flexGrow={1} flexShrink={1} {...clip(kit)}>
+          {/* The name stays whole beside a long value; with a line under it, it may be cut as that line is. */}
+          <Box flexDirection="column" flexGrow={1} flexShrink={input.detail === undefined && input.label.length <= 20 ? 0 : 1} {...(input.detail === undefined && input.label.length <= 20 ? {} : clip(kit))}>
             <Text wrap="truncate-end">{input.label}</Text>
             {input.detail === undefined ? null : (
               <Text size="footnote" dimColor wrap="truncate-end">
@@ -297,17 +374,22 @@ export function leadRow(kit: Kit, input: { key: string; label: string; value: st
               </Text>
             )}
           </Box>
-          <Box flexShrink={input.value.length > 24 ? 1 : 0} {...(input.value.length > 24 ? clip(kit) : {})}>
-            <Text {...toneProps(input.tone ?? 'muted')} wrap="truncate-end">
-              {input.value}
-            </Text>
-          </Box>
-          {art(kit, draw.chevron(), 12, 20)}
+          {input.value === '' ? null : (
+            <Box flexShrink={1} {...clip(kit)}>
+              <Text {...toneProps(input.tone ?? 'muted')} wrap="truncate-end">
+                {input.value}
+              </Text>
+            </Box>
+          )}
+          {kit.columns < ARROW_FROM ? null : <Text dimColor>{G.chevron}</Text>}
         </Box>
       </Button>
     </Box>
   )
 }
+
+/** One pixel of a line of twenty. */
+const HAIRLINE = 0.05
 
 /** Rows with a hairline between them. */
 export function ruled(kit: Kit, key: string, list: readonly Child[]): RenderElement {
@@ -315,7 +397,7 @@ export function ruled(kit: Kit, key: string, list: readonly Child[]): RenderElem
   const shown = present(list)
   return (
     <Box key={key} flexDirection="column">
-      {shown.flatMap((r, i) => (i === 0 ? [r] : [span(kit, draw.hairline(), 1, '') as RenderElement, r]))}
+      {shown.flatMap((r, i) => (i === 0 ? [r] : [<Box height={HAIRLINE} backgroundColor={draw.flat('steel', 0.2)} />, r]))}
     </Box>
   )
 }
@@ -363,15 +445,11 @@ export function choice(kit: Kit, input: { key: string; label: string; value: str
 export function pill(kit: Kit, text: string, hue: Hue, lamp?: { isOn: boolean; isPulsing: boolean }): RenderElement {
   const { Box, Text } = glassUi(kit)
   return (
-    <Box flexShrink={0} flexDirection="column">
-      {layer(kit, draw.pillFace(hue))}
-      <Box flexDirection="row" alignItems="center" columnGap={1} paddingX="sm">
-        {lift(kit)}
-        {lamp === undefined ? null : art(kit, draw.lamp(hue, lamp.isOn, lamp.isPulsing), 12, 20)}
-        <Text size="footnote" weight="medium">
-          {text}
-        </Text>
-      </Box>
+    <Box flexShrink={0} flexDirection="row" alignItems="center" columnGap={1} paddingX="sm" paddingY={0} {...face(hue, 0.2, 0.5)}>
+      {lamp === undefined ? null : art(kit, draw.lamp(hue, lamp.isOn, lamp.isPulsing), 12, 20)}
+      <Text size="footnote" weight="medium">
+        {text}
+      </Text>
     </Box>
   )
 }
@@ -390,6 +468,9 @@ export type Tile = {
   about: string
   onPress: () => void
 }
+
+/** A tile's height in whole lines: what it says on hover stands clear of it. */
+const TILE_LINES = 6
 
 /** One figure in its own glass; the whole of it leads to where it is told in full, and says what it is on hover. */
 export function tile(kit: Kit, t: Tile, width: string): RenderElement {
@@ -420,7 +501,7 @@ export function tile(kit: Kit, t: Tile, width: string): RenderElement {
           </Box>
         </Button>
       </Box>
-      {tip(kit, t.about, 'left')}
+      {tip(kit, t.about, 'left', TILE_LINES)}
     </Box>
   )
 }
@@ -439,6 +520,20 @@ export function tiles(kit: Kit, key: string, list: readonly Tile[]): RenderEleme
           {r.map(t => tile(each, t, `${Math.floor(100 / perRow)}%`))}
         </Box>
       ))}
+    </Box>
+  )
+}
+
+/** A card as tall as its neighbors with nothing in it: that is said in its middle, with a sign, never as a line at its top. */
+export function allClear(kit: Kit, key: string, title: string, text: string): RenderElement {
+  const { Box, Text } = glassUi(kit)
+  return (
+    <Box key={key} flexDirection="column" flexGrow={1} alignItems="center" justifyContent="center" paddingY="sm">
+      {art(kit, draw.clearSign('mint'), 96, 76)}
+      <Text weight="semibold">{title}</Text>
+      <Text size="footnote" dimColor>
+        {text}
+      </Text>
     </Box>
   )
 }

@@ -14,6 +14,10 @@ import { SECTIONS, sectionOf, viewOf } from '../nav'
 import { type NavItem, SIDE_NAV, buttons, callout, card, clip, listItem, navBar, note, sideNav, subNav } from '../primitives'
 import { G } from '../theme'
 import { changeActions } from '../hud'
+import { glassDashboard } from '../desk/dashboard'
+import { glassOperations } from '../desk/operations'
+import { isGlass, notice } from '../desk/parts'
+import { glassPane } from '../desk/shell'
 import { activityPage, logPage } from './activity'
 import { agentAccessPage, agentPolicyPage } from './agentPolicy'
 import { agentsPage } from './agents'
@@ -51,7 +55,7 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'run/mission':
       return missionPage(kit, pane, d.activity)
     case 'run/ops':
-      return operationsPage(kit, pane, d.ops)
+      return isGlass(kit) && d.ops !== undefined ? glassOperations(kit, pane, d.ops) : operationsPage(kit, pane, d.ops)
     case 'run/handoffs':
       return handoffsPage(kit, pane, d.live, d.ops, d.chain, d.glance)
     case 'context/now':
@@ -115,7 +119,7 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'settings/about':
       return aboutPage(kit, pane)
     default:
-      return d.glance === undefined ? note(kit, 'Loading…', 'page-loading') : dashboardPage(kit, pane, d.glance)
+      return d.glance === undefined ? note(kit, 'Loading…', 'page-loading') : isGlass(kit) ? glassDashboard(kit, pane, d.glance) : dashboardPage(kit, pane, d.glance)
   }
 }
 
@@ -230,8 +234,25 @@ function header(kit: Kit, pane: PaneShell): RenderElement {
   )
 }
 
+/** What the frame adds to every page on Desktop's glass: warnings, the Cache Change Guard, the settings search. */
+function glassBody(kit: Kit, data: PaneData): RenderElement[] {
+  const { pane } = data
+  const { Box } = kit.ui
+  const search = pane.tab === 'settings' ? searchBlock(kit, pane) : { field: null, results: null }
+  return [
+    ...pane.notes.map((n, i) => notice(kit, { key: `note-${i}`, tone: 'warn', title: n })),
+    ...changeCards(kit, pane.change, (k, input) => notice(k, input, true)),
+    ...(search.field === null ? [] : [<Box key="search-wrap">{search.field}</Box>]),
+    search.results ?? page(kit, data),
+  ]
+}
+
 export function paneView(base: Kit, data: PaneData): RenderElement {
   if (base.placement === 'widget') return widgetView(base, data.glance)
+  if (isGlass(base)) {
+    const { pane } = data
+    return glassPane(base, { rows: base.rows ?? 0, pane, tabs: navItems(pane.badges), section: sectionOf(pane.tab), view: viewOf(pane.tab, pane.view), body: k => glassBody(k, data) })
+  }
   const { pane } = data
   const inner = Math.max(24, base.columns - 2)
   const isWide = inner >= WIDE_FROM

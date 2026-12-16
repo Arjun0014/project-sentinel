@@ -26,20 +26,27 @@ const HUES: Record<Hue, { day: number; night: number; c: number; h: number }> = 
   red: { day: 0.55, night: 0.72, c: 0.18, h: 18 },
 }
 
-const n = (v: number): string => String(Number(v.toFixed(3)))
+/** A number in as few characters as it takes: a page is sent again at each row scrolled. */
+const n = (v: number): string => String(Number(v.toFixed(3))).replace(/^(-?)0\./, '$1.')
 const between = (day: number, night: number): string => (day === night ? n(day) : `calc(${n(day)} + ${n(night - day)}*l)`)
 
 /** A hue in the ink's light, `alpha` by day and by night. */
 export function ink(hue: Hue, day = 1, night = day): string {
   const { day: d, night: k, c, h } = HUES[hue]
-  return `oklch(from currentColor ${between(d, k)} ${c} ${h} / ${between(day, night)})`
+  return `oklch(from currentColor ${between(d, k)} ${n(c)} ${h}${day === 1 && night === 1 ? '' : `/${between(day, night)}`})`
 }
 
 /** A neutral of the panel: near the ground's blue, from `day` to `night` lightness. */
-const shade = (day: number, night: number, c = 0.03, alphaDay = 1, alphaNight = alphaDay): string => `oklch(from currentColor ${between(day, night)} ${c} 276 / ${between(alphaDay, alphaNight)})`
+const shade = (day: number, night: number, c = 0.03, alphaDay = 1, alphaNight = alphaDay): string => `oklch(from currentColor ${between(day, night)} ${n(c)} 276/${between(alphaDay, alphaNight)})`
 
 /** The text's own color, thinned: hairlines, tracks, quiet words. */
-const line = (day: number, night = day): string => `oklch(from currentColor l c h / ${between(day, night)})`
+const line = (day: number, night = day): string => `oklch(from currentColor l c h/${between(day, night)})`
+
+/** The same hues as plain colors between day and night, for a `Box`: see-through, they suit either ground. */
+const FLAT: Record<Hue, string> = { violet: '#9a88f0', coral: '#f0805c', sky: '#45aee6', purple: '#b57cf0', amber: '#e09a3a', mint: '#3fcf9f', pink: '#ee74b4', steel: '#94a3cc', red: '#ee5f72' }
+
+/** A hue at an opacity (0 to 1), as `#rrggbbaa`. */
+export const flat = (hue: Hue, opacity: number): string => `${FLAT[hue]}${Math.round(opacity * 255).toString(16).padStart(2, '0')}`
 
 /** Where one is, as a color. */
 export const SECTION_HUE: Record<TabId, Hue> = {
@@ -94,9 +101,9 @@ export const ground = once((hue: Hue) =>
   fill(
     `<defs>` +
       `<linearGradient id="b" x2=".35" y2="1">${stop(shade(0.985, 0.175, 0.036))}${stop(shade(0.965, 0.135, 0.03), 1)}</linearGradient>` +
-      `<radialGradient id="a" gradientUnits="userSpaceOnUse" r="620">${stop(ink(hue, 0.16, 0.3))}${stop(ink(hue, 0.05, 0.09), 0.5)}${stop(ink(hue, 0), 1)}</radialGradient>` +
-      `<radialGradient id="c" gradientUnits="userSpaceOnUse" r="560">${stop(ink('violet', 0.12, 0.24))}${stop(ink('violet', 0), 1)}</radialGradient>` +
-      `<radialGradient id="d" gradientUnits="userSpaceOnUse" r="640">${stop(ink('sky', 0.1, 0.16))}${stop(ink('sky', 0), 1)}</radialGradient>` +
+      `<radialGradient id="a" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="620">${stop(ink(hue, 0.16, 0.3))}${stop(ink(hue, 0.05, 0.09), 0.5)}${stop(ink(hue, 0), 1)}</radialGradient>` +
+      `<radialGradient id="c" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="560">${stop(ink('violet', 0.12, 0.24))}${stop(ink('violet', 0), 1)}</radialGradient>` +
+      `<radialGradient id="d" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="640">${stop(ink('sky', 0.1, 0.16))}${stop(ink('sky', 0), 1)}</radialGradient>` +
       `<pattern id="p" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".8" fill="${line(0.12, 0.13)}"/></pattern>` +
       `<linearGradient id="f" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
       `<mask id="m"><rect width="100%" height="420" fill="url(#f)"/></mask>` +
@@ -141,31 +148,27 @@ export const tipGlass = once(() => fill(edge(12, `fill="${shade(1, 0.3, 0.04)}" 
 /** A well sunk into a card: a form, a list. */
 export const well = once(() => fill(edge(12, `fill="${shade(0.97, 0.11, 0.025, 0.7, 0.42)}" stroke="${line(0.07, 0.08)}"`)))
 
-/** A button's face: `primary` the one coral, `glass` quiet, `chosen` in a hue. */
-export const buttonFace = once((kind: 'primary' | 'glass' | 'chosen', hue: Hue = 'steel') =>
-  kind === 'primary'
-    ? fill(
-        `<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb59c"/><stop offset="1" stop-color="#ff8d6c"/></linearGradient></defs>${edge(11, `fill="url(#g)" stroke="#ffd0bf" stroke-opacity=".7"`)}`,
-      )
-    : kind === 'chosen'
-      ? fill(`<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.34))}${stop(ink(hue, 0.1, 0.13), 1)}</linearGradient></defs>${edge(11, `fill="url(#g)" stroke="${ink(hue, 0.5, 0.5)}"`)}`)
-      : fill(edge(11, `fill="${line(0.045, 0.07)}" stroke="${line(0.11, 0.13)}"`)),
+/** The face of the one loud button. */
+export const loudFace = once(() =>
+  fill(`<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb59c"/><stop offset="1" stop-color="#ff8d6c"/></linearGradient></defs>${edge(11, `fill="url(#g)" stroke="#ffd0bf" stroke-opacity=".7"`)}`),
 )
 
-/** A state's pill. */
-export const pillFace = once((hue: Hue) => fill(edge(11, `fill="${ink(hue, 0.13, 0.16)}" stroke="${ink(hue, 0.4, 0.38)}"`)))
+/** The place one is at, in the navigation. */
+export const placeFace = once((hue: Hue) =>
+  fill(`<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.34))}${stop(ink(hue, 0.1, 0.13), 1)}</linearGradient></defs>${edge(11, `fill="url(#g)" stroke="${ink(hue, 0.5, 0.5)}"`)}`),
+)
 
 /** The group a section's views sit in. */
 export const segmentsFace = once(() => fill(edge(13, `fill="${shade(0.94, 0.12, 0.025, 0.7, 0.5)}" stroke="${line(0.08, 0.09)}"`)))
 
-/** A hairline between rows. */
-export const hairline = once(() => fill(`<rect width="100%" height="1" fill="${line(0.09, 0.09)}"/>`))
-
 // ---------------------------------------------------------------------------
 // The run across the top
 
-/** Two sheets of light crossing from the middle to the right edge, over a lit slope: in the hue of what the run does. */
-export const heroArt = once((hue: Hue) => {
+/**
+ * Two sheets of light crossing to the right edge, over a lit slope in the hue of what the run does. They are gone before
+ * the words begin: `clear` is the share of the card, from its left, that is left to them.
+ */
+export const heroArt = once((hue: Hue, clear: number) => {
   const lines = (count: number, at: (i: number) => [number, number, number, number], paint: string, from: number) =>
     Array.from({ length: count }, (_, i) => {
       const [a, b, c, d] = at(i).map(v => Math.round(v))
@@ -179,14 +182,16 @@ export const heroArt = once((hue: Hue) => {
       `<linearGradient id="v" gradientUnits="userSpaceOnUse" x1="330" x2="900">${stop(ink(hue, 0))}${stop(ink(hue, 0.45, 0.6), 0.5)}${stop(ink('pink', 0.3, 0.4), 1)}</linearGradient>` +
       `<filter id="s" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="22"/></filter>` +
       `<clipPath id="k">${edge(20, '', 1)}</clipPath>` +
+      `<linearGradient id="q"><stop offset="${n(clear)}" stop-color="#fff" stop-opacity="0"/><stop offset="${n(Math.min(1, clear + 0.22))}" stop-color="#fff"/></linearGradient>` +
+      `<mask id="o"><rect width="100%" height="100%" fill="url(#q)"/></mask>` +
       `</defs>` +
       edge(20, `fill="${shade(1, 0.2, 0.045, 0.8, 0.7)}"`) +
       edge(20, `fill="url(#t)"`) +
-      `<g clip-path="url(#k)"><svg x="100%" overflow="visible"><g transform="translate(-900 0)" fill="none" stroke-width=".9">` +
+      `<g clip-path="url(#k)"><g mask="url(#o)"><svg x="100%" overflow="visible"><g transform="translate(-900 0)" fill="none" stroke-width=".9">` +
       `<path d="M300 170C520 -60 690 260 900 40" stroke="url(#w)" stroke-width="54" opacity=".5" filter="url(#s)"/>` +
-      lines(24, i => [168 + i * 2.2, -70 + i * 5, 300 - i * 5, 20 + i * 4], 'w', 250) +
-      lines(12, i => [236 - i * 3, 250 - i * 9, 20 + i * 9, 196 - i * 5], 'v', 340) +
-      `</g></svg></g>` +
+      lines(18, i => [168 + i * 3, -70 + i * 6.8, 300 - i * 6.8, 20 + i * 5.4], 'w', 250) +
+      lines(9, i => [236 - i * 4, 250 - i * 12, 20 + i * 12, 196 - i * 6.5], 'v', 340) +
+      `</g></svg></g></g>` +
       edge(20, `fill="none" stroke="url(#e)"`),
   )
 })
@@ -218,6 +223,8 @@ export const dial = once((fraction: number, marker: number, value: string, sub: 
     size,
     `<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">${stop(ink(hues[0]))}${stop(ink(hues[1]), 1)}</linearGradient>` +
       `<filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>` +
+      // Its own dark glass: the figure is read against this, not against the light behind the card.
+      `<circle cx="${c}" cy="${c}" r="${c - 3}" fill="${shade(1, 0.17, 0.035, 0.72, 0.62)}" stroke="${line(0.06, 0.08)}"/>` +
       `<g fill="none" stroke-linecap="round">` +
       `<path d="${arc(0, 1)}" stroke="${line(0.1, 0.12)}" stroke-width="10"/>` +
       (hasMark && marker < 0.995 ? `<path d="${arc(marker, 1)}" stroke="${ink('coral', 0.25, 0.26)}" stroke-width="10"/>` : '') +
@@ -331,6 +338,14 @@ const ICONS = {
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.7-6.2L3.5 8.3M3.5 3.8v4.5H8M12 7.5V12l3 2"/>',
   user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.5-4 3.4-6.5 7.5-6.5s7 2.5 7.5 6.5"/>',
   top: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+  up: '<path d="m6 14.5 6-6 6 6"/>',
+  down: '<path d="m6 9.5 6 6 6-6"/>',
+  edit: '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17zM14.5 7.5l3 3"/>',
+  send: '<path d="M20.5 3.5 10 14M20.5 3.5 14 20.5 10 14 3.5 10z"/>',
+  trash: '<path d="M4 6.5h16M9.5 6.5V4h5v2.5M6.5 6.5 7.5 20h9l1-13.5M10 10.5V16M14 10.5V16"/>',
+  pause: '<path d="M8.5 5v14M15.5 5v14"/>',
+  minus: '<path d="M5 12h14"/>',
+  eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
 } as const
 
 export type Icon = keyof typeof ICONS
@@ -364,7 +379,16 @@ export const infoMark = once((isOpen: boolean) =>
   ),
 )
 
-export const chevron = once(() => doc(12, 20, `<path d="m4.5 6.5 3.5 3.5-3.5 3.5" fill="none" stroke="${line(0.42, 0.44)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`))
+/** All is clear: a shield with a check, its light around it. For a card that would otherwise stand empty. */
+export const clearSign = once((hue: Hue) =>
+  doc(
+    96,
+    76,
+    `<defs><radialGradient id="g">${stop(ink(hue, 0.3, 0.42))}${stop(ink(hue, 0), 1)}</radialGradient></defs><ellipse cx="48" cy="38" rx="48" ry="38" fill="url(#g)"/>` +
+      `<circle cx="48" cy="38" r="26" fill="none" stroke="${ink(hue, 0.35, 0.35)}" stroke-dasharray="2 5" stroke-linecap="round"/>` +
+      `<svg x="32" y="22" width="32" height="32" viewBox="0 0 24 24" fill="${ink(hue, 0.12, 0.16)}" stroke="${ink(hue)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS.security}</svg>`,
+  ),
+)
 
 /** Project Sentinel's sign: a shield with a light in it. */
 export const shield = once((size: number) =>
