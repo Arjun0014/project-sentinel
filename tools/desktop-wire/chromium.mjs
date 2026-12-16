@@ -37,7 +37,7 @@ input,textarea{font:inherit;color:inherit;box-sizing:border-box;border:0;border-
 
   // Chromium over its own debugging protocol
   const profile = join(folder, 'chrome')
-  rmSync(profile, { recursive: true, force: true })
+  rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 })
   const chrome = spawn(process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${PORT}`, `--user-data-dir=${profile}`, '--enable-smooth-scrolling', '--force-device-scale-factor=1.25', '--window-size=900,900', '--no-first-run', 'about:blank'], { stdio: 'ignore' })
   let target
   for (let i = 0; i < 60 && target === undefined; i++) {

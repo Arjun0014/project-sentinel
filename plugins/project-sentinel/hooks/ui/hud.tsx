@@ -49,14 +49,14 @@ import { clip, isNative } from './primitives'
 import { G, STATE_MARK, STOP_LOOK, clockGlyph, meterCells, scaleTrack, svgClock, svgContextMeter, svgLevel, svgStateIcon, svgThinMeter, svgWorkTrack, toneProps } from './theme'
 
 /** The watcher that parks the run, while it sleeps: its countdown is an instrument of its own. */
-const sleepingWatcher = (hud: HudModel): NonNullable<NonNullable<HudModel['ops']>['watcher']> | null =>
+export const sleepingWatcher = (hud: HudModel): NonNullable<NonNullable<HudModel['ops']>['watcher']> | null =>
   hud.ops !== null && hud.ops.isSleeping && hud.ops.watcher !== null && hud.ops.watcher.status === 'armed' ? hud.ops.watcher : null
 
 /**
  * A run of text in one style. `isTrack` draws the empty part of a graphic in the theme's quietest
  * gray (`subtle`): dim text varies from terminal to terminal, and a dim block reads as a slab.
  */
-type Span = { text: string; tone?: Tone; isDim?: boolean; isBold?: boolean; isTrack?: boolean }
+export type Span = { text: string; tone?: Tone; isDim?: boolean; isBold?: boolean; isTrack?: boolean }
 
 /** A graphic drawn as SVG on the remote surfaces, in place of its glyphs: `cells` wide. */
 type Graphic = { source: string; cells: number; alt: string; height: number }
@@ -322,7 +322,7 @@ function planSegment(five: HudModel['plan']['five'], tier: Tier, isSvg: boolean)
 }
 
 /** A track from counts alone (a stored plan without statuses): done, the one under way, the rest. */
-function fallbackTrack(done: number, total: number, hasCurrent: boolean): TrackStop[] {
+export function fallbackTrack(done: number, total: number, hasCurrent: boolean): TrackStop[] {
   return Array.from({ length: total }, (_, i) => (i < done ? 'done' : i === done && hasCurrent ? 'now' : 'open'))
 }
 
@@ -409,7 +409,7 @@ function chipsThatFit(chips: readonly HudChip[], room: number): HudChip[] {
 const CHIP_SECTION: Record<string, string> = { review: 'ops-review', queued: 'ops-queue', watcher: 'ops-watchers', budget: 'ops-budget' }
 
 /** Where a chip leads: the place it is about. */
-function openChip(kit: Kit, chip: HudChip): void {
+export function openChip(kit: Kit, chip: HudChip): void {
   const a = kit.actions
   switch (chip.opens) {
     case 'agents':
@@ -431,9 +431,11 @@ function openChip(kit: Kit, chip: HudChip): void {
  * are the Button's label and its mark sits beside it: Claude Code 2.1.289 takes a Button's label
  * only, and refuses one with Text children by skipping the whole status bar.
  */
+export const chipMark = (chip: HudChip): string => (chip.key === 'failing' ? G.fail : chip.tone === 'bad' || chip.tone === 'warn' ? G.warn : chip.key === 'quest' ? G.star : chip.key === 'watcher' ? G.wait : G.dot)
+
 function chipEl(kit: Kit, chip: HudChip): RenderElement {
   const { Box, Text, Button } = kit.ui
-  const mark = chip.key === 'failing' ? G.fail : chip.tone === 'bad' || chip.tone === 'warn' ? G.warn : chip.key === 'quest' ? G.star : chip.key === 'watcher' ? G.wait : G.dot
+  const mark = chipMark(chip)
   const markEl = <Text key={`chip-${chip.key}-mark`} {...toneProps(chip.tone)}>{`${mark} `}</Text>
   if (chip.opens !== undefined) {
     return (
@@ -467,7 +469,7 @@ function compactFigures(kit: Kit, hud: HudModel): RenderElement {
   )
 }
 
-const CHECK_MARK: Record<string, { glyph: string; tone: Tone }> = { passed: { glyph: G.ok, tone: 'good' }, failed: { glyph: G.fail, tone: 'bad' }, running: { glyph: G.run, tone: 'info' } }
+export const CHECK_MARK: Record<string, { glyph: string; tone: Tone }> = { passed: { glyph: G.ok, tone: 'good' }, failed: { glyph: G.fail, tone: 'bad' }, running: { glyph: G.run, tone: 'info' } }
 
 /**
  * The expanded bar's third line: what comes next, how the checks stand, what is queued; in the terminal the machine too,
@@ -691,7 +693,7 @@ export const changeActions = (kit: Kit): AlertAction[] => [
   { key: 'change-cancel', label: 'Cancel', onPress: kit.actions.changeCancel },
 ]
 
-const ALERT_MARK: Record<NonNullable<HudModel['alert']>['kind'], string> = { pending: G.warn, awaiting: G.dot, waiting: G.wait, stuck: G.warn, load: G.warn, watcher: G.wait, held: G.warn, budget: G.warn, suggest: G.wait, loop: G.warn, window: G.warn, change: G.warn }
+export const ALERT_MARK: Record<NonNullable<HudModel['alert']>['kind'], string> = { pending: G.warn, awaiting: G.dot, waiting: G.wait, stuck: G.warn, load: G.warn, watcher: G.wait, held: G.warn, budget: G.warn, suggest: G.wait, loop: G.warn, window: G.warn, change: G.warn }
 
 /** What needs the person now, on a line of its own above, with its actions. */
 function alertLine(kit: Kit, alert: NonNullable<HudModel['alert']>): RenderElement {
@@ -718,6 +720,13 @@ function alertLine(kit: Kit, alert: NonNullable<HudModel['alert']>): RenderEleme
   )
 }
 
+type BandLine = NonNullable<HudModel['agentBand']>['lines'][number]
+
+/** An agent of the band in a line of words. */
+export const agentWords = (l: BandLine): string => [l.name, l.model, l.doing, l.plan === null ? null : `plan ${l.plan}`, l.elapsedMs === null ? null : fmt.duration(l.elapsedMs)].filter((p): p is string => p !== null && p !== '').join(' · ')
+
+export const isStarting = (l: BandLine): boolean => l.status === 'starting' || l.status === 'pending'
+
 /**
  * The agent band, above everything else and only while subagents run: one line per agent (what it is
  * doing, for how long, its plan's count when it keeps one), or past three one line counting them by what
@@ -737,10 +746,7 @@ function agentBand(kit: Kit, hud: HudModel): RenderElement | null {
       </Box>
     </Box>
   )
-  const rows =
-    band.summary !== null
-      ? [lineOf('all', `${band.summary} ${G.chevron}`, false)]
-      : band.lines.map(l => lineOf(l.id, [l.name, l.model, l.doing, l.plan === null ? null : `plan ${l.plan}`, l.elapsedMs === null ? null : fmt.duration(l.elapsedMs)].filter((p): p is string => p !== null && p !== '').join(' · '), l.status === 'starting' || l.status === 'pending'))
+  const rows = band.summary !== null ? [lineOf('all', `${band.summary} ${G.chevron}`, false)] : band.lines.map(l => lineOf(l.id, agentWords(l), isStarting(l)))
   return (
     <Box key="hud-agents" flexDirection="column">
       {rows}
@@ -753,7 +759,7 @@ function agentBand(kit: Kit, hud: HudModel): RenderElement | null {
  * which alone may name it) in the terminal and on Desktop, where Kit lives on the surface's own
  * clock; where a surface draws no surface module (VS Code), Kit held still in its mood's pose.
  */
-function laneRow(kit: Kit, hud: HudModel, stage: RenderElement | null): RenderElement | null {
+export function laneRow(kit: Kit, hud: HudModel, stage: RenderElement | null): RenderElement | null {
   const { Box, Svg } = kit.ui
   const companion = hud.companion
   if (companion === null) return null
@@ -1005,7 +1011,7 @@ function planCell(five: HudModel['plan']['five'], tier: CellTier): Omit<Cell, 'w
 }
 
 /** Where each reading leads when it is pressed. */
-const CELL_PLACE: Record<string, { tab: TabId; view: string; label: string }> = {
+export const CELL_PLACE: Record<string, { tab: TabId; view: string; label: string }> = {
   work: { tab: 'run', view: 'mission', label: 'Open Run' },
   ctx: { tab: 'context', view: 'now', label: 'Open Context' },
   cache: { tab: 'context', view: 'cache', label: 'Open the cache' },

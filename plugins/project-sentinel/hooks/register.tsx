@@ -21,6 +21,8 @@ import * as Panel from './app/panelViews'
 import * as Views from './app/views'
 import type { Host } from './host'
 import { type Kit, placementOf, uiOf } from './ui/kit'
+import { glassHud } from './ui/desk/bar'
+import { isGlass } from './ui/desk/parts'
 import { hudView } from './ui/hud'
 import { viewOf } from './ui/nav'
 import { paneView } from './ui/pane/frame'
@@ -672,7 +674,8 @@ export const register: Register = on => {
           <ui.Client key="kit" module="./kit.client.tsx" props={kitProps} flexGrow={1} />
         )
     }
-    const own = hudView(kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface), hud, stage, e.props.maxRows)
+    const kit = kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface)
+    const own = isGlass(kit) ? glassHud(kit, hud, stage, e.props.maxRows) : hudView(kit, hud, stage, e.props.maxRows)
     if (below.type === 'engine') return own
     const { Box } = $.ui.resolve(e)
     return (

@@ -3,6 +3,7 @@
 // out of its package while this runs, and served to a browser of this lab's own.
 //
 //   const p = await openApp({ w, folder, width: 690, height: 800 })      w: wire.mjs's; the rest as chromium.mjs's page
+//   openApp({ …, isBand: true })                                          the status bar's place above the prompt instead of the pane
 //   p.log()         where the page stood at each frame and where its end was, how often the panel was drawn, and every move no wheel made, with who made it
 //
 // The names below are the minified ones of Claude Desktop 19.9903.1 (its exports, read from the bundle): another version has others.
@@ -44,11 +45,15 @@ function files() {
 const TYPES = { js: 'text/javascript', css: 'text/css', woff2: 'font/woff2', svg: 'image/svg+xml', json: 'application/json' }
 
 /** The page: the app's link to the engine, given to its own code; its pane in a frame of the asked size; a composer beside it. */
-const page = ({ width, height, isLight, styles }) => `<!doctype html><html lang="en" data-theme="claude" data-mode="${isLight ? 'light' : 'dark'}" class="cds-root antialiased"><meta charset="utf-8">
+const page = ({ width, height, isLight, isBand, styles }) => `<!doctype html><html lang="en" data-theme="claude" data-mode="${isLight ? 'light' : 'dark'}" class="cds-root antialiased"><meta charset="utf-8">
 ${styles.map(s => `<link rel="stylesheet" href="${s}">`).join('')}
 <body style="margin:0;background:var(--cds-surface-0)"><div style="display:flex">
-<div id="place" class="dframe-pane" data-pane-root style="position:relative;width:${width}px;height:${height}px;background:var(--cds-surface-1);overflow:hidden"></div>
-<div data-chat-input-container style="width:200px"><div id="composer" contenteditable="true" style="min-height:40px;border:1px solid gray"></div></div></div>
+${
+  isBand
+    ? `<div style="box-sizing:border-box;width:${width}px;height:${height}px;padding:0 24px 20px;display:flex;flex-direction:column;justify-content:flex-end;background:var(--cds-surface-1)"><div id="place" style="position:relative"></div>`
+    : `<div id="place" class="dframe-pane" data-pane-root style="position:relative;width:${width}px;height:${height}px;background:var(--cds-surface-1);overflow:hidden"></div>`
+}
+<div data-chat-input-container style="${isBand ? 'margin-top:8px' : 'width:200px'}"><div id="composer" contenteditable="true" style="min-height:${isBand ? 72 : 40}px;border:1px solid ${isBand ? 'var(--cds-border-strong, rgba(128,128,128,.4));border-radius:14px' : 'gray'}"></div></div></div>${isBand ? '</div>' : ''}
 <script>
 const heard = { panes: [], scrolled: [], focused: [], event: [] }
 const on = list => cb => { list.push(cb); return () => list.splice(list.indexOf(cb), 1) }
@@ -92,7 +97,8 @@ function Seat() {
   return h('div', { ref: body, style: { height: '100%' } }, shown === undefined ? null : h(M.$O, { sessionId: '${SESSION}', pane: shown, placement: 'dock' }))
 }
 M.Iw.start()
-R.yq(document.querySelector('#place')).render(h(W.ST, { value: words }, h(Seat)))
+const Band = () => (M.ps('${SESSION}'), h(M.NB, { sessionId: '${SESSION}', isWorking: true }))
+R.yq(document.querySelector('#place')).render(h(W.ST, { value: words }, h(${isBand ? 'Band' : 'Seat'})))
 window.M = M
 // What the checks read: the scroller, what is drawn in it, and each move the code made.
 const native = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollTop')
@@ -115,19 +121,19 @@ const seat = () => {
 seat()
 </script></body></html>`
 
-export async function openApp({ w, folder, width = 690, height = 800, isLight = false, scale = 1 }) {
+export async function openApp({ w, folder, width = 690, height = 800, isLight = false, isBand = false, scale = 1 }) {
   const app = files()
   const styles = [...app.read('/index.html').toString('utf8').matchAll(/href="([^"]+\.css)"/g)].map(m => m[1])
   const server = createServer((q, r) => {
     const path = decodeURIComponent(q.url.split('?')[0])
-    if (path === '/') return void r.writeHead(200, { 'content-type': 'text/html' }).end(page({ width, height, isLight, styles }))
+    if (path === '/') return void r.writeHead(200, { 'content-type': 'text/html' }).end(page({ width, height, isLight, isBand, styles }))
     const body = path.startsWith('/assets/') ? app.read(path) : null
     if (body === null) return void r.writeHead(404).end()
     r.writeHead(200, { 'content-type': TYPES[path.split('.').pop()] ?? 'application/octet-stream' }).end(body)
   })
   await new Promise(done => server.listen(PORT, '127.0.0.1', done))
   const profile = join(folder, 'chrome-app')
-  rmSync(profile, { recursive: true, force: true })
+  rmSync(profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 150 })
   const chrome = spawn(process.env.CHROME ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe', ['--headless=new', `--remote-debugging-port=${DEBUG}`, `--user-data-dir=${profile}`, '--enable-smooth-scrolling', `--force-device-scale-factor=${scale}`, `--window-size=${width + 240},${height + 100}`, '--no-first-run', 'about:blank'], { stdio: 'ignore' })
   let target
   for (let i = 0; i < 60 && target === undefined; i++) {

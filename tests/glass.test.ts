@@ -6,6 +6,7 @@ import { STORE_ENTRIES } from '../hooks/constants'
 import { defaultSettings } from '../hooks/core/settings'
 import type { Settings } from '../hooks/core/settings'
 import * as figures from '../hooks/ui/desk/figures'
+import * as gauges from '../hooks/ui/desk/gauges'
 import * as draw from '../hooks/ui/desk/ink'
 import { SECTIONS } from '../hooks/ui/nav'
 import { ABOUT } from '../hooks/ui/pane/operations'
@@ -159,6 +160,12 @@ async function crowded($: Engine, w: World): Promise<void> {
 
 const mount = <S extends 'desktop' | 'vscode' | 'mobile' | 'terminal'>($: Engine, surface: S, columns: number, rows?: number) =>
   $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: props(columns, rows), viewport: { columns, rows: 60 } })
+const ENGINE_ROW = { type: 'engine' as const, ref: 0 }
+/** The status bar, with nothing of another plugin's under it unless the test says so. */
+const mountBar = <S extends 'desktop' | 'vscode' | 'terminal'>($: Engine, surface: S, columns: number, more: Record<string, unknown> = {}) =>
+  $.ui.mount({ plugin: 'project-sentinel', surface, component: 'AbovePrompt', props: { hasSurvey: false, isWorking: true, maxRows: 12, bodyColumns: columns, scroll: { offset: 0, bodyRows: 12 }, view: {}, ...more } as never, viewport: { columns, rows: 60 } })
+/** The bar's glass: a drawing over the app's card, as far out as that card's own margin. */
+const barGround = (tree: unknown): Node | undefined => all(tree, 'Box').find(n => n.props?.position === 'absolute' && Number(n.props.left) < 0 && all(n, 'Svg').length === 1)
 /** A drawn panel, as far as these tests press and read it. */
 type Pressed = { press: (target: { key: string }) => Promise<unknown> }
 
@@ -237,6 +244,13 @@ const MADE = [
   figures.beacon('security', 'mint', true, 120),
   figures.beacon('lock', 'steel', false, 120),
   ...(['compact', 'standard', 'expanded'] as const).map(x => figures.barSize(x, 'sky')),
+  ...(['sky', 'red', 'violet'] as const).map(x => gauges.barGlass(x, 10)),
+  ...(Object.keys(gauges.STATE_ICON) as (keyof typeof gauges.STATE_ICON)[]).map(x => gauges.stateSign(x, draw.STATE_HUE[x].hue, draw.STATE_HUE[x].isLive, 28)),
+  gauges.smallDial(0.24, 0.7, 'normal', 34),
+  gauges.smallDial(0.9, 0, 'bad', 22),
+  gauges.smallRing(0.4, 'mint', 'cache', 34),
+  gauges.smallRing(0.36, 'violet', '5h', 34),
+  gauges.smallRing(-1, 'steel', '5h', 34),
 ]
 
 describe('glass', () => {
@@ -535,16 +549,34 @@ describe('glass', () => {
     expect(sources(await ui.drawn()).some(x => x.includes('<animate'))).toBe(false)
   }))
 
-  test('a short page’s ground fills the pane, and the minimized panel stays the plain glance', drawn(async ($, on) => {
+  test('a short page’s ground fills the pane', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await boot($, w)
     const ui = await mount($, 'desktop', 120, 41)
     expect((await ui.find({ key: 'page-body' }))?.props.minHeight).toBe(41)
-    await ui.unmount()
-    const widget = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: { ...props(40), placement: 'widget' as never } })
-    const tree = await widget.drawn()
-    expect(all(tree, 'Svg')).toEqual([])
-    expect(textOf(tree)).toContain('Sentinel')
+  }))
+
+  test('the minimized panel is a glance in the glass, with nothing to press: a click may not reach it', drawn(async ($, on) => {
+    const w = scene(on, DESKTOP_ENGINE)
+    const widget = (columns: number) => $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: { ...props(columns), placement: 'widget' as never } })
+    await boot($, w)
+    const calm = await widget(40)
+    expect(faultsOf(await calm.drawn(), 'calm')).toEqual([])
+    await calm.unmount()
+    await busy($, w)
+    for (const columns of [22, 30, 40, 60]) {
+      const ui = await widget(columns)
+      const tree = await ui.drawn()
+      expect(faultsOf(tree, `glance at ${columns}`)).toEqual([])
+      expect(controls(tree)).toEqual([])
+      expect(isGlass(tree)).toBe(true)
+      expect(sources(tree).length).toBeLessThanOrEqual(4)
+      expect(sources(tree).some(x => x.includes('<animate'))).toBe(false)
+      expect(textOf(tree)).toContain('Sentinel')
+      expect(textOf(tree)).toContain('Writing the lexer')
+      expect(textOf(tree)).toContain('1 of 3 milestones')
+      await ui.unmount()
+    }
   }))
 
   test('the figures of a dial and a bar survive what is not a figure', () => {
@@ -566,6 +598,183 @@ describe('glass', () => {
     const many = Array.from({ length: 1_000 }, (_, i) => `${['read', 'edit', 'run', 'other'][i % 4]},${i / 1_000},.0005,${i % 9 === 0 ? 1 : 0}`).join(';')
     expect(figures.turn(many).length).toBeLessThan(16_000)
     expect(svgFault(draw.milestones(Array.from({ length: 80 }, () => 'done').join(','), true))).toBeNull()
+    for (const f of [0, 1, 7, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(svgFault(gauges.smallDial(f, f, 'warn', 34)), String(f)).toBeNull()
+      expect(svgFault(gauges.smallRing(f, 'sky', '<&', 34)), String(f)).toBeNull()
+    }
+  })
+})
+
+/** The status bar on Claude Desktop (ui/desk/bar.tsx): the plain bar's facts and controls, in the glass. */
+describe('glass bar', () => {
+  const bar = (on: On, version: string, patch: (s: Settings) => void = () => undefined): World => {
+    on('ui.render', { component: 'AbovePrompt' }, () => ENGINE_ROW)
+    return scene(on, version, patch)
+  }
+  const COLUMNS = [36, 48, 61, 62, 64, 78, 79, 80, 96, 110, 128, 150, 260]
+
+  test('is drawn on Desktop from 2.1.337 on, to the edges of the app’s own card, and nowhere else', drawn(async ($, on) => {
+    const w = bar(on, DESKTOP_ENGINE)
+    await busy($, w)
+    const ui = await mountBar($, 'desktop', 96)
+    const tree = await ui.drawn()
+    expect(isGlass(tree)).toBe(true)
+    const ground = barGround(tree)
+    expect([ground?.props?.top, ground?.props?.bottom, ground?.props?.left, ground?.props?.right]).toEqual([-0.5, -0.5, -0.95, -0.95])
+    for (const surface of ['vscode', 'terminal'] as const) {
+      const other = await mountBar($, surface, 96)
+      expect(isGlass(await other.drawn()), surface).toBe(false)
+      await other.unmount()
+    }
+  }))
+
+  test('is not drawn by an older engine, which would refuse the whole bar', drawn(async ($, on) => {
+    const w = bar(on, '2.1.336')
+    await busy($, w)
+    const ui = await mountBar($, 'desktop', 96)
+    expect(isGlass(await ui.drawn())).toBe(false)
+    expect(await ui.find({ key: 'open' })).toBeDefined()
+  }))
+
+  test('stands beside another plugin’s bar, each a part of its own', drawn(async ($, on) => {
+    on('ui.render', { component: 'AbovePrompt' }, ($, e) => {
+      const { Text } = $.ui.resolve(e)
+      return Text({ children: 'of another plugin' }) as never
+    })
+    const w = scene(on, DESKTOP_ENGINE)
+    await busy($, w)
+    const ui = await mountBar($, 'desktop', 96)
+    const tree = await ui.drawn()
+    expect(textOf(tree)).toContain('of another plugin')
+    // Half a line at most over its own foot and head: the app leaves more than that between two parts.
+    expect(barGround(tree)?.props?.bottom).toBe(-0.5)
+    expect(faultsOf(tree, 'beside another')).toEqual([])
+  }))
+
+  for (const size of ['compact', 'standard', 'expanded'] as const) {
+    test(`${size}: offers every control the plain bar has, says what it says, and draws at every width`, { timeoutMs: 60_000 }, drawn(async ($, on) => {
+      const w = bar(on, DESKTOP_ENGINE, s => void (s.ui.hudSize = size))
+      await busy($, w)
+      // VS Code draws the plain bar, from the same state: its controls in the app's cards are Desktop's alone, so they are named here.
+      const plain = await mountBar($, 'vscode', 120)
+      const wanted = [...controls(await plain.drawn()), ...(size === 'compact' ? [] : ['work', 'ctx', 'cache', 'machine', 'plan'].map(k => `cell-${k}-open`))]
+      expect(wanted).toContain('open')
+      for (const columns of COLUMNS) {
+        const ui = await mountBar($, 'desktop', columns)
+        const tree = await ui.drawn()
+        const at = `${size} at ${columns}`
+        expect(faultsOf(tree, at)).toEqual([])
+        expect(sources(tree).length, at).toBeLessThanOrEqual(10)
+        expect(JSON.stringify(tree).length, at).toBeLessThan(32_000)
+        expect(textOf(tree), at).toContain('Writing the lexer')
+        // Chips are as many as fit; every other control is there at every width.
+        const has = controls(tree)
+        for (const key of wanted.filter(k => columns >= 120 || !k.startsWith('chip-'))) expect(has, at).toContain(key)
+        await ui.unmount()
+      }
+    }))
+  }
+
+  test('each reading leads to its place, and says the rest on a card the app lifts: outside the button, on hover and on focus', drawn(async ($, on) => {
+    const w = bar(on, DESKTOP_ENGINE)
+    await busy($, w)
+    const ui = await mountBar($, 'desktop', 120)
+    const tree = await ui.drawn()
+    const said: Record<string, string> = { work: '1 of 3 milestones done', ctx: '240k of', cache: 'Nothing is cached', machine: 'Not read', plan: 'plan' }
+    for (const [key, words] of Object.entries(said)) {
+      const cell = all(tree, 'Box').find(n => keyOf(n) === `cell-${key}`)
+      const card = (cell?.children ?? []).filter(isNode).find(n => n.props?.position === 'absolute')
+      // What the app takes for such a card: an absolute Box, hidden, shown as a flex box while its keyed Box is hovered.
+      expect(card?.props?.display, key).toBe('none')
+      expect((card?.hover ?? (card?.props?.hover as Node['hover']))?.display, key).toBe('flex')
+      expect(textOf(card), key).toContain(words)
+      // The figure is in the button's name too, and where it leads: a reader hears both.
+      expect(String(all(cell, 'Button')[0]?.props?.label), key).toMatch(/: .+\. Open /)
+    }
+    await ui.press({ key: 'cell-cache-open' })
+    await w.clock.advance(300)
+    const pane = await mount($, 'desktop', 120)
+    expect((await pane.find({ key: 'card-cache-now' })) ?? (await pane.find({ key: 'view:cache' }))).toBeDefined()
+  }))
+
+  test('what needs the person is above it, with every way on, at any width; one button is loud', { timeoutMs: 40_000 }, drawn(async ($, on) => {
+    // With the policies not held apart, turning the Release check on would write the warm context again: the guard asks first.
+    const w = bar(on, DESKTOP_ENGINE, s => void (s.cache.stablePolicies = false))
+    w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
+    on('turn.step', async function* ($, e) {
+      return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use' as const, usage: { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: 240_000, cache_creation_input_tokens: 0, model: e.model } }
+    })
+    await boot($, w)
+    await $.turn.start({ text: 'go', turnId: 't1' })
+    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 2 })) void _
+    await $.turn.complete({ answer: 'done', durationMs: 1_000, isAborted: false, turnId: 't1', reason: 'answer' })
+    await $.command.run(cmd('qa on'))
+    await w.clock.advance(300)
+    for (const columns of COLUMNS) {
+      const ui = await mountBar($, 'desktop', columns)
+      const tree = await ui.drawn()
+      expect(faultsOf(tree, `alert at ${columns}`)).toEqual([])
+      for (const key of ['change-later', 'change-now', 'change-cancel']) expect(controls(tree), String(columns)).toContain(key)
+      expect(shown(tree), String(columns)).toContain('Release check')
+      expect(sources(tree).filter(x => x === draw.loudFace()).length, String(columns)).toBe(1)
+      await ui.unmount()
+    }
+    // Claude Desktop shows twelve lines and scrolls the rest: Kit gives way before what is asked.
+    await $.command.run(cmd('companion on'))
+    await w.clock.advance(300)
+    for (const [maxRows, hasKit] of [[40, true], [9, false]] as const) {
+      const ui = await mountBar($, 'desktop', 96, { maxRows })
+      const tree = await ui.drawn()
+      expect(all(tree, 'Box').some(n => keyOf(n) === 'hud-lane'), String(maxRows)).toBe(hasKit)
+      expect(controls(tree)).toContain('change-later')
+      expect(controls(tree)).toContain('open')
+      await ui.unmount()
+    }
+    const ui = await mountBar($, 'desktop', 96)
+    await ui.press({ key: 'change-cancel' })
+    await w.clock.advance(300)
+    expect(controls(await ui.drawn())).not.toContain('change-later')
+  }))
+
+  test('agents at work have a line each, which leads to them, and no chip that says the same', drawn(async ($, on) => {
+    const w = bar(on, DESKTOP_ENGINE)
+    await boot($, w)
+    await $.turn.start({ text: 'go', turnId: 't1' })
+    await $.agent.spawn({ tool_use_id: 'tu-1', prompt: 'p', description: 'Scan the cache code', subagentType: 'Explore', provider: { plugin: 'engine', tier: 'core' as const }, parentModel: 'claude-opus-5-5', background: true, fork: false } as never)
+    w.live.agents = [{ id: 'ag1', type: 'Explore', description: 'Scan the cache code', status: 'running' }] as never
+    await w.clock.advance(2_500)
+    for (const columns of [48, 96, 150]) {
+      const ui = await mountBar($, 'desktop', columns)
+      const tree = await ui.drawn()
+      expect(faultsOf(tree, `agents at ${columns}`)).toEqual([])
+      expect(controls(tree), String(columns)).toContain('band-ag1-open')
+      expect(shown(tree)).toContain('Scan the cache code')
+      expect(controls(tree)).not.toContain('chip-agents')
+      await ui.unmount()
+    }
+  }))
+
+  test('moves only at the sign of what is under way, and not under Reduce motion', drawn(async ($, on) => {
+    const w = bar(on, DESKTOP_ENGINE)
+    await busy($, w)
+    const ui = await mountBar($, 'desktop', 120)
+    const moving = async (): Promise<number> => sources(await ui.drawn()).filter(x => x.includes('<animate')).length
+    expect(await moving()).toBe(1)
+    await $.command.run(cmd('motion off'))
+    await w.clock.advance(300)
+    const isStill = (await moving()) === 0
+    await $.command.run(cmd('motion on'))
+    await w.clock.advance(300)
+    await $.turn.complete({ answer: 'done', durationMs: 4_000, isAborted: false, turnId: 't1', reason: 'answer' })
+    await w.clock.advance(300)
+    expect(await moving()).toBe(0)
+    expect(isStill).toBe(true)
+  }))
+
+  test('what stays the same keeps its drawing: a token more is no new picture', () => {
+    expect(gauges.smallDial(0.24, 0.7, 'normal', 34)).toBe(gauges.smallDial(0.24, 0.7, 'normal', 34))
+    for (const x of MADE.filter(x => x.length < 2_000)) expect(svgFault(x)).toBeNull()
+    expect(gauges.barGlass('sky', 10).length).toBeLessThan(1_600)
   })
 })
 

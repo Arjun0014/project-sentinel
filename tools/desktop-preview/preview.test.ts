@@ -15,16 +15,19 @@ function withKit(tree: unknown, kit: unknown): unknown {
   if (typeof tree !== 'object' || tree === null) return tree
   const n = tree as Node
   if (n.type === 'Client' && n.props?.key === 'kit') return { type: 'Box', props: { key: 'kit-region', flexGrow: 1 }, children: [kit] }
-  return { ...n, children: (n.children ?? []).map(c => withKit(c, kit)) }
+  // A picture with a list of children, even an empty one, is refused by the app: none is added to what has none.
+  return n.children === undefined ? n : { ...n, children: n.children.map(c => withKit(c, kit)) }
 }
 
-const band = (bodyColumns: number) => ({ hasSurvey: false, isWorking: true, maxRows: 10, bodyColumns, scroll: { offset: 0, bodyRows: 10 }, view: {} })
+// As Claude Desktop asks for it: twelve lines at most.
+const band = (bodyColumns: number) => ({ hasSurvey: false, isWorking: true, maxRows: 12, bodyColumns, scroll: { offset: 0, bodyRows: 12 }, view: {} })
 // From a full window (1400 px, about 175 columns) down to about 500 px (64 columns).
-const WIDTHS = [175, 140, 120, 96, 80, 64]
+const WIDTHS = [175, 140, 120, 96, 80, 64, 48]
 // A docked panel about 500 px wide, one between, and a full window.
 const PANES = [60, 78, 90, 158, 170]
 // The other pages: a narrow pane, the docked one and the full window of the owner's own app.
 const PAGES = [60, 78, 158]
+const paneProps = (bodyColumns: number) => ({ title: 'Control Room', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 36 }, view: {} })
 const cmd = (args: string) => ({ command: 'cr', args, origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 120 } })
 
 describe('preview', () => {
@@ -86,10 +89,9 @@ describe('preview', () => {
     }
     await dump('ready')
     // A run that only talked: nothing open, the machine read, as the owner saw it on 16 December.
-    const paneAt = (bodyColumns: number) => ({ title: 'Control Room', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 36 }, view: {} })
     await w.clock.advance(3_000)
     for (const columns of PANES) {
-      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneAt(columns), viewport: { columns, rows: 80 } })
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(columns), viewport: { columns, rows: 80 } })
       await go(ui, w, 'dashboard')
       console.log(`PREVIEW\tpane-dashboard-calm\tdesktop\t${columns}\t${JSON.stringify(await ui.drawn())}`)
       await ui.unmount()
@@ -158,7 +160,7 @@ describe('preview', () => {
     // The panel's pages at each width, as a docked pane or a full window draws them.
     const show = async (name: string, tab: (typeof SECTIONS)[number]['id'], view: string | undefined, widths: readonly number[], then?: (ui: Awaited<ReturnType<typeof $.ui.mount>>) => Promise<void>, isToggle = false) => {
       for (const columns of widths) {
-        const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneAt(columns), viewport: { columns, rows: 80 } })
+        const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(columns), viewport: { columns, rows: 80 } })
         await go(ui, w, tab, view)
         if (then !== undefined) {
           await then(ui)
@@ -227,8 +229,15 @@ describe('preview', () => {
     await $.command.run(cmd('watch in 2h S-002 result --warm'))
     await w.clock.advance(300)
     await dump('sleeping')
+    // A change that would rewrite the warm cache: its question above the bar, with its three ways on.
+    await $.command.run(cmd('close'))
+    await $.command.run(cmd('frontier on'))
+    await w.clock.advance(300)
+    await dump('alert')
+    await $.command.run(cmd('change cancel'))
+    await w.clock.advance(300)
     for (const size of ['compact', 'expanded'] as const) {
-      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneAt(90), viewport: { columns: 90, rows: 80 } })
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(90), viewport: { columns: 90, rows: 80 } })
       await go(ui, w, 'settings', 'display')
       await ui.press({ key: `ui-size:${size}` })
       await w.clock.advance(300)
@@ -352,6 +361,17 @@ describe('preview', () => {
         await w.clock.advance(300)
         await ui.unmount()
       }
+    }
+    // The minimized panel: a glance.
+    for (const columns of [28, 40]) {
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: { ...paneProps(columns), placement: 'widget' as never }, viewport: { columns, rows: 20 } })
+      console.log(`PREVIEW\tpane-glance\tdesktop\t${columns}\t${JSON.stringify(await ui.drawn())}`)
+      await ui.unmount()
+    }
+    for (const columns of WIDTHS) {
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'AbovePrompt', props: band(columns), viewport: { columns, rows: 40 } })
+      console.log(`PREVIEW\tagents\tdesktop\t${columns}\t${JSON.stringify(await ui.drawn())}`)
+      await ui.unmount()
     }
     for (let i = 0; i < 29; i++) {
       await w.clock.advance(3_000)

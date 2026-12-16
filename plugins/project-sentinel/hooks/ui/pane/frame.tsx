@@ -15,6 +15,7 @@ import { type NavItem, SIDE_NAV, buttons, callout, card, clip, listItem, navBar,
 import { G } from '../theme'
 import { changeActions } from '../hud'
 import { glassAgentAccess, glassAgents } from '../desk/agents'
+import { glassGlance } from '../desk/bar'
 import { glassAnalytics, glassAutopilot, glassContextCache, glassContextNow } from '../desk/context'
 import { glassDashboard } from '../desk/dashboard'
 import { glassExtensions, glassList, glassPacks } from '../desk/extensions'
@@ -255,7 +256,7 @@ function glassBody(kit: Kit, data: PaneData): RenderElement[] {
 }
 
 export function paneView(base: Kit, data: PaneData): RenderElement {
-  if (base.placement === 'widget') return widgetView(base, data.glance)
+  if (base.placement === 'widget') return isGlass(base) ? glassGlance(base, data.glance) : widgetView(base, data.glance)
   if (isGlass(base)) {
     const { pane } = data
     return glassPane(base, { rows: base.rows ?? 0, pane, tabs: navItems(pane.badges), section: sectionOf(pane.tab), view: viewOf(pane.tab, pane.view), body: k => glassBody(k, data) })
