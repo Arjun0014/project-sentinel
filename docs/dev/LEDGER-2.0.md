@@ -56,9 +56,12 @@ publish or release without the owner's review. Each line here is done and tested
 - The scroll bug: the needless redraws are gone; its cause is not traced (below).
 - A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
 - No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
-- Security is the first version only: permissions. `PENDING_MODULES` in `ui/pane/settings.tsx` hides the switches of modules with nothing behind them (`security`,
+- `PENDING_MODULES` in `ui/pane/settings.tsx` hides the switches of modules with nothing behind them (`security`,
   `supervisor`, `notify`): take each out with its feature, and give a new place its entry in `ui/nav.ts`, `ui/pane/frame.tsx`
   and `ui/settingsIndex.ts`.
+- **README and `docs/CONFIGURATION.md` do not describe milestones 5 and 6 yet** (checkpoints, Runtime's pages, the journal, the
+  four kinds of skill choice, holding a server, packs, Smart Extensions, Agents → Access). CAPABILITIES, SECURITY and the
+  changelog do.
 - Never exercised live: the evidence read after a real rebuild (the engine's calls for it were probed one by one, ranged
   `$.fs.read` excepted: the probe's transcript was not on disk yet).
 - CI has not run on this branch. `session.load` was not tried interactively; it rejects from a command and outside the
@@ -69,7 +72,9 @@ Reference files kept for development (git-ignored, `.build/dev2`): `docs` (the p
 interface read in full, the caching docs, the changelog), `evidence/store.json` (the plugin's store right after the
 incident), `patchlib.py` (exact-text patches), `probes` (scratch plugins that try engine calls, event patterns and, in `ui`, drawing props),
 `asar.py` and `slice.py` (search the Desktop app's bundle, print a stretch of one file; both only read),
-`aitc` (AI Traffic Control at `bf619053`: licence, file tree, masking, entropy, Luhn and ReDoS helpers). `.build/types348`
+`aitc` (AI Traffic Control at `bf619053`: licence, file tree, its rules in `rules/` and their samples in `fixtures/`),
+`secrelax.sh [relax]` then `seceval.cjs [pack or rule] [n]` (our Security rules over those samples; `relax` takes the placeholder
+check off, as most of their keys are alphabet runs), `floor.sh` (strict validation and every test on 2.1.289). `.build/types348`
 holds the 2.1.348 declarations; the ones laid beside the plugin are 2.1.325's. gstack's `/browse` does not start on this
 machine (and adds a `.gstack/` line to `.gitignore`: undo it). `gh` is not installed. The docs are served as Markdown: fetch
 `https://code.claude.com/docs/en/<page>.md`.
@@ -138,6 +143,15 @@ compiles to it and the page is then skipped at run time. The type check does not
 - Checkpoints and the journal live in the run record (bounded), not under keys of their own.
 
 ## Facts about the engine
+
+- Claude Code merges the settings when a session starts and when a settings file or the loaded plugins change, not at
+  `/clear`. The skill list is asked about (`prompt.attachment`, `skill_listing`) at each context's start, on 2.1.289 too.
+- `tool.offer` without `breakPromptCache` changes nothing in a running conversation but the calls. With it, hiding or showing
+  tools that wait to be loaded adds one line and keeps every byte before it, thinking included; a changed skill list rewrites
+  the conversation from its first message. Seen against the stand-in, not against the real service.
+- A hook on `tool.call` may answer another `result` after the tool ran: Claude Code checks it against the tool's output shape,
+  renders it for Claude and records that one (read in the declarations; not seen yet).
+- In a test, one event may be answered twice only where one of the two has a matcher; `state.get` and `tool.list` are free.
 
 - Claude Code names a background command's output file in the result's text (`Output is being written to: <path>.output`).
 - `$.process.run`'s parent is the Claude Code process itself: that is how a listener is told to be this session's.
