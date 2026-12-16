@@ -9,9 +9,9 @@ import type { Host } from '../host'
 import type { Runtime } from './runtime'
 import * as Views from './views'
 
-export type ViewKey = 'hud' | 'pane' | 'resources' | 'chain' | 'activity' | 'permissions' | 'focus' | 'spinner' | 'ops'
+export type ViewKey = 'hud' | 'pane' | 'resources' | 'chain' | 'activity' | 'permissions' | 'focus' | 'spinner' | 'ops' | 'history'
 
-const ALL: readonly ViewKey[] = ['hud', 'pane', 'resources', 'chain', 'activity', 'permissions', 'focus', 'spinner', 'ops']
+const ALL: readonly ViewKey[] = ['hud', 'pane', 'resources', 'chain', 'activity', 'permissions', 'focus', 'spinner', 'ops', 'history']
 
 export class Publisher {
   private dirty = new Set<ViewKey>()
@@ -104,6 +104,10 @@ export class Publisher {
       case 'ops':
         value = Views.opsOf(rt)
         send = host.publishOps
+        break
+      case 'history':
+        value = Views.historyOf(rt)
+        send = host.publishHistory
         break
     }
     const json = JSON.stringify(value)

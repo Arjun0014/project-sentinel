@@ -34,6 +34,12 @@ export const STORE_ENTRIES = {
    * delivers that prompt once; the runtime that ran the clear deletes it when it saw the fresh session itself.
    */
   clearInFlight: 'handoff.pending.v1',
+  /** Analytics & History (2.0): one record per project, by a fingerprint of its root (features/history.ts). */
+  historyPrefix: 'history.p.v1.',
+  /** Operational incidents, newest first (features/incidents.ts). */
+  incidents: 'incidents.v1',
+  /** Tools loaded through ToolSearch and how often the cache was rebuilt after it (features/history.ts ToolLoads). */
+  toolLoads: 'cache.loads.v1',
 } as const
 
 /** The handoff file Context Autopilot asks Claude to create or update. */
@@ -78,6 +84,12 @@ export const LIMITS = {
   classifyTimeoutMs: 12_000,
   /** From this much warm cached context, a model switch the person makes is confirmed first. */
   guardSwitchTokens: 100_000,
+  /** From this much written again, a rebuild's evidence is gathered and kept as an incident. */
+  incidentTokens: 20_000,
+  /** The counts of Analytics wait at most this long for a write while requests go (a turn's end writes them at once). */
+  historyFlushMs: 20_000,
+  /** What Analytics & History may hold in the store in all, in characters (the engine allows 4 MiB for the whole plugin). */
+  historyBudget: 1_200_000,
 } as const
 
 /** The plugin's version, as in its manifest (kept in step on release). */

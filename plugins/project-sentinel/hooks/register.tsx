@@ -44,6 +44,8 @@ const STANDBY = { plugin: 'project-sentinel', key: 'standby' } as const
 const POLICY = { plugin: 'project-sentinel', key: 'policy' } as const
 /** The orchestration layer's view (Activity → Operations, Overview, Context). */
 const OPS = { plugin: 'project-sentinel', key: 'ops' } as const
+/** Analytics & History: the scope being looked at. */
+const HISTORY = { plugin: 'project-sentinel', key: 'history' } as const
 /** The prompt cache's last request in this context: a reload keeps knowing when it lapses. */
 const CACHE_MEMO = { plugin: 'project-sentinel', key: 'cacheMemo' } as const
 const AGENT_LEDGER = { plugin: 'project-sentinel', key: 'agents' } as const
@@ -58,6 +60,7 @@ const permissionsAtom = atom(PERMISSIONS, Views.permissionsOf(blank))
 const focusAtom = atom(FOCUS, Views.focusOf(blank))
 const spinnerAtom = atom(SPINNER, Views.spinnerOf(blank))
 const opsAtom = atom(OPS, Views.opsOf(blank))
+const historyAtom = atom(HISTORY, Views.historyOf(blank))
 
 // ---------------------------------------------------------------------------
 // The Host: every engine call Control Room makes, spelled once.
@@ -114,7 +117,25 @@ function hostOf($: EngineInterface): Host {
     stat: (path, resolve) => $.fs.stat(path, { resolve }),
     exists: path => $.fs.exists(path),
 
+    // Newer than the floor (2.1.333): an engine without it rejects here, and the session's start names the path instead.
+    transcriptPath: async () => {
+      const { transcriptPath } = await ($.session as unknown as { info: () => Promise<{ transcriptPath?: string }> }).info()
+      return transcriptPath === undefined || transcriptPath === '' ? null : transcriptPath
+    },
+    readRange: (path, offset, length) => ($.fs.read as unknown as (path: string, range: { offset: number; length: number }) => Promise<string>)(path, { offset, length }),
+    writeText: (path, text) => $.fs.write(path, text).then(() => undefined),
+
     storeGet: key => $.store.get(key),
+    storeRead: async key => {
+      const held = await ($.store.get as unknown as (key: string, options: { isVersioned: true }) => Promise<unknown>)(key, { isVersioned: true })
+      // Before 2.1.333 the option is not known, and the value itself comes back.
+      return isRecord(held) && typeof held.version === 'number' && Object.keys(held).every(k => k === 'value' || k === 'version') ? { value: held.value, version: held.version } : { value: held, version: null }
+    },
+    storeSetIf: async (key, value, version) => {
+      const answer = await ($.store.set as unknown as (key: string, value: unknown, options: { ifVersion: number }) => Promise<{ isSet?: boolean } | undefined>)(key, value, { ifVersion: version })
+      return answer?.isSet !== false
+    },
+    storeKeys: () => $.store.keys(),
     storeSet: (key, value) => $.store.set(key, value),
     storeDelete: key => $.store.delete(key),
 
@@ -155,6 +176,7 @@ function hostOf($: EngineInterface): Host {
     publishFocus: v => $.state.set(FOCUS, v).then(() => undefined),
     publishSpinner: v => $.state.set(SPINNER, v).then(() => undefined),
     publishOps: v => $.state.set(OPS, v).then(() => undefined),
+    publishHistory: v => $.state.set(HISTORY, v).then(() => undefined),
 
     saveAutopilotRecord: record => $.state.set(AUTOPILOT, { record }).then(() => undefined),
     loadAutopilotRecord: () => $.state.get(AUTOPILOT).then(read => read.value?.record ?? null),
@@ -303,7 +325,7 @@ export const register: Register = on => {
     if (rt.host === null) rt.bind(hostOf($))
     await rt.ensureLoaded()
     const answer = await next(e)
-    const section = rt.composeSection(e.outputStyle, e.traits)
+    const section = rt.measured(() => rt.composeSection(e.outputStyle, e.traits))
     if (section === null) return answer
     return { sections: [...answer.sections.filter(s => s.id !== POLICY_SECTION_ID), section] }
   }).catch(($, e, next) => next(e))
@@ -321,10 +343,10 @@ export const register: Register = on => {
     if (rt.isStandby) return yield* next(e)
     if (rt.host === null) rt.bind(hostOf($))
     await rt.ensureLoaded()
-    rt.stepRequest(e)
+    rt.measured(() => rt.stepRequest(e))
     // The request goes on exactly as Claude Code made it.
     const answer = yield* next(e)
-    rt.stepResponse(e, answer)
+    rt.measured(() => rt.stepResponse(e, answer))
     return answer
   })
 
@@ -422,7 +444,7 @@ export const register: Register = on => {
       answer = await next(e)
       return answer
     } finally {
-      rt.afterTool(tool, input, e.tool_use_id, answer, e.agentId)
+      rt.measured(() => rt.afterTool(tool, input, e.tool_use_id, answer, e.agentId))
     }
   }).catch(($, e, next) => {
     // Fail safe: a crash in the full classifier still never lets an obvious catastrophe through.
@@ -551,6 +573,7 @@ export const register: Register = on => {
       activity: needs.includes('activity') ? await read($, activityAtom) : undefined,
       permissions: needs.includes('permissions') ? await read($, permissionsAtom) : undefined,
       ops: needs.includes('ops') ? await read($, opsAtom) : undefined,
+      history: needs.includes('history') ? await read($, historyAtom) : undefined,
     }
     return paneView(kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placementOf((e.props as { placement?: unknown }).placement)), data)
   })

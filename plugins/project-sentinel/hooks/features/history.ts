@@ -224,7 +224,11 @@ export type ProjectHistory = {
   total: Stats
   days: Record<string, Stats>
   contexts: ContextEntry[]
+  /** The latest batches added, by id: one written twice (a write whose answer was lost) is counted once. */
+  batches: string[]
 }
+
+const BATCHES_KEPT = 24
 
 export const GROWTH_POINTS = 24
 export const CONTEXTS_KEPT = 120
@@ -259,10 +263,12 @@ export function withGrowth(points: readonly GrowthPoint[], at: GrowthPoint): Gro
   return next.filter((p, i) => i === 0 || i === next.length - 1 || p === top || i % 2 === 0)
 }
 
-export const emptyProject = (key: string, label: string, now: number): ProjectHistory => ({ v: 1, key, label, since: now, updatedAt: now, total: emptyStats(), days: {}, contexts: [] })
+export const emptyProject = (key: string, label: string, now: number): ProjectHistory => ({ v: 1, key, label, since: now, updatedAt: now, total: emptyStats(), days: {}, contexts: [], batches: [] })
 
 /** One batch of what happened since the last write, from one session. */
 export type Delta = {
+  /** Its own id: adding the same batch again changes nothing. */
+  id: string
   key: string
   label: string
   at: number
@@ -271,13 +277,26 @@ export type Delta = {
   contexts: (Omit<ContextEntry, 'stats'> & { add: Stats })[]
 }
 
-export const emptyDelta = (key: string, label: string, at: number): Delta => ({ key, label, at, days: {}, contexts: [] })
+export const emptyDelta = (id: string, key: string, label: string, at: number): Delta => ({ id, key, label, at, days: {}, contexts: [] })
+
+/** Two batches of one session as one (a write that failed, and what happened since); the newer description of a context stands. */
+export function mergeDelta(older: Delta, newer: Delta): Delta {
+  const days = { ...older.days }
+  for (const [d, s] of Object.entries(newer.days)) days[d] = addStats(days[d] ?? emptyStats(), s)
+  const contexts = older.contexts.filter(o => !newer.contexts.some(n => n.id === o.id))
+  for (const n of newer.contexts) {
+    const was = older.contexts.find(o => o.id === n.id)
+    contexts.push(was === undefined ? n : { ...n, add: addStats(was.add, n.add) })
+  }
+  return { ...newer, id: older.id, at: Math.min(older.at, newer.at), days, contexts }
+}
 
 export const hasNews = (d: Delta): boolean => Object.values(d.days).some(s => !isEmpty(s)) || d.contexts.length > 0
 
 /** The record with a batch added. Order does not matter, and a context keeps its earliest start and largest peak. */
 export function applyDelta(record: ProjectHistory | null, d: Delta): ProjectHistory {
   const p = record ?? emptyProject(d.key, d.label, d.at)
+  if (p.batches.includes(d.id)) return p
   const days = { ...p.days }
   let total = p.total
   for (const [day, stats] of Object.entries(d.days)) {
@@ -288,8 +307,14 @@ export function applyDelta(record: ProjectHistory | null, d: Delta): ProjectHist
   for (const { add, ...entry } of d.contexts) {
     const i = contexts.findIndex(c => c.id === entry.id)
     const was = contexts[i]
-    if (was === undefined) contexts.push({ ...entry, stats: add })
-    else {
+    if (was === undefined) {
+      // A context counts once: the first time its project's record hears of it.
+      const first = { ...emptyStats(), c: { ...emptyCounts(), contexts: 1 } }
+      const day = dayOf(d.at)
+      days[day] = addStats(days[day] ?? emptyStats(), first)
+      total = addStats(total, first)
+      contexts.push({ ...entry, stats: addStats(add, first) })
+    } else {
       contexts[i] = {
         ...entry,
         runId: entry.runId ?? was.runId,
@@ -306,7 +331,7 @@ export function applyDelta(record: ProjectHistory | null, d: Delta): ProjectHist
     }
   }
   contexts.sort((a, b) => a.startedAt - b.startedAt)
-  return { ...p, label: d.label, since: Math.min(p.since, d.at), updatedAt: Math.max(p.updatedAt, d.at), total, days, contexts }
+  return { ...p, label: d.label, since: Math.min(p.since, d.at), updatedAt: Math.max(p.updatedAt, d.at), total, days, contexts, batches: [...p.batches, d.id].slice(-BATCHES_KEPT) }
 }
 
 /** Retention: days and contexts older than `keepDays` go, and the oldest past the limits. The total keeps counting them. */
@@ -336,6 +361,7 @@ export function packProject(p: ProjectHistory): unknown {
     total: pack(p.total),
     days: Object.fromEntries(Object.entries(p.days).map(([d, s]) => [d, pack(s)])),
     contexts: p.contexts.map(c => ({ ...c, stats: pack(c.stats) })),
+    batches: p.batches,
   }
 }
 
@@ -378,8 +404,101 @@ export function unpackProject(raw: unknown): ProjectHistory | null {
     total: unpack(raw.total),
     days,
     contexts: Array.isArray(raw.contexts) ? raw.contexts.map(unpackContext).filter((c): c is ContextEntry => c !== null) : [],
+    batches: Array.isArray(raw.batches) ? raw.batches.filter((b): b is string => typeof b === 'string' && b.length <= 60).slice(-BATCHES_KEPT) : [],
   }
 }
+
+// ---------------------------------------------------------------------------
+// Rebuilds by cause
+
+/** Rebuilds that come with something the person or the run did on purpose: counted, never called unexpected. */
+export const EXPECTED_CAUSES: readonly string[] = ['compact', 'resume', 'model', 'effort', 'policy', 'style', 'expired']
+
+const CAUSE_WORDS: Record<string, string> = {
+  compact: 'Compaction',
+  resume: 'Resumed after the cache lapsed',
+  model: 'Model changed',
+  effort: 'Effort changed',
+  policy: 'Policies changed',
+  style: 'Output style changed',
+  tools: 'Tools changed',
+  history: 'Earlier messages changed',
+  expired: 'Lapsed while idle',
+  refresh: 'Keep warm did not hold it',
+  unexplained: 'No cause found',
+  shape: 'System prompt or tools changed',
+  markers: 'Cache lifetime or scope changed',
+  account: 'Signed-in account changed',
+  betas: 'Beta flags changed',
+  thinking: 'Thinking settings changed',
+  version: 'Claude Code updated',
+  'sign-in': 'New sign-in, suspected',
+  resend: 'Request sent twice, suspected',
+  server: 'Server side, suspected',
+  'tool-load': 'Tool loaded, suspected',
+  'near-expiry': 'Close to its expiry, suspected',
+  other: 'Other causes',
+}
+
+export const causeWords = (cause: string): string => CAUSE_WORDS[cause] ?? cause.replace(/[-_]/g, ' ').replace(/^./, c => c.toUpperCase())
+
+/** Claude Code's own names for a cause, as the ones counted here. */
+const NATIVE_CAUSE: Record<string, string> = { model_changed: 'model', effort_changed: 'effort', tools_changed: 'tools', system_prompt_changed: 'shape', cache_scope_or_ttl_changed: 'markers', betas_changed: 'betas', messages_rewritten: 'history', ttl_expired_5m: 'expired', ttl_expired_1h: 'expired', thinking_mode_changed: 'thinking', thinking_display_changed: 'thinking' }
+
+/** The cause a rebuild is counted under: what was seen before the request, else what the evidence leads with. */
+export function countedCause(own: string, leading: string | null): string {
+  if (own !== 'unexplained' || leading === null) return own
+  return leading.startsWith('native:') ? (NATIVE_CAUSE[leading.slice(7)] ?? 'other') : leading
+}
+
+/** How many of these rebuilds nobody chose, and the tokens they wrote again. */
+export function unexpectedOf(causes: Tally): { n: number; tokens: number } {
+  return Object.entries(causes)
+    .filter(([k]) => !EXPECTED_CAUSES.includes(k))
+    .reduce((sum, [, v]) => ({ n: sum.n + v.n, tokens: sum.tokens + v.tokens }), { n: 0, tokens: 0 })
+}
+
+// ---------------------------------------------------------------------------
+// Tools whose loading cost the cache
+
+/** Each tool loaded through ToolSearch in a context large enough to tell: how often, and how often a rebuild followed. */
+export type ToolLoads = Record<string, { loads: number; rebuilt: number; at: number }>
+
+/** Below this much cached prompt a load says nothing: the rebuild could not be told from noise. */
+export const LOAD_LEARN_TOKENS = 60_000
+const LOADS_KEPT = 80
+
+export function toolLoadsOf(raw: unknown): ToolLoads {
+  if (!isRecord(raw)) return {}
+  const out: ToolLoads = {}
+  for (const [k, v] of Object.entries(raw)) if (isRecord(v) && k !== '' && k.length <= 120 && count(v.loads) > 0) out[k] = { loads: count(v.loads), rebuilt: Math.min(count(v.rebuilt), count(v.loads)), at: count(v.at) }
+  return out
+}
+
+export function addToolLoads(a: ToolLoads, b: ToolLoads): ToolLoads {
+  const out: ToolLoads = { ...a }
+  for (const [k, v] of Object.entries(b)) {
+    const was = out[k]
+    out[k] = was === undefined ? v : { loads: was.loads + v.loads, rebuilt: was.rebuilt + v.rebuilt, at: Math.max(was.at, v.at) }
+  }
+  const entries = Object.entries(out)
+  if (entries.length <= LOADS_KEPT) return out
+  // The ones that cost something are what the record is for: they stay longest.
+  return Object.fromEntries(entries.sort((x, y) => Number(y[1].rebuilt > 0) - Number(x[1].rebuilt > 0) || y[1].at - x[1].at).slice(0, LOADS_KEPT))
+}
+
+/** The record of the loaded tools that says most: the one whose loading rebuilt the cache most often. */
+export function worstLoad(loads: ToolLoads, names: readonly string[]): { loads: number; rebuilt: number } | null {
+  const known = names.map(n => loads[n]).filter(x => x !== undefined).sort((a, b) => b.rebuilt / b.loads - a.rebuilt / a.loads || b.loads - a.loads)[0]
+  return known === undefined ? null : { loads: known.loads, rebuilt: known.rebuilt }
+}
+
+/** Tools worth loading early: loading them rebuilt the cache most of the times it was tried here, at least twice. */
+export const costlyLoads = (loads: ToolLoads): string[] =>
+  Object.entries(loads)
+    .filter(([, v]) => v.rebuilt >= 2 && v.rebuilt / v.loads >= 0.5)
+    .sort((a, b) => b[1].rebuilt - a[1].rebuilt)
+    .map(([k]) => k)
 
 // ---------------------------------------------------------------------------
 // Reading it
@@ -425,8 +544,8 @@ export function observations(contexts: readonly ContextEntry[]): { id: string; t
   const out: { id: string; text: string; advice: string | null }[] = []
   const s = sumStats(contexts.map(c => c.stats))
   const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`)
-  const unexplained = (s.causes.unexplained?.n ?? 0) + (s.causes.refresh?.n ?? 0)
-  if (s.c.rebuilds >= 2) out.push({ id: 'rebuilds', text: `${s.c.rebuilds} cache rebuilds wrote ${k(s.c.rebuiltTokens)} tokens again${unexplained > 0 ? `, ${unexplained} with no cause seen at the time` : ''}`, advice: 'Open an incident below to see the evidence for each.' })
+  const unexpected = unexpectedOf(s.causes)
+  if (unexpected.n >= 1) out.push({ id: 'rebuilds', text: `${unexpected.n === 1 ? 'An unexpected cache rebuild' : `${unexpected.n} unexpected cache rebuilds`} wrote ${k(unexpected.tokens)} tokens again`, advice: 'Open its incident to see the evidence.' })
   const based = contexts.filter(c => c.baseline !== null && c.window !== null && c.window > 0)
   const heavy = based.filter(c => c.baseline! / c.window! >= 0.1)
   if (based.length >= 2 && heavy.length === based.length) {

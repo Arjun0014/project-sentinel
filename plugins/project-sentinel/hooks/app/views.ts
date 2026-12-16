@@ -16,6 +16,7 @@ import type {
   ChainView,
   EvidenceRowView,
   FocusModel,
+  HistoryView,
   HudAlert,
   HudModel,
   HudOps,
@@ -58,6 +59,8 @@ import { answerStyleLabel } from '../core/answers'
 import { LONG_CALL_MS, chipsOf, headlineOf, runNowOf, trackOf } from './headline'
 import type { Runtime } from './runtime'
 import { suggestionWords } from '../features/scout'
+import * as History from '../features/history'
+import { openOf } from '../features/incidents'
 
 function contextTone(rt: Runtime): Tone {
   const tokens = rt.usage.tokens
@@ -344,6 +347,7 @@ export function hudOf(rt: Runtime): HudModel {
     checks: validation.map(v => ({ label: v.label, status: v.status })),
     quest,
     cache: sleepingCache(rt.cache.hud(rt.clock(), rt.turn.isRunning), ops),
+    incidents: incidentsHudOf(rt),
     objective: rt.run?.objective ?? null,
     isAnimated: !s.ui.reducedMotion,
     companion: companionOf(rt, now, validation),
@@ -351,6 +355,14 @@ export function hudOf(rt: Runtime): HudModel {
     agentBand: bandOf(rt.ops.agentRowsNow(), rt.clock()),
     plan: planOf(rt),
   }
+}
+
+/** This project's incidents not seen to yet: the worst of them leads, then the newest. */
+function incidentsHudOf(rt: Runtime): HudModel['incidents'] {
+  const open = rt.historian.openHere()
+  const rank = { critical: 2, warn: 1, info: 0 } as const
+  const latest = [...open].sort((a, b) => rank[b.severity] - rank[a.severity] || b.at - a.at)[0]
+  return { open: open.length, latest: latest === undefined ? null : { id: latest.id, title: latest.title, at: latest.at, severity: latest.severity } }
 }
 
 /** The plan's windows now: `resetsAt` is wall-clock time, so they are read against the system clock. */
@@ -622,7 +634,7 @@ export function paneOf(rt: Runtime): PaneModel {
     savedAt: rt.savedAt,
     planSource: rt.planSource,
     nativeOutputStyle: rt.nativeOutputStyle,
-    cache: rt.cache.view(rt.clock()),
+    cache: cacheViewOf(rt),
     handoff: handoffOf(rt),
     firstRun: firstRunOf(rt),
   }
@@ -640,6 +652,77 @@ function canFreshOf(rt: Runtime): boolean {
   // Waiting for nothing it must wait for (a server beside it never holds it): the press finishes it.
   if (a.state === 'waiting-background') return blockingOf(a.background).length === 0
   return a.state === 'handoff' && rt.turn.kind !== 'handoff' && rt.turn.kind !== 'retry'
+}
+
+/** The cache in full, each rebuild with what the evidence said of it once that was gathered. */
+function cacheViewOf(rt: Runtime): PaneModel['cache'] {
+  const view = rt.cache.view(rt.clock())
+  const id = rt.sessionId
+  const verdictAt = (at: number) => rt.historian.incidents.find(i => i.kind === 'cache' && i.at === at && i.where.sessionId === id)?.verdict ?? null
+  return { ...view, misses: view.misses.map(m => ({ ...m, verdict: verdictAt(m.at) })) }
+}
+
+/** At most this many incidents and contexts are handed to the panel at once. */
+const HISTORY_SHOWN = { incidents: 40, contexts: 24 }
+
+/** Analytics & History, for the scope being looked at. What was never recorded is null or missing, never zero. */
+export function historyOf(rt: Runtime): HistoryView {
+  const ui = rt.ui.history
+  const h = rt.historian
+  const now = rt.clock()
+  const here = h.project()
+  const current = h.current()
+  const projects = ui.scope === 'all' ? h.projects() : here === null ? [] : [here]
+  const runId = rt.run?.id ?? null
+  const contexts = ui.scope === 'context' ? (current === null ? [] : [current]) : ui.scope === 'run' ? History.runContexts(here, runId) : projects.flatMap(p => p.contexts)
+  const isWide = ui.scope === 'project' || ui.scope === 'all'
+  const stats = isWide ? History.sumStats(projects.map(p => p.total)) : History.sumStats(contexts.map(c => c.stats))
+  const hasAny = isWide ? projects.length > 0 : contexts.length > 0
+  const since = !hasAny ? null : isWide ? Math.min(...projects.map(p => p.since)) : Math.min(...contexts.map(c => c.startedAt))
+  const days = isWide ? History.mergeDays(projects) : {}
+  const pick = (f: (c: History.Counts) => number) => (since === null || !isWide ? [] : History.dailySeries(days, { now, days: ui.days, since, pick: f }))
+  const read = pick(c => c.read)
+  const written = pick(c => c.written)
+  const rebuilt = pick(c => c.rebuiltTokens)
+  const usd = pick(c => c.usd)
+  const opened = pick(c => c.contexts)
+  const isInScope = (i: (typeof h.incidents)[number]): boolean =>
+    ui.scope === 'all' || (i.where.project === h.key() && (ui.scope === 'project' || (ui.scope === 'run' ? i.where.runId === runId : i.where.sessionId === rt.sessionId)))
+  const incidents = h.incidents.filter(isInScope)
+  const shown = incidents.filter(i => ui.filter === 'all' || (ui.filter === 'open' ? i.status === 'open' : ui.filter === 'cache' ? i.kind === 'cache' || i.kind === 'keep-warm' : i.kind === 'handoff' || i.kind === 'loop' || i.kind === 'window'))
+  const tally = (t: History.Tally) => Object.entries(t).sort((a, b) => b[1].tokens - a[1].tokens || b[1].n - a[1].n)
+  return {
+    isOn: rt.settings.analytics.enabled,
+    keepDays: rt.settings.analytics.keepDays,
+    scope: ui.scope,
+    days: ui.days,
+    since,
+    totals: hasAny ? { ...stats.c } : null,
+    hitRatio: hasAny ? History.hitRatio(stats.c) : null,
+    unexpected: History.unexpectedOf(stats.causes),
+    causes: tally(stats.causes).map(([key, v]) => ({ key, label: History.causeWords(key), n: v.n, tokens: v.tokens, isExpected: History.EXPECTED_CAUSES.includes(key) })),
+    models: tally(stats.models).map(([key, v]) => ({ key, n: v.n, tokens: v.tokens })),
+    extensions: Object.entries(stats.extensions)
+      .sort((a, b) => b[1].n - a[1].n)
+      .slice(0, 16)
+      .map(([key, v]) => {
+        const kind = key.startsWith('mcp:') ? ('mcp' as const) : key.startsWith('skill:') ? ('skill' as const) : ('other' as const)
+        return { key, kind, name: kind === 'other' ? key : key.slice(kind.length + 1), n: v.n }
+      }),
+    series: read.map((d, i) => ({ day: d.day, read: d.value, written: written[i]?.value ?? null, rebuilt: rebuilt[i]?.value ?? null, usd: usd[i]?.value ?? null, contexts: opened[i]?.value ?? null })),
+    contexts: contexts
+      .slice(-HISTORY_SHOWN.contexts)
+      .reverse()
+      .map(c => ({ id: c.id, run: c.run, index: c.index, startedAt: c.startedAt, endedAt: c.endedAt, start: c.start, end: c.end, model: c.model, window: c.window, baseline: c.baseline, peak: c.peak, isCurrent: c.id === rt.sessionId, growth: c.growth, totals: { ...c.stats.c } })),
+    projects: ui.scope !== 'all' ? [] : projects.map(p => ({ key: p.key, label: p.label, contexts: p.total.c.contexts, usd: p.total.c.usd, rebuiltTokens: p.total.c.rebuiltTokens, updatedAt: p.updatedAt, isHere: p.key === h.key() })).sort((a, b) => b.updatedAt - a.updatedAt),
+    observations: hasAny ? History.observations(contexts) : [],
+    incidents: { shown: shown.slice(0, HISTORY_SHOWN.incidents), total: incidents.length, open: openOf(incidents).length },
+    filter: ui.filter,
+    selected: ui.selected === null ? null : (h.incidents.find(i => i.id === ui.selected) ?? null),
+    costlyTools: History.costlyLoads(h.loads).map(name => ({ name, loads: h.loads[name]!.loads, rebuilt: h.loads[name]!.rebuilt })),
+    confirming: ui.confirming,
+    exported: ui.exported,
+  }
 }
 
 /** A fresh install's first-run card, in the live settings' words; null once dismissed, and for an existing install. */

@@ -624,6 +624,7 @@ export function missView(m: Cache.CacheMiss, settings: Settings['cache']): Cache
     detail: m.detail,
     advice: Cache.adviceFor(m, { keepWarm: settings.keepWarm, stablePolicies: settings.stablePolicies }),
     isRefresh: m.isRefresh,
+    verdict: null,
   }
 }
 

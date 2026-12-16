@@ -129,6 +129,28 @@ export async function loadHistory(host: Host, exceptId: string | null): Promise<
   return out
 }
 
+/** How often a write beaten by another session's is tried again before the caller hears of it. */
+const UPDATE_TRIES = 6
+
+/**
+ * Changes one stored value from what it holds now. Where the engine has it (2.1.333), the write lands only if nobody
+ * wrote in between, and is worked out again from the newer value when somebody did; before that it is a plain read
+ * and write. `change` answers undefined to leave the value as it is. Resolves to the value that stands.
+ */
+export async function updateStore(host: Host, key: string, change: (raw: unknown) => unknown): Promise<unknown> {
+  for (let i = 0; i < UPDATE_TRIES; i++) {
+    const held = await host.storeRead(key)
+    const next = change(held.value)
+    if (next === undefined) return held.value
+    if (held.version === null) {
+      await host.storeSet(key, next)
+      return next
+    }
+    if (await host.storeSetIf(key, next, held.version)) return next
+  }
+  throw new Error(`${key}: other sessions kept writing it`)
+}
+
 /** Coalesces writes: the last value wins, written at most once per `delayMs`. */
 export class Debounced<T> {
   private pending: T | undefined

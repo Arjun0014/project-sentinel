@@ -110,6 +110,11 @@ export type ControlRoomSettings = {
    */
   ops: { decisions: boolean; watchers: boolean; scout: WatcherScout }
   /**
+   * Analytics & History (2.0): counts of what happens, kept on this machine for `keepDays`. Off, nothing is counted or
+   * stored; incidents (a costly cache rebuild, a failed handoff) are always kept. Never part of a profile.
+   */
+  analytics: { enabled: boolean; keepDays: number }
+  /**
    * `liveLoad`: machine-wide CPU and memory in the status bar (runs the sampler). `companion`: the
    * pixel companion on the status bar. `reducedMotion`: still drawings instead of animation.
    */
@@ -219,6 +224,8 @@ export type HudModel = {
   quest: QuestHud | null
   /** The prompt cache at a glance; null before the first request of a context. */
   cache: HudCache | null
+  /** Incidents of this project not seen to yet (a costly cache rebuild, a failed handoff), wherever in the run they happened. */
+  incidents: { open: number; latest: { id: string; title: string; at: number; severity: 'info' | 'warn' | 'critical' } | null }
   /** The run's objective, for the top line before the first turn of a context; null when none is known. */
   objective: string | null
   /** Whether Desktop may animate (the current milestone's pulse); off under reduced motion. */
@@ -418,6 +425,8 @@ export type CacheMissView = {
   detail: string
   advice: string
   isRefresh: boolean
+  /** What the evidence said of it, once gathered (a rebuild large enough to be an incident). */
+  verdict: RebuildVerdictView | null
 }
 
 /** One Keep warm refresh, from the fork to the conversation's next request (features/cache.ts RefreshRecord). */
@@ -1136,6 +1145,133 @@ export type OpsUiView = {
   messaging: string | null
 }
 
+// ---------------------------------------------------------------------------
+// Analytics & History (2.0)
+
+export type HistoryScope = 'context' | 'run' | 'project' | 'all'
+
+/** Why a cache rebuild happened, as the evidence on this machine shows it (features/rebuild.ts). */
+export type RebuildVerdictView = {
+  level: 'confirmed' | 'suspected' | 'unobservable'
+  headline: string
+  causes: { id: string; level: 'confirmed' | 'suspected'; text: string; source: string }[]
+  ruledOut: string[]
+  unknown: string[]
+  advice: string | null
+  sources: string[]
+}
+
+/** One operational incident (features/incidents.ts). `open` asks for a look; `noted` and `acknowledged` do not. */
+export type IncidentView = {
+  id: string
+  kind: 'cache' | 'handoff' | 'loop' | 'window' | 'keep-warm' | 'security' | 'budget'
+  at: number
+  severity: 'info' | 'warn' | 'critical'
+  title: string
+  status: 'open' | 'noted' | 'acknowledged'
+  ackAt: number | null
+  where: { project: string; projectLabel: string; runId: string | null; run: number | null; session: number; sessionId: string | null }
+  verdict: RebuildVerdictView | null
+  timeline: { at: number; text: string }[]
+  cache: { model: string | null; effort: string | null; ttl: '5m' | '1h' | null; gapMs: number; prefix: number; read: number; written: number; rebuilt: number; usd: number | null; cause: string } | null
+  detail: string | null
+}
+
+/** The counts a scope adds up to (features/history.ts Counts). */
+export type HistoryTotals = {
+  requests: number
+  read: number
+  written: number
+  uncached: number
+  output: number
+  inits: number
+  initTokens: number
+  rebuilds: number
+  rebuiltTokens: number
+  refreshes: number
+  refreshHits: number
+  refreshRead: number
+  usd: number
+  turns: number
+  contexts: number
+  handoffs: number
+  handoffsFailed: number
+  compactions: number
+  milestones: number
+  agents: number
+  agentsFailed: number
+  tasks: number
+  tasksFailed: number
+  tools: number
+  toolsFailed: number
+  checksPassed: number
+  checksFailed: number
+  findingsCritical: number
+  findingsWarn: number
+  loadSamples: number
+  cpuSum: number
+  ramSum: number
+  maxCpu: number
+  maxRam: number
+  auxCalls: number
+  notes: number
+  noteChars: number
+  hookCalls: number
+  hookMs: number
+}
+
+export type HistoryContextRow = {
+  id: string
+  run: number | null
+  index: number
+  startedAt: number
+  endedAt: number | null
+  start: string
+  end: string | null
+  model: string | null
+  window: number | null
+  baseline: number | null
+  peak: number
+  isCurrent: boolean
+  growth: [minute: number, kTokens: number][]
+  totals: HistoryTotals
+}
+
+export type HistoryView = {
+  isOn: boolean
+  keepDays: number
+  scope: HistoryScope
+  /** Days shown in the charts of Project and All time. */
+  days: 7 | 30 | 90
+  /** When recording began in this scope; null when nothing is recorded. */
+  since: number | null
+  totals: HistoryTotals | null
+  /** Share of prompt tokens read from the cache; null before any. */
+  hitRatio: number | null
+  /** Rebuilds nobody chose (the rest are expected). */
+  unexpected: { n: number; tokens: number }
+  causes: { key: string; label: string; n: number; tokens: number; isExpected: boolean }[]
+  models: { key: string; n: number; tokens: number }[]
+  extensions: { key: string; kind: 'mcp' | 'skill' | 'other'; name: string; n: number }[]
+  /** One entry per day, oldest first; null values: before recording began. Empty for a context or a run. */
+  series: { day: string; read: number | null; written: number | null; rebuilt: number | null; usd: number | null; contexts: number | null }[]
+  /** The scope's contexts, newest first (a context's own entry alone). */
+  contexts: HistoryContextRow[]
+  /** All time: each project. */
+  projects: { key: string; label: string; contexts: number; usd: number; rebuiltTokens: number; updatedAt: number; isHere: boolean }[]
+  observations: { id: string; text: string; advice: string | null }[]
+  /** The scope's incidents, newest first, as filtered; `total` counts them all. */
+  incidents: { shown: IncidentView[]; total: number; open: number }
+  filter: 'all' | 'open' | 'cache' | 'handoff'
+  selected: IncidentView | null
+  /** Tools whose loading rebuilt the cache here before. */
+  costlyTools: { name: string; loads: number; rebuilt: number }[]
+  /** A deletion asked for and not confirmed yet. */
+  confirming: 'project' | 'all' | null
+  /** Where the last export went, or why not. */
+  exported: string | null
+}
+
 /** What this session saw of an agent (its spawn, loop, plan, end), kept in `$.state` so a reload keeps it. */
 export type AgentMemo = {
   id: string
@@ -1170,6 +1306,8 @@ declare module 'claude-code' {
   interface PluginState {
     'project-sentinel': {
       ops: OpsView
+      /** Analytics & History: the scope being looked at (2.0). */
+      history: HistoryView
       /** The prompt cache's last request in this context: a reload keeps it (Cold Resume Guard, Keep warm under a watcher). */
       cacheMemo: CacheMemo | null
       /** What this session saw of its agents' starts and ends: a reload keeps Stop, Message and the details. */

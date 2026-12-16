@@ -39,6 +39,7 @@ import type {
   CacheMemo,
   ChainView,
   FocusModel,
+  HistoryView,
   HudModel,
   OpsView,
   PaneModel,
@@ -132,7 +133,22 @@ export type Host = {
   stat(path: string, resolve: boolean): Promise<FsStat>
   exists(path: string): Promise<boolean>
 
+  /** The main conversation's transcript file (`$.session.info()`, 2.1.333); null on an engine that does not say, or with none kept. */
+  transcriptPath(): Promise<string | null>
+  /**
+   * A range of a file's bytes as text. An engine from before ranges answers the whole file (or rejects past 4 MiB):
+   * the caller cuts. Read only at a large cache rebuild, for Claude Code's own record of each request.
+   */
+  readRange(path: string, offset: number, length: number): Promise<string>
+  /** Writes one file: only an export of the history the person asked for. */
+  writeText(path: string, text: string): Promise<void>
+
   storeGet(key: string): Promise<unknown>
+  /** A stored value with the version it stands at (2.1.333); version null where the engine keeps none. */
+  storeRead(key: string): Promise<{ value: unknown; version: number | null }>
+  /** Writes only while the key still stands at that version; false when another session wrote in between. */
+  storeSetIf(key: string, value: unknown, version: number): Promise<boolean>
+  storeKeys(): Promise<string[]>
   storeSet(key: string, value: unknown): Promise<void>
   storeDelete(key: string): Promise<void>
 
@@ -178,6 +194,7 @@ export type Host = {
   publishFocus(value: FocusModel): Promise<void>
   publishSpinner(value: SpinnerModel): Promise<void>
   publishOps(value: OpsView): Promise<void>
+  publishHistory(value: HistoryView): Promise<void>
 
   /** The handoff in flight, in `$.state`: survives a reload of the plugin, not a restart or /clear. */
   saveAutopilotRecord(record: AutopilotRecord | null): Promise<void>

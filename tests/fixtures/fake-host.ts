@@ -94,6 +94,9 @@ export function fakeHost(
     traces: [] as string[],
     /** Each `git hash-object` call, by the paths it was given. */
     hashed: [] as string[][],
+    /** Parts of files read by range (the transcript's end, at a rebuild), and files written (an export). */
+    ranges: [] as { path: string; offset: number; length: number }[],
+    written: {} as Record<string, string>,
   }
   const live = {
     usage: { startedAt: 0, context: { tokens: 10_000, window: 1_000_000, percent: 1 }, rateLimits: [], cost: { usd: 0.5 } } as SessionUsage,
@@ -150,9 +153,15 @@ export function fakeHost(
     commandList: [] as (import('claude-code').CommandInfo & { argumentHint?: string })[],
     /** The settings `$.settings.read()` answers (the advisorModel among them). */
     userSettings: {} as Record<string, unknown>,
+    /** The transcript as `$.session.info()` names it; null: an engine that does not say. */
+    transcriptPath: null as string | null,
+    /** Whether the store keeps versions (Claude Code 2.1.333), and writes of other sessions that land between a read and a write. */
+    isStoreVersioned: true,
+    storeRaces: [] as ((raw: unknown) => unknown)[],
     /** Whether `/advisor <model>` takes effect (it saves advisorModel), as where the account has the advisor. */
     advisorTakes: true,
   }
+  const versions: Record<string, number> = {}
   const schedule = (ms: number, fn: () => void, every: number | null) => {
     const t = { id: ++seq, at: time + ms, every, fn, isCancelled: false }
     timers.push(t)
@@ -267,6 +276,14 @@ export function fakeHost(
     checkTool: async () => ({ decision: 'allow' as const }),
     copy: async () => true,
     readText: async path => options.files?.[path] ?? '',
+    transcriptPath: async () => live.transcriptPath,
+    readRange: async (path, offset, length) => {
+      const text = options.files?.[path]
+      if (text === undefined) throw new Error('ENOENT')
+      kept.ranges.push({ path, offset, length })
+      return text.slice(offset, offset + length)
+    },
+    writeText: async (path, text) => void (kept.written[path] = text),
     stat: async path => {
       const failure = live.statErrors[path]
       if (failure !== undefined) throw new Error(failure)
@@ -285,8 +302,28 @@ export function fakeHost(
     },
     exists: async path => options.dirs?.includes(path) ?? false,
     storeGet: async key => kept.store[key],
-    storeSet: async (key, value) => void (kept.store[key] = JSON.parse(JSON.stringify(value))),
-    storeDelete: async key => void delete kept.store[key],
+    storeSet: async (key, value) => {
+      versions[key] = (versions[key] ?? 0) + 1
+      kept.store[key] = JSON.parse(JSON.stringify(value))
+    },
+    storeRead: async key => ({ value: kept.store[key] === undefined ? undefined : JSON.parse(JSON.stringify(kept.store[key])), version: live.isStoreVersioned ? (versions[key] ?? 0) : null }),
+    storeSetIf: async (key, value, version) => {
+      // Another session's write that lands first, once (a test's race).
+      const race = live.storeRaces.shift()
+      if (race !== undefined) {
+        versions[key] = (versions[key] ?? 0) + 1
+        kept.store[key] = race(kept.store[key])
+      }
+      if ((versions[key] ?? 0) !== version) return false
+      versions[key] = version + 1
+      kept.store[key] = JSON.parse(JSON.stringify(value))
+      return true
+    },
+    storeKeys: async () => Object.keys(kept.store),
+    storeDelete: async key => {
+      versions[key] = (versions[key] ?? 0) + 1
+      delete kept.store[key]
+    },
     settings: async () => live.userSettings,
     cacheTtlConfig: async () => options.ttlConfig ?? {},
     configEnv: async () => options.configEnv ?? { claudeConfigDir: undefined, userProfile: undefined, home: undefined },
@@ -336,6 +373,7 @@ export function fakeHost(
     publishFocus: async v => void (kept.published.focus = v),
     publishSpinner: async v => void (kept.published.spinner = v),
     publishOps: async v => void (kept.published.ops = v),
+    publishHistory: async v => void (kept.published.history = v),
     saveAutopilotRecord: async record => void (kept.autopilotRecord = record === null ? null : JSON.parse(JSON.stringify(record))),
     loadAutopilotRecord: async () => kept.autopilotRecord,
     savePolicyMemo: async memo => void (kept.policyMemo = memo === null ? null : { ...memo }),

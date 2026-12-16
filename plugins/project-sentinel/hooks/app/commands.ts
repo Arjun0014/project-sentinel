@@ -18,7 +18,9 @@ import * as Chain from '../features/chain'
 import { anomalyText } from '../features/contextEpoch'
 import type { Runtime } from './runtime'
 import { recordLine } from './ledger'
+import { historyCommand } from './historyCommands'
 import { opsCommand } from './opsCommands'
+import { verdictLines } from '../features/rebuild'
 import { cacheState, keepWarmProof, keepWarmStatus, keepWarmTimingLines } from '../ui/pane/cache'
 import { frontierDeliveryText } from '../ui/pane/behavior'
 import { hudOf, paneOf, profileOf, runLabelOf, statusOf } from './views'
@@ -44,6 +46,8 @@ const HELP = [
   '  /cr cache                 the prompt cache: lifetime, Keep warm, recent rebuilds',
   '  /cr cache keep on|off · idle 2h · stable on|off · guard on|off',
   '  /cr diagnostics           evidence: each request\'s policies and effort, notes to Claude, Keep warm checks',
+  '  /cr incidents [n|all]     costly rebuilds and failed handoffs, with the evidence · /cr ack [n|all]: seen',
+  '  /cr history [context|run|project|all]   what was recorded · export [all] · forget [all] · keep <days> · on|off',
   'Operations: the run over time (Activity → Operations)',
   '  /cr queue <text>          work for Claude at the next safe boundary (--turn, --milestone or --handoff first to choose)',
   '  /cr queue [list]          open the queue to add work, or list it · /cr queue now|cancel <id>',
@@ -115,7 +119,8 @@ export function cacheText(rt: Runtime): string {
   const certainty = { proven: 'proven cause', likely: 'likely cause', unknown: 'cause unknown' } as const
   const misses = cache.misses.slice(0, 5).flatMap(m => [
     `  ${fmt.clock(m.at)}  ${m.label}: ${m.detail} · ${m.isPartial ? `partial, re-sent ${fmt.tokens(m.recached)} of ${fmt.tokens(m.prefix)}, read ${fmt.tokens(m.read)}` : `full, re-sent ${fmt.tokens(m.recached)} of ${fmt.tokens(m.prefix)}`} (${certainty[m.certainty]})`,
-    `         ${m.advice}`,
+    // The evidence, once it was gathered, says more than the first reading's advice.
+    ...(m.verdict === null ? [`         ${m.advice}`] : verdictLines(m.verdict).map(l => `         ${l}`)),
   ])
   // The timeline behind the state, to the second: what a check of Keep warm reads.
   const k = cache.keepWarm
@@ -226,6 +231,8 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
   // The orchestration layer's (queue, watch, decisions, budget, resume; agents with no argument).
   const ops = await opsCommand(rt, args, words)
   if (ops !== null) return ops
+  const history = await historyCommand(rt, words)
+  if (history !== null) return history
 
   switch (verb) {
     case undefined: {

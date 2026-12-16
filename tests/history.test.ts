@@ -20,7 +20,8 @@ const entry = (id: string, over: Partial<ContextEntry> = {}): Omit<ContextEntry,
   return rest
 }
 
-const delta = (at: number, s: ReturnType<typeof emptyStats>, ctx = entry('S1')): Delta => ({ key: 'p1', label: 'game', at, days: { [dayOf(at)]: s }, contexts: [{ ...ctx, add: s }] })
+let batches = 0
+const delta = (at: number, s: ReturnType<typeof emptyStats>, ctx = entry('S1')): Delta => ({ id: `b${++batches}`, key: 'p1', label: 'game', at, days: { [dayOf(at)]: s }, contexts: [{ ...ctx, add: s }] })
 
 describe('history', () => {
   test('batches add up whatever order they arrive in, in the total, the day and the context alike; a store round trip loses nothing', () => {

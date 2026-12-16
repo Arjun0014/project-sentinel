@@ -226,6 +226,7 @@ export function defaultSettings(): Settings {
     defaults: DEFAULTS_GENERATION,
     profile: 'normal',
     ...defaultSystems(),
+    analytics: { enabled: true, keepDays: 180 },
     ui: { hud: 'band', toasts: true, openOnStart: false, liveLoad: true, companion: false, reducedMotion: false },
     customProfiles: [],
   }
@@ -401,6 +402,7 @@ export function normalizeSettings(raw: unknown): Settings {
   const d = defaultSettings()
   if (!isRecord(raw)) return d
   const ui = isRecord(raw.ui) ? raw.ui : {}
+  const analytics = isRecord(raw.analytics) ? raw.analytics : {}
   return {
     version: 1,
     // Stored settings without the marker were written before 1.7.0 (ensureLoaded relabels their Normal as Classic).
@@ -408,6 +410,7 @@ export function normalizeSettings(raw: unknown): Settings {
     profile: str(raw.profile, d.profile, 60),
     // Stored settings are read against Classic: a group an older version did not save is never turned on by the new defaults.
     ...normalizeSystems(raw, classicSystems()),
+    analytics: { enabled: bool(analytics.enabled, d.analytics.enabled), keepDays: num(analytics.keepDays, d.analytics.keepDays, 7, 400) },
     ui: {
       hud: pick(ui.hud, ['band', 'status', 'both', 'off'] as const, d.ui.hud),
       toasts: bool(ui.toasts, d.ui.toasts),

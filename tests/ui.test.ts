@@ -757,8 +757,8 @@ describe('ui', () => {
       for await (const _ of $.turn.step({ turnId, index: 0, model, effort: 'high', messageCount: 2 })) void _
       await $.turn.complete({ answer: 'done', durationMs: 10, isAborted: false, turnId, reason: 'answer' })
     }
-    await w.clock.advance(300)
-    expect(w.kept.toasts).toContain('Cache rebuilt: 300k tokens · Model changed')
+    await w.clock.advance(3000)
+    expect(w.kept.toasts).toContain('300k-token cache rebuild. Model changed: opus-5-5 → sonnet-5-5')
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
       await ui.press({ key: 'tab-context' })

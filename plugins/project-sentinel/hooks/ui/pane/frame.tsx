@@ -34,7 +34,7 @@ export const TABS: readonly { id: TabId; label: string; accent: string }[] = [
 ]
 
 /** Which extra atoms a page draws from (the render hook reads only these). */
-export const TAB_NEEDS: Record<TabId, readonly ('resources' | 'chain' | 'activity' | 'permissions' | 'ops')[]> = {
+export const TAB_NEEDS: Record<TabId, readonly ('resources' | 'chain' | 'activity' | 'permissions' | 'ops' | 'history')[]> = {
   overview: ['resources', 'ops'],
   context: ['chain', 'ops'],
   behavior: [],

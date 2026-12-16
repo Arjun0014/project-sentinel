@@ -25,7 +25,7 @@ import type {
   TurnStepResult,
 } from 'claude-code'
 
-import type { PermissionLogEntry, QueueTarget, TabId, WatchStrategy } from '../../types'
+import type { HistoryScope, HistoryView, PermissionLogEntry, QueueTarget, TabId, WatchStrategy } from '../../types'
 import { COMMAND, LIMITS, MIN_ENGINE, PANE_ID, PANE_TITLE, SHORT_COMMAND, STORE_ENTRIES } from '../constants'
 import { type Effective, POLICY_SECTION_ID, effective, policySections, policyText } from '../core/policy'
 import { applyProfile, findProfile, profileLabel } from '../core/profiles'
@@ -71,6 +71,7 @@ import { ResourceMonitor } from './monitor'
 import { Debounced, type Onboarding, findRunBySession, hasPriorUse, loadHistory, loadIndex, loadSettings, nextRunNumber, onboardingOf, saveRun } from './persist'
 import { CARRIED_MARK, type CarriedMarker, carriedWrites, configDirFromEnv, configDirOf, isFormerHud, readFormerStore } from './formerStore'
 import { CacheGuardian } from './cacheGuardian'
+import { Historian } from './historian'
 import { handleCommand } from './commands'
 import { type FreshPurpose, Operations, isTurnOnlyCompact } from './operations'
 import { headlineOf } from './headline'
@@ -128,6 +129,12 @@ export const HANDOFF_CHOICE = {
   freshAnyway: 'Start fresh anyway',
   keepHere: 'Keep this context',
 } as const
+
+/** The tools a ToolSearch call loaded, by name, from its result. */
+function toolsIn(result: unknown): string[] {
+  const matches = typeof result === 'object' && result !== null ? (result as Record<string, unknown>).matches : undefined
+  return Array.isArray(matches) ? matches.filter((m): m is string => typeof m === 'string') : []
+}
 
 const isOwnPrompt = (origin: PromptOrigin | undefined): boolean => origin?.kind === 'plugin' && origin.name === OWN_PLUGIN
 
@@ -264,6 +271,8 @@ export class Runtime {
       rescheduling: null as string | null,
       messaging: null as string | null,
     },
+    /** Context → Analytics: what is looked at. */
+    history: { scope: 'run' as HistoryScope, days: 30 as 7 | 30 | 90, filter: 'all' as HistoryView['filter'], selected: null as string | null, confirming: null as 'project' | 'all' | null, exported: null as string | null },
   }
   notes: string[] = []
   /** Categories whose saved Allow read as Default at this load (Guardrails says so for the session). */
@@ -289,6 +298,8 @@ export class Runtime {
   readonly cache: CacheGuardian
   /** The orchestration layer: the Mission Queue, the Decision Inbox, Watchers, the Run Budget, the Cold Resume Guard, agents. */
   readonly ops: Operations
+  /** Analytics & History: what outlives a context (counts, incidents, why the cache was rebuilt). */
+  readonly historian: Historian
   /** The project's Git state, for the terminal (Desktop shows Git itself); null outside a repository or before the first look. */
   git: GitState | null = null
   /** The repository root, once looked up (null: not a repository). */
@@ -427,6 +438,7 @@ export class Runtime {
       (pressure, previous) => this.onPressure(pressure, previous),
       () => this.publisher.mark('resources', 'hud', 'pane'),
     )
+    this.historian = new Historian(this)
     this.cache = new CacheGuardian({
       host: () => this.host,
       now: () => this.clock(),
@@ -475,6 +487,7 @@ export class Runtime {
   /** The cache changed: redraw, and keep its last request where a reload of the plugin finds it. */
   private onCacheChanged(): void {
     this.publisher.mark('hud', 'pane', 'ops')
+    this.historian.refreshes()
     const at = this.cache.state.lastRequestAt
     const host = this.host
     if (host === null || at === this.memoAt) return
@@ -484,16 +497,19 @@ export class Runtime {
     })
   }
 
+  /** What the request that missed wrote, noted before the cache model reads it: part of its incident's facts. */
+  private lastWritten = 0
+
+  /** The conversation rebuilt its cache: counted, explained from the evidence a moment later, and said then (app/historian.ts). */
   private onCacheMiss(miss: CacheModel.CacheMiss): void {
     this.publisher.mark('hud', 'pane')
-    const host = this.host
-    if (host === null || !this.settings.ui.toasts || miss.kind === 'lifecycle' || miss.severity !== 'warn') return
-    host.toast(`Cache rebuilt: ${fmt.tokens(miss.recached)} tokens · ${CacheModel.CAUSE_LABEL[miss.cause]}`, 6000)
+    this.historian.missed(miss, { model: this.models.lastMain?.model ?? this.cache.state.model, effort: this.models.lastMain?.effort ?? null, ttl: this.cache.state.ttl?.value ?? null, written: this.lastWritten })
   }
 
   private onKeepWarmVerdict(verdict: 'yes' | 'no', reason: string | null): void {
     const host = this.host
     this.trace(`keep warm: verdict ${verdict === 'yes' ? 'VERIFIED' : 'FAILED, paused'}${reason === null ? '' : ` (${reason})`}`)
+    if (verdict === 'no') this.historian.report('keep-warm', 'Keep warm paused itself', reason)
     if (verdict === 'no') this.note(`Keep warm paused itself: ${reason ?? 'it did not keep the prompt cache warm here'}. Turn it on again to retry; Context → Cache has each refresh.`)
     if (host !== null && this.settings.ui.toasts) {
       const paused = reason !== null && reason.startsWith('Rebuilt') ? 'the conversation rebuilt its cache though a refresh had kept it warm (cause unknown)' : 'refreshes found the cache gone before its expiry'
@@ -543,6 +559,7 @@ export class Runtime {
     }
     if (e.cache_ttl === '5m' || e.cache_ttl === '1h') this.cache.noteModelSwitch({ from: e.from_model, to: e.to_model, ttl: e.cache_ttl, now: this.clock(), by })
     if (e.to_model !== '') this.sessionModel = e.to_model
+    if (e.from_model !== e.to_model) this.historian.mark(`${by === 'person' ? 'The model was switched' : 'Claude Code switched the model'}: ${CacheModel.shortModel(e.from_model)} → ${CacheModel.shortModel(e.to_model)}`)
   }
 
   // -------------------------------------------------------------------------
@@ -702,6 +719,8 @@ export class Runtime {
     await this.restorePolicyMemo()
     const memo = await host.loadCacheMemo().catch(() => null)
     if (memo !== null) this.cache.restoreMemo(memo, this.sessionId)
+    await this.historian.load()
+    if (memo !== null) this.historian.mark('Project Sentinel was loaded again')
     await this.refreshUsage(true)
     this.reconfigure({ isStartup: true })
     await this.recoverAutopilot()
@@ -839,6 +858,8 @@ export class Runtime {
     for (const t of plan.tasks) {
       if (t.status === 'completed' && !wasDone.has(t.key)) this.questEvent('milestone', `Milestone: ${t.subject}`, t.key)
     }
+    const finished = plan.tasks.filter(t => t.status === 'completed' && !wasDone.has(t.key)).length
+    if (finished > 0) this.historian.add({ milestones: finished })
     if (after.total >= 3 && after.done === after.total && before.done < before.total) {
       this.questEvent('fullClear', `Full clear: ${after.done} of ${after.total} milestones`)
     }
@@ -1336,6 +1357,7 @@ export class Runtime {
     usd?: number
   }): Promise<void> {
     await this.ensureLoaded()
+    this.historian.transcript = input.transcriptPath ?? this.historian.transcript
     await this.carryAtSessionStart(input.transcriptPath)
     if (input.source !== 'clear') {
       this.startSource = { source: input.source, sessionId: input.sessionId }
@@ -1355,6 +1377,9 @@ export class Runtime {
     const purpose = wasOurs ? this.freshPurpose : null
     this.trace(`fresh session ${input.sessionId} after /clear (${purpose !== null ? `Project Sentinel's ${purpose.endNote}` : wasOurs ? "Control Room's handoff" : 'cleared by the person'})`)
     if (wasOurs) this.onOwnClearSeen?.()
+    // The context that ended keeps what happened in it: its entry is closed before the run moves on.
+    void this.historian.closed({ end: wasOurs ? (purpose?.endNote ?? 'handoff') : 'cleared by you', at: this.clock(), isHandoff: wasOurs && purpose === null })
+    if (wasOurs && purpose === null) this.historian.settle('handoff', `the handoff went on at ${fmt.clock(this.clock())}`)
     if (this.run !== null) {
       this.run = Chain.rollOver(this.run, {
         end: wasOurs ? 'handoff' : 'clear',
@@ -1374,6 +1399,8 @@ export class Runtime {
     // A new context: its usage is unknown until a request made in it is answered (never the old context's size).
     this.openEpoch(wasOurs ? (purpose !== null ? 'fresh' : 'handoff') : 'clear')
     this.usage = { ...this.usage, costUsd: 0 }
+    this.historian.opened()
+    this.historian.mark(wasOurs ? 'A fresh context began (Project Sentinel’s handoff)' : 'A fresh context began (you cleared it)')
     this.notesWrites = []
     this.notesBaseline = null
     this.cache.resetForContext()
@@ -1556,6 +1583,7 @@ export class Runtime {
     this.supervisorTimer = null
     this.cache.stop()
     this.ops.stop()
+    this.historian.stop()
     this.companionTicker?.cancel()
     this.companionTicker = null
     this.usageTicker?.cancel()
@@ -1578,6 +1606,7 @@ export class Runtime {
       const host = this.host
       if (host !== null) await saveRun(host, this.run).catch(() => undefined)
     }
+    await this.historian.closed({ end: e.reason, at: this.clock() })
     await this.saveSettings.flush()
     await this.saveQuest.flush()
   }
@@ -1616,6 +1645,7 @@ export class Runtime {
     this.ctx = verdict.epoch
     if (this.ctx.rejected > rejected) this.traceReject(`context: set aside a session reading of ${usage.context.tokens ?? '?'} tokens: ${verdict.why} (${Epoch.epochLine(this.ctx)})`)
     this.showUsage(usage.cost?.usd)
+    this.historian.cost(usage.cost?.usd)
     if (this.run !== null) {
       this.run = Chain.measure(this.run, { tokens: Epoch.trustedTokens(this.ctx) ?? undefined, window: usage.context.window, costUsd: usage.cost?.usd, model: this.sessionModel || undefined }, Date.now())
       this.persistRun()
@@ -1695,6 +1725,7 @@ export class Runtime {
     }
     if (anomaly === null || this.windowAccepted.has(`${model ?? ''}|${after}`)) return
     this.windowHold = anomaly
+    this.historian.report('window', 'The context window changed unexpectedly', Epoch.anomalyText(anomaly))
     this.trace(`context: window change held, Autopilot does not act on the threshold until you choose: ${Epoch.anomalyText(anomaly)} (Claude Code ${this.engineVersion ?? '?'})`)
     if (this.settings.ui.toasts) this.host?.toast('Model window changed unexpectedly: Autopilot paused its handoff. Control Room → Context says why.', 8000)
     this.publisher.mark('hud', 'pane')
@@ -1705,6 +1736,7 @@ export class Runtime {
     const hold = this.windowHold
     if (hold === null) return 'No window change is held.'
     this.windowHold = null
+    this.historian.settle('window', choice === 'accept' ? 'you accepted Claude Code’s window' : 'you paused Autopilot for the session')
     if (choice === 'accept') {
       this.windowAccepted.add(`${hold.toModel ?? ''}|${hold.toWindow}`)
       this.trace(`context: the person accepted the ${hold.toWindow}-token window${hold.toModel === null ? '' : ` for ${hold.toModel}`}`)
@@ -1901,6 +1933,16 @@ export class Runtime {
     return this.lastEngineAt === null ? this.clock() : this.lastEngineAt + Math.max(0, this.clock() - this.lastEngineSystemAt)
   }
 
+  /** One of the plugin's own hooks at work: how long it took joins its measured overhead (Context → Analytics). */
+  measured<T>(work: () => T): T {
+    const from = Date.now()
+    try {
+      return work()
+    } finally {
+      this.historian.hookTime(Date.now() - from)
+    }
+  }
+
   /** One line in Claude Code's debug log (claude --debug), never on screen: how a handoff or a refresh went, step by step. */
   trace(text: string): void {
     this.host?.trace?.(text)
@@ -1914,6 +1956,11 @@ export class Runtime {
     if ((next === 'armed' || next === 'off') && result.model.handoffSince === null) this.notesBaseline = null
     // How long a step has stood is the supervisor's first fact (stamped by stepAutopilot; a reload keeps the record's).
     this.autopilot = result.model.stateSince === null && result.model.state !== 'off' ? { ...result.model, stateSince: this.lastEngineAt ?? this.clock() } : result.model
+    if (next === 'awaiting' && before !== 'awaiting' && this.autopilot.lastError !== null) {
+      const isLoop = this.autopilot.loop !== null
+      this.historian.add({ handoffsFailed: 1 })
+      this.historian.report(isLoop ? 'loop' : 'handoff', isLoop ? 'A handoff loop was prevented' : 'A handoff stopped before the fresh context', this.autopilot.loop?.reason ?? this.autopilot.lastError)
+    }
     this.saveAutopilotRecord()
     this.publisher.mark('hud', 'pane')
     for (const effect of result.effects) void this.runEffect(effect)
@@ -2019,6 +2066,7 @@ export class Runtime {
     for (const t of ask) {
       this.classifyAsked.add(t.id)
       const summary: Background.TaskSummary = { id: t.id, type: 'shell', description: t.description, ...(t.command === undefined ? {} : { command: t.command }) }
+      this.historian.add({ auxCalls: 1 })
       void host
         .classify(Background.classifierText(summary), Background.CLASSIFIER_LABELS)
         .then(label => {
@@ -2675,7 +2723,9 @@ export class Runtime {
       const hold = this.backgroundHoldNote()
       if (hold !== null) context.push(hold)
     }
+    if (isOwn) this.historian.mark('Project Sentinel sent a prompt of its own')
     if (!isOwn && isPersonOrigin(origin)) {
+      this.historian.mark('You sent a message')
       this.turn.request = text
       this.noteObjective(text)
       if (this.autopilot.state === 'pending') context.push(prompts.pendingPromptReminder())
@@ -2737,6 +2787,7 @@ export class Runtime {
     }
     if (kind === 'pressure') this.resourceStats.noticesSent += 1
     if (kind === 'queue' || kind === 'answers' || kind === 'agents') this.ops.onNoteDelivered(kind)
+    this.historian.add({ notes: 1, noteChars: text.length })
     this.trace(`note: ${kind} delivered with the ${channel === 'tool-batch' ? 'batch of tool results' : 'prompt'} (${text.length} chars)`)
     this.publisher.mark('pane', 'resources')
     return text
@@ -2814,6 +2865,7 @@ export class Runtime {
    */
   noteTaskEnded(id: string, status: string | null, via: string, now: number): void {
     this.activity.backgroundEnded(id)
+    this.historian.taskEnded(id, status)
     if (this.lastStop !== null && this.lastStop.background.some(b => b.id === id)) {
       this.lastStop = { ...this.lastStop, background: this.lastStop.background.filter(b => b.id !== id) }
     }
@@ -2950,7 +3002,10 @@ export class Runtime {
       return
     }
     if (!wasResolved) this.trace(`context: proven by a request: ${Epoch.epochLine(this.ctx)}`)
+    const cached = this.cache.state
+    this.lastWritten = u.cache_creation_input_tokens
     this.cache.stepAnswered(key, u)
+    this.noteAnswered(key, u, tokens, cached)
     // The plan's rate-limit windows arrive with the first response: with the lifetime unknown, look once a minute at most.
     if (this.cache.state.ttl === null && !this.cache.isPlan && Date.now() - this.planCheckedAt > 60_000) {
       this.planCheckedAt = Date.now()
@@ -2968,8 +3023,57 @@ export class Runtime {
     if (result.stopReason === 'tool_use') this.autopilotContext(tokens, true, Date.now())
   }
 
+  /**
+   * A request of this context answered, for the history. A context's first one writes a cache that never was: expected,
+   * never a rebuild. After a reload or a resume the cache model has no request to compare with, so the one before is
+   * the reload's memo or Claude Code's own count of the resumed context: a rebuild there is seen here.
+   */
+  private noteAnswered(key: string, u: { input_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number; output_tokens: number; model: string }, tokens: number, before: CacheModel.CacheState): void {
+    const isFirstHere = before.requests === 0
+    const isResumed = this.ctx.source === 'resume' || this.ctx.source === 'fork'
+    const isReloaded = this.ctx.source === 'reload'
+    const resumed = this.ops.resumed
+    const expected = !isFirstHere || isReloaded ? before.lastPrefix : isResumed ? (resumed?.tokens ?? 0) : 0
+    const read = u.cache_read_input_tokens
+    if (isFirstHere && expected > 0 && CacheModel.isRebuild(expected, read)) {
+      const at = this.models.lastMain?.at ?? this.clock()
+      const lapsed = isResumed && resumed?.isExpired === true
+      const gapMs = before.lastRequestAt !== null ? Math.max(0, at - before.lastRequestAt) : (resumed?.secondsSince ?? 0) * 1000
+      const recached = Math.max(0, expected - read)
+      this.historian.missed(
+        {
+          at,
+          cause: lapsed ? 'expired' : 'unexplained',
+          kind: lapsed ? 'lifecycle' : 'unavoidable',
+          severity: !lapsed && recached >= 50_000 ? 'warn' : 'info',
+          certainty: lapsed ? 'proven' : 'unknown',
+          recached,
+          prefix: expected,
+          read,
+          isPartial: read > 0,
+          gapMs,
+          detail: lapsed ? 'The session was resumed after its cache had lapsed' : `Nothing Project Sentinel can see changed across the ${isResumed ? 'resume' : 'reload'}`,
+          isRefresh: false,
+        },
+        { model: u.model, effort: this.models.lastMain?.effort ?? null, ttl: this.cache.state.ttl?.value ?? null, written: u.cache_creation_input_tokens },
+      )
+    }
+    this.historian.answered({
+      key,
+      read,
+      written: u.cache_creation_input_tokens,
+      input: u.input_tokens,
+      output: u.output_tokens,
+      model: u.model,
+      tokens,
+      expected,
+      isInit: isFirstHere && !isResumed && !isReloaded && this.ctx.source !== 'compact',
+    })
+  }
+
   async onTurnComplete(input: { agentId: string | undefined; reason: 'answer' | 'aborted' | 'refusal' | 'error'; answer: string }): Promise<void> {
     if (input.agentId !== undefined) {
+      if (input.reason === 'error' || input.reason === 'refusal') this.historian.add({ agentsFailed: 1 })
       this.ops.noteAgentEnd(input.agentId, input.reason, input.answer)
       void this.refreshAgents()
       return
@@ -2979,6 +3083,7 @@ export class Runtime {
     this.noteActivity()
     this.activity.turnEnded()
     if (this.run !== null) this.run = Chain.countTurn(this.run, Date.now())
+    this.historian.add({ turns: 1 })
     if (input.reason === 'answer') this.planUsage = PlanUsage.noteAnswered(this.planUsage)
     await this.refreshUsage(false, input.reason === 'answer')
     const host = this.host
@@ -3008,6 +3113,7 @@ export class Runtime {
     if (Date.now() - this.evidenceCheckedAt >= Evidence.EVIDENCE_CHECK_EVERY_MS) void this.checkEvidence('turn end')
     void this.refreshGit()
     this.persistRun()
+    void this.historian.flush()
     // The run's boundary: queued work, answers and a due watcher go out from here, one at a time.
     this.ops.onTurnEnd({ reason: input.reason, kind: turnKind })
     this.publisher.mark('hud', 'pane', 'activity', 'spinner', 'chain', 'ops')
@@ -3057,6 +3163,8 @@ export class Runtime {
     // A new context: the compacted one, its size Claude Code's own count (or unknown until a request is answered).
     this.openEpoch('compact', { tokens: result.tokensAfter ?? null, via: 'compaction' })
     this.cache.noteCompact(this.clock())
+    this.historian.add({ compactions: 1 })
+    this.historian.mark('The conversation was compacted')
     this.publisher.mark('hud', 'chain')
   }
 
@@ -3174,6 +3282,7 @@ export class Runtime {
     const host = this.host
     if (host === null || Guard.isConversational(this.turn.request, this.activity.turn.tools)) return { ...assessment, verdict: 'allow' }
     try {
+      this.historian.add({ auxCalls: 1 })
       const label = await host.classify(
         prompts.guardClassifierText(this.turn.request.slice(-3000), answer.slice(-4000)),
         prompts.GUARD_CLASSIFIER_LABELS,
@@ -3221,6 +3330,7 @@ export class Runtime {
   /** tool.call, before: policy deny and resource gate. Returns a refusal, or null to run. */
   async beforeTool(tool: string, input: Record<string, unknown>, id: string, agentId: string | undefined): Promise<string | null> {
     await this.ensureLoaded()
+    const from = Date.now()
     const isEdit = isEditTool(tool)
     const path = isEdit ? editPathOf(input) : null
     const inside = path === null ? null : await this.isInsideProject(path)
@@ -3260,6 +3370,8 @@ export class Runtime {
     if (agentId !== undefined) this.ops.noteAgentCall(agentId, doingOf(item))
     this.publisher.mark('activity', 'spinner', 'hud')
     this.tickWhileRunning()
+    // The time the person took over a question is theirs, not the plugin's.
+    if (decision.state !== 'ask') this.historian.hookTime(Date.now() - from)
     return null
   }
 
@@ -3298,6 +3410,9 @@ export class Runtime {
     const now = Date.now()
     if (agentId === undefined) this.noteActivity()
     const changed = this.activity.finished({ id, status, result: result?.result, text: result?.deny ?? result?.text, now })
+    this.historian.toolEnded(tool, input, status !== 'ok')
+    if (agentId === undefined) this.countCheck(id)
+    if (tool === 'ToolSearch' && status === 'ok' && agentId === undefined) this.historian.toolsLoaded(toolsIn(result?.result))
     // Milestone evidence: the files this call changed belong to the milestone under way (an agent's work serves it too).
     if (status === 'ok' && changed.length > 0) this.noteEvidenceEdits(changed.map(c => c.path), now)
     // The handoff notes written: proof for the notes' verdict (features/handoffArtifact.ts).
@@ -3320,6 +3435,14 @@ export class Runtime {
     }
     if (tool === 'Agent') void this.refreshAgents()
     this.publisher.mark('activity', 'spinner', 'hud', 'resources', 'pane')
+  }
+
+  /** A check Claude ran, with the outcome the tool gave (one sent to the background has none). */
+  private countCheck(id: string): void {
+    const item = this.activity.items.find(i => i.id === id)
+    if (item === undefined || item.validation === null || item.backgroundTaskId !== null || item.isInterrupted) return
+    if (item.status === 'ok') this.historian.add({ checksPassed: 1 })
+    else if (item.status === 'error') this.historian.add({ checksFailed: 1 })
   }
 
   /**
@@ -3485,6 +3608,7 @@ export class Runtime {
     })
     if (verdict === null) return
     this.models.lastGuard = { at: now, line: verdict.line }
+    if (verdict.cause === 'effort') this.historian.mark(`The effort changed: ${last.effort ?? 'none'} → ${effort ?? 'none'}`)
     this.trace(`model guard: before the request: ${verdict.line}`)
     const confirmed = this.models.confirmedSwitch
     const isConfirmed = verdict.cause === 'model' && confirmed !== null && ModelGuard.sameModel(confirmed.from, last.model) && ModelGuard.sameModel(confirmed.to, model)
@@ -3523,6 +3647,8 @@ export class Runtime {
       toolUseId: e.tool_use_id || null,
       isTeammate: e.isTeammate === true,
     })
+    this.historian.add({ agents: 1 })
+    this.historian.mark(`An agent started (${clean(e.subagentType, 40)})`)
     this.trace(`agents: ${answer.agentId} started (${clean(e.subagentType, 40)}: ${clean(e.description, 60)}${workflow === undefined ? '' : `, workflow ${workflow.runId} #${workflow.agentIndex}`}${e.parentAgentId === undefined ? '' : `, inside ${e.parentAgentId}`})`)
     this.pollAgents()
     void this.refreshAgents()
@@ -3562,6 +3688,8 @@ export class Runtime {
    */
   private onPressure(pressure: Pressure, previous: Pressure): void {
     this.publisher.mark('resources', 'hud')
+    const latest = this.monitor.latest()
+    if (latest !== null) this.historian.machine(latest.cpu, latest.ram)
     if (pressure.level === previous.level) return
     this.resourceStats.lastNoticeLevel = pressure.level
     if (isOver(pressure) !== isOver(previous)) this.trace(`resources: load ${pressure.level} (CPU ${pressure.cpu ?? '?'}%, RAM ${pressure.ram ?? '?'}%)`)
@@ -3635,7 +3763,10 @@ export class Runtime {
     if (before.answers.style !== this.settings.answers.style && this.nativeOutputStyle === null) {
       changes.push(`the answer style is now ${answerStyleLabel(this.settings.answers.style)}${this.settings.answers.style === 'standard' ? ' (write as you normally would)' : ''}`)
     }
-    if (changes.length > 0) this.policyReason = changes.join('; ')
+    if (changes.length > 0) {
+      this.policyReason = changes.join('; ')
+      this.historian.mark(`You changed settings: ${this.policyReason}`)
+    }
     const policy = policyText(this.policies())
     if (this.cache.isHoldingPolicies() && this.cache.isPolicyHeld(policy)) {
       // The system prompt keeps its cached section: the policies now in force come as a note.
@@ -3649,7 +3780,10 @@ export class Runtime {
       this.tell('settings', `Control Room · The user changed session settings: ${changes.join('; ')}. This applies now; your system prompt carries it from the next turn.`)
     }
     // Keep warm turned on again tries afresh, whatever it concluded about itself before.
-    if (!before.cache.keepWarm && this.settings.cache.keepWarm) this.cache.resetVerdict()
+    if (!before.cache.keepWarm && this.settings.cache.keepWarm) {
+      this.cache.resetVerdict()
+      this.historian.settle('keep-warm', 'you turned Keep warm on again')
+    }
   }
 
   subagentLabel(): string {

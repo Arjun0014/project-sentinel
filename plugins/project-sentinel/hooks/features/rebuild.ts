@@ -443,7 +443,7 @@ const capital = (s: string): string => (s === '' ? s : s.charAt(0).toUpperCase()
 const listWords = (list: readonly string[]): string => (list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`)
 
 /** The verdict in lines, for `/cr cache` and the debug log. */
-export function verdictLines(v: RebuildVerdict): string[] {
+export function verdictLines(v: Pick<RebuildVerdict, 'level' | 'headline' | 'ruledOut' | 'unknown' | 'advice'> & { causes: readonly { level: RebuildCause['level']; text: string; source: string }[] }): string[] {
   const level: Record<RebuildLevel, string> = { confirmed: 'Confirmed', suspected: 'Suspected', unobservable: 'Not observable' }
   return [
     `${level[v.level]}: ${v.headline}`,

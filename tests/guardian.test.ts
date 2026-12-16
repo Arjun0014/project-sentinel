@@ -302,7 +302,10 @@ describe('Cache Guardian', () => {
     await turn(f, rt, [{ prompt: 300_000, read: 0 }])
     rt.onPostModelSwitch({ from_model: OPUS, to_model: 'claude-sonnet-5-5', cache_ttl: '1h', source: 'command' })
     await turn(f, rt, [{ prompt: 301_000, read: 0, model: 'claude-sonnet-5-5' }])
-    expect(kept.toasts.at(-1)).toBe('Cache rebuilt: 300k tokens · Model changed')
+    // Said once the evidence is read, a moment after the answer.
+    expect(kept.toasts).toEqual([])
+    await f.advance(2000)
+    expect(kept.toasts.at(-1)).toBe('300k-token cache rebuild. Model changed: opus-5-5 → sonnet-5-5')
     const toasts = kept.toasts.length
     rt.onCompacted('manual', { messages: [], tokensBefore: 301_000, tokensAfter: 30_000 })
     await turn(f, rt, [{ prompt: 30_000, read: 0, model: 'claude-sonnet-5-5' }])
