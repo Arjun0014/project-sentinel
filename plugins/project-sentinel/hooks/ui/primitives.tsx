@@ -310,7 +310,7 @@ export function twoUp(kit: Kit, key: string, left: (k: Kit) => readonly Child[],
 /** One figure: what it is, the figure, and at most a few quiet words about it. */
 export type Metric = { key: string; label: string; value: string; tone?: Tone; sub?: string }
 
-/** The widest a figure's column gets before another fits beside it. */
+/** The narrowest a figure's column gets, with the cell that keeps it from the next one: captions and words of 14 fit. */
 const METRIC_WIDTH = 15
 
 /**
@@ -330,7 +330,7 @@ export function metrics(kit: Kit, key: string, list: readonly (Metric | null)[])
       {rows.map((r, i) => (
         <Box key={`${key}-row-${i}`} flexDirection="row">
           {r.map(m => (
-            <Box key={`metric-${m.key}`} width={width} flexDirection="column" flexShrink={1} {...clip(kit)}>
+            <Box key={`metric-${m.key}`} width={width} paddingRight={1} flexDirection="column" flexShrink={1} {...clip(kit)}>
               <Text dimColor wrap="truncate-end">
                 {m.label}
               </Text>
@@ -750,6 +750,21 @@ export function picker(kit: Kit, input: { key: string; value: string; options: r
     element: <Button key={input.key} label={label} plain onPress={() => kit.actions.togglePicker(input.key)} />,
     width: label.length,
     below,
+  }
+}
+
+/** A quiet button beside a row's picker, on the same line; the picker's options still open under the row. */
+export function withButton(kit: Kit, control: Control, button: { key: string; label: string; onPress: () => void }): Control {
+  const { Box, Button } = kit.ui
+  return {
+    element: (
+      <Box key={`${button.key}-with`} flexDirection="row" alignItems="center" columnGap={isNative(kit) ? 1 : 2}>
+        {isNative(kit) ? <Button key={button.key} label={button.label} variant="secondary" onPress={button.onPress} /> : <Button key={button.key} label={button.label} plain dimColor onPress={button.onPress} />}
+        {control.element}
+      </Box>
+    ),
+    width: control.width + button.label.length + (isNative(kit) ? 4 : 2),
+    below: control.below,
   }
 }
 

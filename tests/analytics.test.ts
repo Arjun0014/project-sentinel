@@ -3,6 +3,7 @@ import type { Engine } from 'claude-code/testing'
 
 import { STORE_ENTRIES } from '../hooks/constants'
 import { incidentsOf } from '../hooks/features/incidents'
+import { missWords } from '../hooks/ui/pane/cache'
 import { blockRows, growthCells, growthScale, stretches, svgDays, svgGrowth } from '../hooks/ui/charts'
 import { searchSettings, SETTINGS_INDEX } from '../hooks/ui/settingsIndex'
 import { SECTIONS } from '../hooks/ui/nav'
@@ -54,6 +55,14 @@ describe('charts', () => {
     expect(growthCells(line(400), 40, 700).values).toHaveLength(40)
   })
 
+  test('a rebuild is told once: its cause as the title, then what happened and what to do, each a sentence', () => {
+    const miss = { label: 'Model changed', detail: 'Model changed: a → b', certainty: 'proven' as const, advice: 'Switch later.', verdict: null }
+    expect(missWords(miss)).toBe('Proven cause: a → b. Switch later.')
+    const verdict = { level: 'confirmed', headline: 'Model changed: a → b', advice: null } as unknown as Parameters<typeof missWords>[0]['verdict']
+    expect(missWords({ ...miss, verdict })).toBe('a → b. Switch later.')
+    expect(missWords({ ...miss, label: 'Cause unknown', certainty: 'unknown', detail: 'Nothing here changed', advice: '' })).toBe('Nothing here changed.')
+  })
+
   test('a day with nothing recorded draws no mark', () => {
     expect(svgDays([null, 0, 1], { width: 120, height: 56, color: '#338CED' }).match(/<path/g)).toHaveLength(1)
   })
@@ -71,7 +80,7 @@ describe('Analytics', () => {
         await ui.press({ key: 'an-scope:project' })
         await w.clock.advance(300)
         let text = textOf(await ui.drawn())
-        for (const expected of ['INCIDENTS', '844k-token cache rebuild', 'IN NUMBERS', 'Read from cache', 'DAY BY DAY', 'Cost', 'Tokens written to the cache again', 'WHY THE CACHE WAS REBUILT', 'No cause found', 'Lapsed while idle', 'PROJECT SENTINEL ITSELF', 'CONTEXTS', 'Run 175, session 1', 'days before recording began']) expect(text, `${where}: ${expected}`).toContain(expected)
+        for (const expected of ['INCIDENTS', '844k-token cache rebuild', 'IN NUMBERS', 'From the cache', 'DAY BY DAY', 'Cost', 'Tokens written to the cache again', 'WHY THE CACHE WAS REBUILT', 'No cause found', 'Lapsed while idle', 'PROJECT SENTINEL ITSELF', 'CONTEXTS', 'Run 175, session 1', 'days before recording began']) expect(text, `${where}: ${expected}`).toContain(expected)
         expect(text, where).not.toMatch(/NaN|undefined|Infinity/)
         // Fewer days: the same record, a shorter window.
         await ui.press({ key: 'an-days:7' })

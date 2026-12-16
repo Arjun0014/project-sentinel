@@ -5,7 +5,7 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { AgentModelChoice, ExtensionsView, LiveModel, OpsView, PaneModel, PaneShell } from '../../../types'
+import type { AgentModelChoice, ExtensionRowView, ExtensionsView, LiveModel, OpsView, PaneModel, PaneShell } from '../../../types'
 import { AGENT_CATEGORIES } from '../../core/settings'
 import { CATEGORY_LABEL as AGENT_CATEGORY_LABEL, SUGGESTED as SUGGESTED_AGENT_MODELS } from '../../features/agentModels'
 import * as fmt from '../../core/format'
@@ -190,28 +190,43 @@ export function agentPolicyPage(kit: Kit, pane: PaneShell, live: LiveModel | und
  */
 export function agentAccessPage(kit: Kit, x: ExtensionsView | undefined): RenderElement {
   if (x === undefined) return note(kit, 'Loading…', 'agent-access-loading')
+  const { Box } = kit.ui
   const limitedOf = (c: string): number => x.agents.limited.find(l => l.kind === c)?.n ?? 0
   const label = AGENT_CATEGORY_LABEL[x.agents.kind as keyof typeof AGENT_CATEGORY_LABEL] ?? x.agents.kind
-  const subject = [...x.servers, ...x.tools].filter(r => r.visibility !== 'off')
-  return card(kit, {
-    key: 'agent-access',
-    title: 'What agents may use',
-    aside: x.agents.limited.length === 0 ? 'no limits' : `${fmt.plural(x.agents.limited.length, 'kind')} limited`,
-    footer: 'Only ever less than Claude itself has, and within Claude Code’s own permissions. A kind is told from the agent’s type and the words of its task.',
-    rows: k => [
-      x.can.tools ? null : note(k, `Limiting agents needs Claude Code ${x.since.tools} or newer.`, 'access-old', 'warn'),
-      row(k, {
-        key: 'access-kind',
-        label: 'Kind of agent',
-        control: picker(k, { key: 'access-kind', value: x.agents.kind, options: AGENT_CATEGORIES.map(c => ({ value: c, label: AGENT_CATEGORY_LABEL[c], ...(limitedOf(c) === 0 ? {} : { hint: `${limitedOf(c)} kept from it` }) })), onSelect: v => k.actions.accessKind(v) }),
-      }),
-      ...(x.can.tools
-        ? subject.map(r => {
-            const isOff = x.agents.off.includes(r.id)
-            return row(k, { key: `access-${r.id}`, label: r.name, subtitle: r.kind === 'mcp' ? (r.tools === null ? 'MCP server' : `MCP server · ${fmt.plural(r.tools, 'tool')}`) : 'Claude Code’s own tool', isDim: isOff, control: switchControl(k, { key: `access-${r.id}`, isOn: !isOff, onPress: () => k.actions.accessSet(x.agents.kind, r.id, !isOff) }) })
-          })
-        : []),
-      x.can.tools && subject.length === 0 ? emptyState(k, x.at === null ? 'Reading what Claude Code lists…' : `Nothing optional is offered, so there is nothing to keep from ${label} agents.`, 'access-none') : null,
-    ],
-  })
+  const offered = (rows: readonly ExtensionRowView[]) => rows.filter(r => r.visibility !== 'off')
+  const servers = offered(x.servers)
+  const tools = offered(x.tools)
+  const switchRow = (k: Kit, r: ExtensionRowView): RenderElement => {
+    const isOff = x.agents.off.includes(r.id)
+    return row(k, {
+      key: `access-${r.id}`,
+      label: r.name,
+      subtitle: r.kind === 'mcp' ? (r.tools === null ? 'MCP server' : `MCP server · ${fmt.plural(r.tools, 'tool')}`) : undefined,
+      isDim: isOff,
+      control: switchControl(k, { key: `access-${r.id}`, isOn: !isOff, onPress: () => k.actions.accessSet(x.agents.kind, r.id, !isOff) }),
+    })
+  }
+  const hasTools = x.can.tools && tools.length > 0
+  const bounds = 'Only ever less than Claude itself has, and within Claude Code’s own permissions. A kind is told from the agent’s type and the words of its task.'
+  return (
+    <Box flexDirection="column">
+      {card(kit, {
+        key: 'agent-access',
+        title: 'What agents may use',
+        aside: x.agents.limited.length === 0 ? 'no limits' : `${fmt.plural(x.agents.limited.length, 'kind')} limited`,
+        footer: hasTools ? undefined : bounds,
+        rows: k => [
+          x.can.tools ? null : note(k, `Limiting agents needs Claude Code ${x.since.tools} or newer.`, 'access-old', 'warn'),
+          row(k, {
+            key: 'access-kind',
+            label: 'Kind of agent',
+            control: picker(k, { key: 'access-kind', value: x.agents.kind, options: AGENT_CATEGORIES.map(c => ({ value: c, label: AGENT_CATEGORY_LABEL[c], ...(limitedOf(c) === 0 ? {} : { hint: `${limitedOf(c)} kept from it` }) })), onSelect: v => k.actions.accessKind(v) }),
+          }),
+          ...(x.can.tools ? servers.map(r => switchRow(k, r)) : []),
+          x.can.tools && servers.length + tools.length === 0 ? emptyState(k, x.at === null ? 'Reading what Claude Code lists…' : `Nothing optional is offered, so there is nothing to keep from ${label} agents.`, 'access-none') : null,
+        ],
+      })}
+      {hasTools ? card(kit, { key: 'agent-tools', title: 'Claude Code’s optional tools', aside: `for ${label}`, footer: bounds, rows: k => tools.map(r => switchRow(k, r)) }) : null}
+    </Box>
+  )
 }

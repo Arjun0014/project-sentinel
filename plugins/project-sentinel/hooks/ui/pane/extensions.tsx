@@ -18,7 +18,7 @@ import type { ExtensionRowView, ExtensionsView, HistoryView, Tone } from '../../
 import * as fmt from '../../core/format'
 import { barList } from '../charts'
 import type { Kit } from '../kit'
-import { buttons, callout, card, clip, emptyState, isNative, listItem, metrics, note, picker, row, segmented, spaced, twoUp } from '../primitives'
+import { buttons, callout, card, clip, emptyState, isNative, listItem, metrics, note, picker, row, segmented, spaced, twoUp, withButton } from '../primitives'
 import { G, toneProps } from '../theme'
 
 const VISIBILITY = {
@@ -26,7 +26,7 @@ const VISIBILITY = {
     { value: 'auto', label: 'Auto', hint: 'Claude sees it and may use it' },
     { value: 'light', label: 'Light', hint: 'listed by its name, without its description' },
     { value: 'manual', label: 'Manual', hint: 'only you can call it' },
-    { value: 'off', label: 'Off', hint: 'hidden from Claude; from your / menu too, from the next session on' },
+    { value: 'off', label: 'Off', hint: 'hidden from Claude, and from / next session' },
   ],
   other: [
     { value: 'auto', label: 'Auto', hint: 'offered as Claude Code does' },
@@ -75,33 +75,35 @@ function searchRow(k: Kit, x: ExtensionsView): RenderElement | null {
 
 const readAside = (x: ExtensionsView, n: number): string | undefined => (x.isReading && x.at === null ? 'reading…' : n === 0 ? undefined : String(n))
 
-/** "used 12×", "about 340 tokens in every request", "from your settings". */
+/** "built-in · ~482 tokens · used 12×". Claude Code's own tools, all alike, say only what one has been used for or costs. */
 function factsOf(r: ExtensionRowView): string {
+  const isOwnTool = r.kind === 'tool'
   return [
-    r.origin,
+    isOwnTool ? null : r.origin,
     r.tools === null ? null : `${fmt.plural(r.tools, 'tool')}${r.loaded === null ? '' : r.loaded === 0 ? ', loaded when needed' : `, ${r.loaded} in every request`}`,
-    r.uses > 0 ? `used ${r.uses}× here` : 'not used here yet',
-    r.tokens === null || r.tokens === 0 ? null : `about ${fmt.tokens(r.tokens)} tokens each request`,
+    r.tokens === null || r.tokens === 0 ? null : `~${fmt.tokens(r.tokens)} tokens`,
+    r.uses > 0 ? `used ${r.uses}× here` : isOwnTool ? null : 'not used here yet',
   ]
     .filter((s): s is string => s !== null && s !== '')
     .join(' · ')
 }
 
 /** One extension: its name and how it stands, what is known of it, and the choice about it. */
-function extensionRow(k: Kit, r: ExtensionRowView, input: { isOffered: boolean; options: readonly { value: string; label: string; hint: string }[]; extra?: readonly { key: string; label: string; onPress: () => void; isHidden?: boolean }[] }): RenderElement {
+function extensionRow(k: Kit, r: ExtensionRowView, input: { isOffered: boolean; options: readonly { value: string; label: string; hint: string }[]; /** One small button on the row itself. */ beside?: { key: string; label: string; onPress: () => void }; extra?: readonly { key: string; label: string; onPress: () => void; isHidden?: boolean }[] }): RenderElement {
   const { Box, Text } = k.ui
   const look = r.state === null ? null : STATE_LOOK[r.state]
   // What the state means is said beside it.
   const isStated = r.kind === 'mcp' && (r.state === 'failed' || r.state === 'needs-auth' || r.state === 'held')
   const isChoice = input.isOffered && !r.isManaged && !(r.kind === 'skill' && r.isWholePlugin) && r.kind !== 'plugin'
+  const choice = isChoice ? picker(k, { key: `ext-${r.id}`, value: r.visibility, options: input.options, onSelect: v => k.actions.extensionSet(r.id, v as ExtensionRowView['visibility']) }) : null
   return (
     <Box key={`ext-${r.id}`} flexDirection="column">
       {row(k, {
         key: `ext-${r.id}`,
         label: `${r.isPinned ? `${G.star} ` : ''}${r.kind === 'skill' ? '/' : ''}${r.name}`,
         subtitle: factsOf(r),
-        ...(isChoice
-          ? { control: picker(k, { key: `ext-${r.id}`, value: r.visibility, options: input.options, onSelect: v => k.actions.extensionSet(r.id, v as ExtensionRowView['visibility']) }) }
+        ...(choice !== null
+          ? { control: input.beside === undefined ? choice : withButton(k, choice, input.beside) }
           : { value: r.isManaged ? 'Managed' : r.kind === 'plugin' ? (look?.word ?? '') : 'With its plugin', valueTone: r.kind === 'plugin' ? (look?.tone ?? 'muted') : 'muted' }),
       })}
       {r.kind === 'plugin' || look === null ? null : (
@@ -147,13 +149,13 @@ export function extensionsPage(kit: Kit, x: ExtensionsView | undefined, hist: Hi
       key: 'ext-numbers',
       title: 'What Claude has',
       aside: x.isReading ? 'reading…' : x.at === null ? undefined : `as of ${fmt.clock(x.at)}`,
-      footer: 'As Claude Code lists them. Token figures are its own estimates; a server’s tools usually stay out of the context until Claude loads them.',
+      footer: 'As Claude Code lists them. Each request carries the skills’ descriptions and the tools already loaded, by its own estimate; a server’s tools usually stay out until Claude loads them.',
       rows: r => [
         metrics(r, 'ext-figures', [
           { key: 'ext-servers', label: 'Servers', value: String(x.counts.mcp) },
           { key: 'ext-skills', label: 'Skills', value: String(x.counts.skill) },
           { key: 'ext-plugins', label: 'Plugins', value: String(x.counts.plugin) },
-          x.recurring === null ? null : { key: 'ext-recurring', label: 'Each request', value: `~${fmt.tokens(x.recurring)}`, sub: 'skills and loaded tools' },
+          x.recurring === null ? null : { key: 'ext-recurring', label: 'Each request', value: `~${fmt.tokens(x.recurring)}`, sub: 'tokens' },
         ]),
         // What a suggestion below is about is said there.
         ...x.attention.filter(a => !x.recommendations.some(s => s.id === `fix:${a.id}`)).map(a => listItem(r, { key: `attn-${a.id}`, glyph: G.warn, tone: a.state === 'failed' ? 'bad' : 'warn', text: `${a.name} ${a.state === 'failed' ? 'could not connect' : 'waits for you to sign in'}`, detail: a.note, isWrapped: true })),
@@ -252,12 +254,12 @@ export function skillsPage(kit: Kit, x: ExtensionsView | undefined): RenderEleme
   return listPage(kit, x, {
     key: 'skills',
     title: 'Skills',
-    footer: 'For this project; your settings files are not written, and a stricter setting of yours or your organization’s stands. Light keeps a skill’s name and leaves its description out of every request; Manual keeps it for you alone to call. A plugin’s skills come and go with the plugin.',
+    footer: 'For this project; your settings files are not written, and a stricter setting of yours or your organization’s stands. The tokens are what a skill takes in every request. Light keeps a skill’s name and leaves its description out of every request; Manual keeps it for you alone to call. A plugin’s skills come and go with the plugin.',
     rows: x.skills,
     total: x.counts.skill,
     more: x.more.skill,
     empty: 'Claude Code lists no skills in this session.',
-    each: (k, r) => extensionRow(k, r, { isOffered: x.can.skills, options: VISIBILITY.skill, extra: [pinButton(k, r)] }),
+    each: (k, r) => extensionRow(k, r, { isOffered: x.can.skills, options: VISIBILITY.skill, beside: pinButton(k, r) }),
   })
 }
 

@@ -672,7 +672,7 @@ export const register: Register = on => {
           <ui.Client key="kit" module="./kit.client.tsx" props={kitProps} flexGrow={1} />
         )
     }
-    const own = hudView(kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface), hud, stage)
+    const own = hudView(kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface), hud, stage, e.props.maxRows)
     if (below.type === 'engine') return own
     const { Box } = $.ui.resolve(e)
     return (

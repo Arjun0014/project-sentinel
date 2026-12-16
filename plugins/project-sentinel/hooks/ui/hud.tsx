@@ -34,8 +34,9 @@
  * Three sizes (Settings → Display). Standard is the above. Compact is the
  * headline alone, with the work's count and the context's share beside it.
  * Expanded adds a third line: the milestone that comes next, how the checks
- * stand, and what is queued. A size never changes by itself, so the bar keeps
- * its height while one works or scrolls.
+ * stand, what is queued and, in the terminal, the machine. A size never
+ * changes by itself, so the bar keeps its height while one works or scrolls;
+ * only where Claude Code leaves it fewer rows than that does it draw less.
  */
 
 import type { RenderElement } from 'claude-code'
@@ -469,13 +470,21 @@ function compactFigures(kit: Kit, hud: HudModel): RenderElement {
 const CHECK_MARK: Record<string, { glyph: string; tone: Tone }> = { passed: { glyph: G.ok, tone: 'good' }, failed: { glyph: G.fail, tone: 'bad' }, running: { glyph: G.run, tone: 'info' } }
 
 /**
- * The expanded bar's third line: what comes next, how the checks stand, what is queued. Always there at this size, with
- * a quiet word when it has nothing, so the bar keeps its height.
+ * The expanded bar's third line: what comes next, how the checks stand, what is queued; in the terminal the machine too,
+ * which has a cell of its own on Desktop. Always there at this size, with a quiet word when it has nothing, so the bar
+ * keeps its height.
  */
 function moreRow(kit: Kit, hud: HudModel): RenderElement {
   const { Box, Text } = kit.ui
   const checks = hud.checks.slice(0, 4)
   const queued = hud.ops?.queued ?? 0
+  const load = isNative(kit) || kit.columns < 70 ? null : hud.load
+  const reading = (label: string, value: number, tone: Tone) => (
+    <Text key={`hud-more-${label}`}>
+      <Text dimColor>{`${label} `}</Text>
+      <Text {...(tone === 'warn' || tone === 'bad' ? toneProps(tone) : { dimColor: true })}>{`${Math.round(value)}%`}</Text>
+    </Text>
+  )
   return (
     <Box key="hud-more" flexDirection="row" columnGap={3} marginLeft={kit.surface === 'terminal' ? INDENT : 0}>
       <Box flexGrow={1} flexShrink={1} {...clip(kit)}>
@@ -496,9 +505,24 @@ function moreRow(kit: Kit, hud: HudModel): RenderElement {
           )
         })}
         {queued === 0 ? null : <Text key="hud-queued" dimColor>{`${queued} queued`}</Text>}
+        {load === null || load.cpu === null ? null : reading('CPU', load.cpu, load.cpuTone)}
+        {load === null || load.ram === null ? null : reading('RAM', load.ram, load.ramTone)}
       </Box>
     </Box>
   )
+}
+
+/** The fewest cells of a headline's detail worth showing when it has to be cut: less is a stray letter. */
+const DETAIL_MIN = 10
+
+/** The headline's detail where enough of it shows beside the chips, the figures and the button; the terminal alone counts its cells. */
+function detailThatFits(kit: Kit, hud: HudModel, chips: readonly HudChip[], buttonWidth: number): string | null {
+  const { text, detail } = hud.headline
+  if (detail === null || detail === '' || kit.surface !== 'terminal') return detail
+  const chipCells = chips.reduce((n, c) => n + c.text.length + 2, 0) + Math.max(0, chips.length - 1) * 2 + (chips.length > 0 ? 3 : 0)
+  const figures = hud.size === 'compact' ? (hud.work === null || kit.columns < 56 ? 4 : `${hud.work.done}/${hud.work.total}`.length + 6) + 3 : 0
+  const room = kit.columns - INDENT - text.length - 3 - chipCells - figures - buttonWidth - 3
+  return room >= Math.min(detail.length, DETAIL_MIN) ? detail : null
 }
 
 /** The headline: the state's mark, what is happening, its detail; then the chips and the button on the right. */
@@ -513,6 +537,7 @@ function headlineRow(kit: Kit, hud: HudModel): RenderElement {
   // On Desktop the Machine cell carries CPU and memory, in their tones; the headline does not repeat them.
   const shown = isNative(kit) ? hud.chips.filter(c => c.key !== 'cpu' && c.key !== 'ram') : hud.chips
   const chips = chipsThatFit(shown, Math.max(0, Math.floor((kit.columns - buttonWidth) * 0.45)))
+  const detail = detailThatFits(kit, hud, chips, buttonWidth)
   return (
     <Box key="hud-head" flexDirection="row" alignItems="center" columnGap={3}>
       <Box flexDirection="row" flexGrow={1} flexShrink={1} alignItems="center" columnGap={Svg !== undefined ? 1 : 0} {...clip(kit)}>
@@ -525,7 +550,7 @@ function headlineRow(kit: Kit, hud: HudModel): RenderElement {
             <Text bold={isStrong ? true : undefined} dimColor={isQuiet ? true : undefined}>
               {line.text}
             </Text>
-            {line.detail === null || line.detail === '' ? null : <Text dimColor>{` · ${line.detail}`}</Text>}
+            {detail === null || detail === '' ? null : <Text dimColor>{` · ${detail}`}</Text>}
           </Text>
         </Box>
       </Box>
@@ -1055,19 +1080,51 @@ function nativeHud(kit: Kit, hud: HudModel, stage: RenderElement | null): Render
   )
 }
 
-export function hudView(kit: Kit, hud: HudModel, stage: RenderElement | null = null): RenderElement {
+/** The bar's parts in the terminal, by what goes first where Claude Code leaves it fewer rows: what needs the person never does. */
+const PART_ORDER = ['lane', 'edge', 'more', 'agents', 'instruments'] as const
+
+export type HudPart = (typeof PART_ORDER)[number]
+
+/**
+ * The parts to leave out so the rest fits `maxRows`. Claude Code caps the band (a floating panel in a short terminal
+ * leaves it three rows) and scrolls a taller one, its last rows out of sight: better no edge than no readings.
+ */
+export function partsLeftOut(rows: Partial<Record<HudPart, number>>, fixed: number, maxRows: number | undefined): Set<HudPart> {
+  const out = new Set<HudPart>()
+  if (maxRows === undefined) return out
+  let total = fixed + PART_ORDER.reduce((n, p) => n + (rows[p] ?? 0), 0)
+  for (const part of PART_ORDER) {
+    if (total <= maxRows) break
+    if ((rows[part] ?? 0) === 0) continue
+    out.add(part)
+    total -= rows[part]!
+  }
+  return out
+}
+
+export function hudView(kit: Kit, hud: HudModel, stage: RenderElement | null = null, maxRows?: number): RenderElement {
   const { Box } = kit.ui
   if (kit.surface !== 'terminal') return nativeHud(kit, hud, stage)
-  const lane = laneRow(kit, hud, stage)
+  const band = hud.agentBand
+  const rows: Record<HudPart, number> = {
+    lane: hud.companion !== null && stage !== null ? 5 : 0,
+    edge: 1,
+    more: hud.size === 'expanded' ? 1 : 0,
+    agents: band === null ? 0 : band.summary !== null ? 1 : band.lines.length,
+    instruments: hud.size === 'compact' ? 0 : 1,
+  }
+  const out = partsLeftOut(rows, 1 + (hud.alert === null ? 0 : 1), maxRows)
+  const has = (part: HudPart): boolean => rows[part] > 0 && !out.has(part)
+  const lane = has('lane') ? laneRow(kit, hud, stage) : null
   return (
     <Box flexDirection="column">
-      {agentBand(kit, hud)}
+      {has('agents') ? agentBand(kit, hud) : null}
       {hud.alert === null ? null : alertLine(kit, hud.alert)}
       {lane}
-      {edgeRow(kit, hud, lane !== null)}
+      {has('edge') ? edgeRow(kit, hud, lane !== null) : null}
       {headlineRow(kit, hud)}
-      {hud.size === 'compact' ? null : instrumentsRow(kit, hud)}
-      {hud.size === 'expanded' ? moreRow(kit, hud) : null}
+      {has('instruments') ? instrumentsRow(kit, hud) : null}
+      {has('more') ? moreRow(kit, hud) : null}
     </Box>
   )
 }

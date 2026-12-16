@@ -172,7 +172,7 @@ function figuresCard(kit: Kit, hist: HistoryView): RenderElement {
     rows: k => [
       metrics(k, 'figures', [
         { key: 'cost', label: 'Cost', value: fmt.cost(t.usd), sub: 'estimated' },
-        { key: 'hit', label: 'Read from cache', value: hist.hitRatio === null ? G.none : `${Math.round(hist.hitRatio * 100)}%`, sub: `of ${fmt.tokens(t.read + t.written + t.uncached)} sent` },
+        { key: 'hit', label: 'From the cache', value: hist.hitRatio === null ? G.none : `${Math.round(hist.hitRatio * 100)}%`, sub: `of ${fmt.tokens(t.read + t.written + t.uncached)} sent` },
         { key: 'rebuilds', label: 'Cache rebuilds', value: String(t.rebuilds), tone: hist.unexpected.n > 0 ? 'warn' : 'normal', sub: t.rebuilds === 0 ? 'none' : hist.unexpected.n === 0 ? 'all expected' : `${hist.unexpected.n} unexpected` },
         hist.scope === 'context' ? null : { key: 'contexts', label: 'Contexts', value: String(t.contexts), sub: fmt.plural(t.handoffs, 'handoff') },
         { key: 'requests', label: 'Requests', value: String(t.requests), sub: fmt.plural(t.turns, 'turn') },
@@ -203,7 +203,7 @@ function shapeCard(kit: Kit, hist: HistoryView, threshold: number | null): Rende
           right: last === undefined || last.endedAt === null ? 'now' : fmt.when(last.endedAt, k.now),
           caption: [hist.scope === 'run' && lines.length > 1 ? `${lines.length} contexts, the time between them left out` : 'tokens in the context', threshold === null ? '' : `hands off at ${fmt.tokens(threshold)}`].filter(Boolean).join(' · '),
         })
-        return [chart ?? emptyState(k, 'It shows here after a few requests.', 'shape-empty')]
+        return [chart ?? emptyState(k, 'It shows here once a context has a few minutes behind it.', 'shape-empty')]
       },
     })
   }

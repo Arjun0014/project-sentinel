@@ -141,13 +141,13 @@ function missItem(kit: Kit, m: CacheMissView, i: number): RenderElement {
         key: `miss-${i}-line`,
         glyph: m.severity === 'warn' ? G.warn : m.kind === 'lifecycle' ? G.ring : G.dot,
         tone: m.severity === 'warn' ? 'warn' : 'muted',
-        text: `${m.label}: ${m.detail}`,
+        text: m.label,
         right: spaced(kit, [size, fmt.clock(m.at)]),
         rightTone: m.severity === 'warn' ? 'warn' : 'muted',
         isDim: m.kind === 'lifecycle',
       })}
       <Box key={`miss-${i}-advice`} marginLeft={3} flexDirection="column">
-        {m.verdict === null ? note(kit, `${CERTAINTY_WORD[m.certainty]}. ${m.advice}`, `miss-${i}-note`) : note(kit, `${m.verdict.headline} ${m.verdict.advice ?? m.advice}`, `miss-${i}-note`)}
+        {note(kit, missWords(m), `miss-${i}-note`)}
         {m.incidentId === null ? null : link(kit, { key: `miss-${i}-evidence`, label: 'See the evidence', onPress: () => kit.actions.openIncident(m.incidentId) }).element}
       </Box>
     </Box>
@@ -162,6 +162,16 @@ export function nativeLine(n: NonNullable<CacheView['native']>, now: number): st
 }
 
 const CERTAINTY_WORD: Record<CacheMissView['certainty'], string> = { proven: 'Proven cause', likely: 'Likely cause', unknown: 'Cause unknown' }
+
+const sentence = (s: string): string => (s === '' || /[.!?…]$/.test(s) ? s : `${s}.`)
+
+/** Under a rebuild's title: what happened, as far as the evidence goes, and what would avoid it, without the title's own words again. */
+export function missWords(m: Pick<CacheMissView, 'label' | 'detail' | 'certainty' | 'advice' | 'verdict'>): string {
+  const said = m.verdict?.headline ?? m.detail
+  const bare = said.startsWith(`${m.label}: `) ? said.slice(m.label.length + 2) : said
+  const lead = m.verdict === null && m.certainty !== 'unknown' ? `${CERTAINTY_WORD[m.certainty]}: ` : ''
+  return [sentence(`${lead}${bare}`), m.verdict?.advice ?? m.advice].filter(s => s !== '').join(' ')
+}
 
 export function cacheCards(kit: Kit, cache: CacheView, settings: { keepWarm: boolean; maxIdleMinutes: number; guardModelSwitch: boolean; stablePolicies: boolean }): RenderElement[] {
   const u = kit.actions.update

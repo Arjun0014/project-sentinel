@@ -794,9 +794,9 @@ Sentinel does next.
   install is not fresh, so its card and record are removed. Since 1.8 a fresh
   install's permissions are all Default: Project Sentinel overrides nothing,
   and Claude Code's permission mode and rules decide (not "allow
-  everything"). Guardrails reads Default as "Claude Code decides (its
-  permission mode and rules)" and a stricter choice as "Project Sentinel adds
-  this on top of Claude Code", quietly: until 1.8 a changed value was amber.
+  everything"). Security → Permissions reads Default as "Claude Code
+  decides" and a stricter choice as what it does "on top of Claude Code",
+  quietly: until 1.8 a changed value was amber.
 * **Five-hour plan usage** (`features/planUsage.ts`) — the status bar's cell
   that held the run's cost. Readings come from `session.measure`'s
   `rateLimits` (pushed when a window moves a point) and

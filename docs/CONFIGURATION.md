@@ -442,9 +442,9 @@ every category is Default on a fresh install, in Normal and in Classic: Project 
 override the action, and Claude Code's own permission mode and rules decide. That is not "allow
 everything": Claude Code stays the authority. Project Sentinel's earlier Ask/Deny set is the
 **Guarded** profile, and Frontier Max, Low Resource and Release / QA keep it (Release / QA asks for
-commits too). Guardrails says each value in words: Default reads *Claude Code decides (its
-permission mode and rules)*; Ask or Deny says what it does and *Project Sentinel adds this on top of
-Claude Code*, quietly (until 1.8 a changed value was amber). **All to Default (Claude Code
+commits too). The page says each value in words: Default reads *Claude Code decides*, with
+what that means under the cards; Ask or Deny says what it does and *on top of Claude Code*, quietly
+(until 1.8 a changed value was amber). **All to Default (Claude Code
 decides)** and **Use the Guarded set** set every category at once. An install updated from 1.7.0
 or earlier moves to Default only if its permissions were exactly the old built-in set (see Fresh
 installs and updates, above).

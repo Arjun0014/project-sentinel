@@ -128,7 +128,7 @@ function growthCard(kit: Kit, hist: HistoryView, threshold: number | null): Rend
       !hist.isOn
         ? [emptyState(k, 'Analytics is off, so growth is not recorded.', 'growth-off')]
         : c === null || points.length < 2
-          ? [emptyState(k, 'It shows here after a few requests.', 'growth-empty')]
+          ? [emptyState(k, 'It shows here once this context has a few minutes behind it.', 'growth-empty')]
           : [
               growthChart(k, {
                 key: 'growth-now',

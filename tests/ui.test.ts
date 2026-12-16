@@ -6,6 +6,7 @@ import type { Settings } from '../hooks/core/settings'
 import { SECTIONS } from '../hooks/ui/nav'
 import { modelName } from '../hooks/ui/pane/agentPolicy'
 import { MAX_COLUMNS, WIDE_FROM } from '../hooks/ui/pane/frame'
+import { partsLeftOut } from '../hooks/ui/hud'
 import { navRowColumns } from '../hooks/ui/primitives'
 import { ACCENT, TIMELINE, meter } from '../hooks/ui/theme'
 import { desktopClientFault } from './fixtures/desktop'
@@ -815,11 +816,11 @@ describe('ui', () => {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
       await go(ui, w, 'context', 'cache')
       const text = textOf(await ui.drawn())
-      for (const expected of ['CACHE', 'Warm · lapses in about', '1-hour cache', '300k tokens cached', 'Keep warm while you are away', 'Ask before a model switch', 'Keep policies stable', 'CACHE HEALTH', '1 rebuild · 1 preventable', 'Model changed: opus-5-5 → sonnet-5-5', 'Switch models at the start of a fresh context', 'derived']) {
+      for (const expected of ['CACHE', 'Warm · lapses in about', '1-hour cache', '300k tokens cached', 'Keep warm while you are away', 'Ask before a model switch', 'Keep policies stable', 'CACHE HEALTH', '1 rebuild · 1 preventable', 'opus-5-5 → sonnet-5-5. Switch models at the start of a fresh context', 'derived']) {
         expect(text, `${surface}: ${expected}`).toContain(expected)
       }
-      // The rebuild's evidence is kept as an incident, one press away.
-      expect(textOf(await ui.find({ key: 'card-cache-health' })), surface).toContain('Model changed')
+      // The rebuild's evidence is kept as an incident, one press away; its cause is named once.
+      expect(textOf(await ui.find({ key: 'card-cache-health' })).split('Model changed'), surface).toHaveLength(2)
       await ui.unmount()
     }
     // The switch and the idle limit are set right there.
@@ -1027,24 +1028,25 @@ describe('ui', () => {
   })
 
   test('the status bar keeps one height at each size: one line, its usual rows, or a line more', async ($, on) => {
-    const w = world(on, { tokens: 300_000 })
+    const w = world(on, { tokens: 300_000, samplerLines: [typeperfLine(34, 1500)] })
     on('turn.start', ($, e) => ({ turnId: e.turnId }))
     on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'engine' as const, ref: 0 }))
-    await boot($, w)
+    await $.session.start({ ...SESSION, cwd: 'C:\\work' })
+    await w.clock.advance(1000)
     await $.turn.start({ text: 'go', turnId: 't1' })
     await $.tool.call({ tool: 'mcp__project-sentinel__milestones', milestones: [{ title: 'Sketch', status: 'completed' }, { title: 'Build', status: 'in_progress', doing: 'Building' }, { title: 'Write the docs', status: 'pending' }] } as never)
     await w.clock.advance(300)
-    const rowsAt = async (surface: 'terminal' | 'desktop') => {
-      const band = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'AbovePrompt', props: bandProps(120) })
+    const rowsAt = async (surface: 'terminal' | 'desktop', columns = 120, maxRows = 20) => {
+      const band = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'AbovePrompt', props: bandProps(columns, { maxRows }) })
       const keys: string[] = []
       each(await band.drawn(), n => void (['hud-head', 'hud-line', 'hud-cells', 'hud-more'].includes(keyOf(n)) ? keys.push(keyOf(n)) : undefined))
       const text = textOf(await band.drawn())
       await band.unmount()
-      return { keys, text }
+      return { keys, text, hasEdge: text.startsWith('───') }
     }
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(90) })
     await go(ui, w, 'settings', 'display')
-    expect((await rowsAt('terminal')).keys).toEqual(['hud-head', 'hud-line'])
+    expect(await rowsAt('terminal')).toMatchObject({ keys: ['hud-head', 'hud-line'], hasEdge: true })
     await ui.press({ key: 'ui-size:compact' })
     await w.clock.advance(300)
     for (const surface of ['terminal', 'desktop'] as const) {
@@ -1062,7 +1064,31 @@ describe('ui', () => {
       expect(expanded.text, surface).toContain('Next Write the docs')
       expect(expanded.text, surface).toContain('No checks yet')
     }
+    // A floating panel in a short terminal leaves the band three rows, then two: what matters least goes first, and
+    // nothing is scrolled out of sight.
+    expect(await rowsAt('terminal', 120, 4)).toMatchObject({ keys: ['hud-head', 'hud-line', 'hud-more'], hasEdge: true })
+    expect(await rowsAt('terminal', 120, 3)).toMatchObject({ keys: ['hud-head', 'hud-line', 'hud-more'], hasEdge: false })
+    expect((await rowsAt('terminal', 120, 2)).keys).toEqual(['hud-head', 'hud-line'])
+    expect((await rowsAt('terminal', 120, 1)).keys).toEqual(['hud-head'])
+    // A detail with room for a letter or two is left out whole.
+    expect((await rowsAt('terminal', 120)).text).toContain('Building · step 2 of 3')
+    expect((await rowsAt('terminal', 36)).text).not.toContain(' · step')
+    // The machine is on that line in the terminal only: Desktop has a cell for it.
+    expect((await rowsAt('terminal')).text).toMatch(/No checks yetCPU 34%RAM \d+%/)
+    expect((await rowsAt('desktop')).text).not.toContain('CPU 34%RAM')
     await ui.unmount()
+  })
+
+  test('the status bar in few rows: Kit first, then the edge, the third line, the agents and the readings; never the headline or what needs the person', () => {
+    const rows = { lane: 5, edge: 1, more: 1, agents: 3, instruments: 1 }
+    const left = (max: number | undefined) => [...partsLeftOut(rows, 2, max)]
+    expect(left(undefined)).toEqual([])
+    expect(left(13)).toEqual([])
+    expect(left(12)).toEqual(['lane'])
+    expect(left(7)).toEqual(['lane', 'edge'])
+    expect(left(4)).toEqual(['lane', 'edge', 'more', 'agents'])
+    expect(left(1)).toEqual(['lane', 'edge', 'more', 'agents', 'instruments'])
+    expect([...partsLeftOut({ ...rows, lane: 0 }, 1, 6)]).toEqual(['edge'])
   })
 
   test('Kit, the companion: off by default; on, one surface module draws it in the terminal and on Desktop, on its own clock, and a touch gets a reaction', async ($, on) => {

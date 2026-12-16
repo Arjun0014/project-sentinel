@@ -222,13 +222,15 @@ export function growthCells(lines: readonly GrowthLine[], width: number, thresho
 }
 
 /**
- * The size of each context over its time, one after another: a saw that climbs to the handoff point and starts over.
+ * The size of each context over its time, one after another: a saw that climbs to the handoff point and starts over;
+ * null while there is nothing to draw a course from (a size is kept once a minute).
  * The handoff point is a dashed line where it is in reach of the scale, and always in the words under the drawing.
  */
 export function growthChart(kit: Kit, input: { key: string; lines: readonly GrowthLine[]; threshold: number | null; left: string; right: string; caption: string }): RenderElement | null {
   const { Box, Text, Svg } = kit.ui
   const lines = input.lines.filter(l => l.points.length > 0)
-  if (lines.length === 0) return null
+  // One reading of one context is a figure, not a course: drawn, it would be a full block that says nothing.
+  if (lines.length === 0 || (lines.length === 1 && lines[0]!.points.length < 2)) return null
   const thresholdK = input.threshold === null ? null : input.threshold / 1000
   const peak = lines.reduce((m, l) => l.points.reduce((n, p) => Math.max(n, p[1]), m), 0)
   const alt = `${input.caption}: ${lines.length === 1 ? 'one context' : `${lines.length} contexts`}, at most ${Math.round(peak)} thousand tokens`
