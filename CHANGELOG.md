@@ -35,6 +35,20 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 - A search over every setting; a profile's changes shown before it is applied; Settings → Modules, with what each optional
   part costs and what stops when it is off.
 - `/cr open <section> [view]`.
+- **Run checkpoints** (Run → Handoffs): how the run stood at each handoff, clear and verified milestone, or when you ask.
+  Opened, one says what differs now; *Continue from here* puts a prompt in the box. No file is put back. `/cr checkpoint`.
+- **Runtime → Processes and Services.** Claude's background work across contexts, with its output, and the ports its servers
+  listen on, each with the evidence that it is the work's. A fresh context is told the addresses, so it does not start them
+  again; a port already taken and a server running twice are said. Nothing looks in the background. `/cr services`, `/cr tasks`.
+- **Runtime → Activity: what happened in the run**, grouped by rules and kept across handoffs, by kind, agent, milestone and
+  context. The tool log has a search. `/cr journal`. What looks like a credential is masked wherever it is shown.
+- **Context → Now: what fills it**, with files read whole again and again and very large results pointed out.
+- **Extensions**: skills, MCP servers, plugins and optional tools as Claude Code lists them, with what each is used and
+  costs. Hide one in this project, keep a skill to its name or to yourself, hold a server back, pin one. A choice counts with
+  the next fresh context unless you say now. Capability packs show what they change first; Smart Extensions suggests from
+  what was used here, or hides what never was if you turn that on. Skills need Claude Code 2.1.304, servers 2.1.323, tools
+  2.1.331. `/cr extensions`, `/cr pack`.
+- **Agents → Access**: what one kind of agent may not use. An agent's details show its own context size and latest calls.
 
 - **A costly cache rebuild is explained from evidence.** When the conversation writes 20k cached tokens or more again,
   Project Sentinel reads what this machine recorded of it: Claude Code's own comparison, its record of the two requests,
@@ -68,8 +82,9 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 - `app/changes.ts`: every control, profile and `/cr` setting that touches what Claude is sent goes through
   `Runtime.request`; `Runtime.update` is for changes that cost the cache nothing. `Runtime.mayAskModel` is the one gate in
   front of small model requests.
-- `core/modules.ts` (shown in Settings → Modules), `features/extensions.ts` and the settings for the modules to come: tested,
-  not yet shown.
+- `core/modules.ts` (shown in Settings → Modules); `app/services.ts`, `app/journal.ts`, `app/checkpoints.ts`,
+  `app/extensions.ts` and the pure modules beside them; `core/mask.ts`.
+- `tools/stub-api`: a stand-in for the Messages API, to see what a real Claude Code sends with no model and no usage.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md): which engine calls were seen working on 2.1.348 and 2.1.289, and how a newer
   event is used without stopping the plugin from loading on the older one.
 - `core/migrations.ts`: settings from older versions are brought forward in one pure step.

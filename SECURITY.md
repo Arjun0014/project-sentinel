@@ -74,6 +74,11 @@ until you delete it. It is not directed at children. Questions: open an issue on
 | Once, when it first loads after the rename: the store file it kept as Control Room (`plugins/store/control-room_<source>-<id>.json` in Claude Code's configuration folder, found from the environment variables `CLAUDE_CONFIG_DIR`, `USERPROFILE` or `HOME`, or from the session's transcript path; of several, the one written last, by its modification time) | Carrying your settings, runs, Quest log and cache memory over | What it copied, in its own store; the old file is never changed |
 | When it loads: whether Control Room (the former name) published its status bar in this session (`$.state`, `control-room` `hud`) | Standing by, passing every event on, while Control Room still runs in the session | Nothing |
 | With Kit on: where you click in Kit's lane (the cell, in the lane's own coordinates) | Kit's reaction | Nothing |
+| **Services & Ports** (a module, on by default, off in Settings → Modules), at four moments only: a few seconds after a background command started, before a fresh context is told what runs, when a command failed on a port already taken, and when you open Runtime or run `/cr services`. The TCP ports programs listen on, and for each the process behind it and what started that one (number, parent, name, start time, memory, command line) | Which servers belong to the work, so a fresh context reuses them | Memory only. A program that is not the work's is counted and dropped; its name is shown only when it holds a port Claude's command could not take. Command lines shown are cut and masked |
+| The end (at most 12 KB) of a background task's own output file, as Claude Code names it when the command starts: at the moments above for a running task, and when you press *Output* | The address a server printed; the lines you asked to see | Memory only; masked when shown |
+| The local ports Claude's commands and addresses name (`localhost:5173`) | Whether a listener is one the work uses | Memory only |
+| The length of each tool result in the main conversation, with the file or command it came from; Claude Code's own estimate of what every request carries (`$.session.usage` with its local summary) | Context → Now: what fills the context | Memory only, for this context |
+| What Claude Code lists as offered: tools, commands, skills with their estimated size, MCP servers and plugins with their state (`$.tool.list`, `$.command.list`, `$.state` under `engine`), and `skillOverrides` in your settings files | Extensions | Memory only; your choices are kept (below) |
 | Machine-wide CPU busy % and memory used % (while *Live CPU and memory* or a machine-load limit is on) | Pressure levels, meters, notices | Memory only (a short sliding window) |
 
 **How the machine metrics are read.** One long-lived sampler process runs only while the
@@ -155,6 +160,20 @@ It reads totals only: no per-process data, no process names, nothing about other
 - Shell commands are tokenised and each segment is classified. The strictest finding wins. This
   is pattern-based and narrows what Claude may do. It is not a sandbox.
 
+**Extensions: what Claude is offered.** With no choice made, each of these passes Claude Code's question on as it came.
+A choice only ever narrows; nothing is installed, signed in, allowed or written to a settings file.
+
+- `settings.read`: your choices for a skill join `skillOverrides` in the merged settings Claude Code reads, never looser
+  than what the settings say. A read of one source alone is left as it is.
+- `mcp.connect`: a server you hold in this project is not connected at a session's start (`/mcp` says who holds it).
+- `tool.offer`: a tool or a server's tools you hid are not offered, to Claude or to one kind of agent.
+- `$.mcp.connect`: only when you press *Connect now* on a server you held; Claude Code makes the connection with its own
+  checks and sign-in. Project Sentinel never sees a credential.
+
+**Programs Services & Ports starts**, by name with fixed arguments, each read-only and ended by a timeout: on Windows
+`powershell.exe -NoProfile -NonInteractive -Command <one fixed script>` (it runs `netstat -ano` and reads
+`Win32_Process`); on macOS `lsof -nP -iTCP -sTCP:LISTEN -Fpn` and `ps`; on Linux `ss -H -ltnp` and `ps`.
+
 ## What it never does
 
 - No network requests of its own, no telemetry or analytics, and no model calls you cannot see.
@@ -178,7 +197,8 @@ It reads totals only: no per-process data, no process names, nothing about other
   you press *Switch back* (or run `/cr window back`). It never changes Claude Code's settings itself: the advisor is set by
   Claude Code's own `/advisor`, only when you choose one.
 - It never terminates or modifies programs other than its own sampler, and never stops a task
-  you did not ask it to stop.
+  you did not ask it to stop. A program outside Claude Code's own tasks is shown, never stopped, whatever port it holds.
+- It never puts a file back or changes Git for a checkpoint: continuing from one is a prompt for you to read and send.
 - It never bypasses organisation or managed restrictions.
 - It never defers, answers or reroutes a permission prompt, a confirmation Claude Code requires, or
   its own *Ask* approvals into the Decision Inbox; an approval waiting for you holds every delivery
@@ -247,6 +267,12 @@ plugin name and source (`project-sentinel_<source>-<id>.json`). Project Sentinel
   most 140 characters) and Claude's task list (subjects and statuses, at most 60). With the Quest
   log style, a run also keeps its XP and the milestones already paid for (their subjects in lower
   case, at most 200). At most 30 runs and 60 sessions per run are kept; older ones are pruned.
+- In a run record, `checkpoints` (2.0, at most 12: the objective, milestone titles and states, the branch, commit and
+  count of uncommitted files, the notes' path, open decisions' questions, what ran) and `journal` (2.0, at most 90
+  entries: titles such as "Changed 3 files in src/ui" or "Tests failed", short file names, the first line of a failure).
+  A week after a run ended it keeps 4 and 24 of them.
+- `ext.p.v1.<project>` (2.0), once you choose something in Extensions: the names hidden, shortened, held or pinned, what
+  this context was given while it differs, and the suggestions you turned down. Your own packs are in `settings.v1`.
 - `quest.v1`, only once the Quest log style has earned something: the total XP, when each
   achievement was unlocked, and the last 8 award lines, which may name a milestone ("Milestone:
   Fix orbitalSpeed") or a kind of check ("Tests pass").

@@ -25,14 +25,19 @@ public declarations only. macOS, Linux and remote sessions were not run: see eac
 | `$.store` with versions (`isVersioned`, `ifVersion`) | 2.1.333 | Seen | Documented | Seen | Sessions adding to one history | Plain read and write |
 | `$.fs.read` by range | after 2.1.289 | Documented | Documented | Documented | The transcript's last 512 KB | The whole file, up to 4 MiB |
 | `$.state` `engine`: servers, plugins, mode, rules | 2.1.333 | Seen | Documented | Seen | The Extensions inventory | Names from the tool and command lists |
-| `tool.offer` | after 2.1.289 | Seen | Documented | Seen | Hiding tools from Claude or from one kind of agent | The controls say they need a newer Claude Code |
-| `mcp.connect` (holding a server back) | before 2.1.289 | Documented | Documented | Seen (the event) | Holding MCP servers for a pack | n/a |
-| `settings.read` (answering a read) | before 2.1.289 | Documented | Documented | Documented | Skill visibility for a project, without writing settings files | n/a |
+| `tool.offer` | 2.1.331 | Seen | Documented | Seen: a hidden server's tools are in no request | Hiding tools from Claude or from one kind of agent | The choice says the version it needs |
+| `mcp.connect` (holding a server back) | 2.1.323 | Seen | Documented | Seen: a held server's program is never started | Holding MCP servers for a project | The choice says the version it needs |
+| `settings.read` (answering Claude Code's own read) | 2.1.304 | Seen | Documented | Seen: `off` leaves a skill out of the request, `name-only` leaves its description out | Skill visibility for a project, without writing settings files | The choice says the version it needs |
 | `$.agent.limits()` | after 2.1.289 | Seen | Documented | Seen | The limits shown in Agents | Not shown |
 | `$.ui.notify()` / `cancelNotify()` | `notify` 2.1.295 (not in the 2.1.289 declarations) | Documented | Documented | Seen: `no-surface` | Notifications for a few important events | A toast in the session |
 | `$.session.redact()` | 2.1.333 | Seen | Documented | Seen | A second mask over evidence that is kept | Sentinel's own masking alone |
 | `session.load` | 2.1.33x | Documented | Rejects outside the terminal (documented) | Rejects from a command (seen) | Not used: see below | `/clear` |
 | `$.agent.call()` | after 2.1.289 | Documented | Documented | Documented | Not used: nothing needs a tool run as an agent | n/a |
+
+**How the three rows marked with a request were seen (16 December 2026).** A real Claude Code ran headless against
+`tools/stub-api` (a stand-in for the Messages API on this machine: no model, no account, no usage), with four test skills
+and three test servers, and the request it sent was read. Versions 2.1.289 to 2.1.348 were tried until each first version
+was found. Not tried yet: the same choices across a `/clear`, *Apply now* in a running conversation, and Desktop.
 
 ## Drawing: what each version accepts
 

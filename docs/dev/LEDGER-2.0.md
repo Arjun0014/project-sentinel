@@ -24,16 +24,14 @@ publish or release without the owner's review. Each line here is done and tested
 | Context → Analytics, its charts, an incident from the status bar to its evidence to "seen" | `ui/pane/analytics.tsx`, `ui/charts.tsx` | `analytics.test.ts`, over a synthetic record |
 | The panel reads only what it draws, with no running clock | `app/panelViews.ts`, `app/publisher.ts`, `register.tsx` | `ui.test.ts` (two idle minutes of machine readings publish nothing to it) |
 | The status bar's three sizes, chips that open what they are about; settings search, profile preview, Modules | `ui/hud.tsx`, `ui/pane/settings.tsx`, `ui/settingsIndex.ts` | `ui.test.ts`, `analytics.test.ts` |
+| Run checkpoints; the run's journal; Runtime → Processes, Services, the tool log's search; what fills the context; the mask over what is shown | `features/checkpoints.ts`, `journal.ts`, `services.ts`, `contextUse.ts`, `core/mask.ts`, `app/checkpoints.ts`, `journal.ts`, `services.ts`, `runtimeCommands.ts` | `operate.test.ts` (made-up machines for three systems, the Runtime, the pages); the Windows script run once on this machine (about 1 s); pages looked at in the preview |
+| Extensions wired: the three answers to Claude Code, choices per project, packs, suggestions, Automatic, per-agent access; an agent's context size and latest calls | `app/extensions.ts`, `features/extensions.ts`, `register.tsx`, `ui/pane/extensions.tsx`, `agentPolicy.tsx` | Real CLI 2.1.348 and 2.1.289 against `tools/stub-api`: `/cr extensions hide/hold/light`, then one turn, and the request read. The pure model in `foundation.test.ts`. **No test of its own yet for the class, the pages or the commands** |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
-## Built as pure modules, not wired
+## Switches with nothing behind them yet
 
-Tested in `foundation.test.ts`; the Runtime does not call them, so they do nothing yet.
-
-- `core/modules.ts`: the module table. `analytics`, `load`, `auxiliary`, `watchers`, `decisions` and `companion` have working
-  switches behind them. `security`, `services`, `supervisor.signals` and `notify` are settings with nothing reading them:
-  each gets its switch with its feature.
-- `features/extensions.ts`: inventory, choices per project (`STORE_ENTRIES.extensionsPrefix`), packs, recommendations.
+`security`, `supervisor.signals` and `notify` in `core/modules.ts` are settings nothing reads: each gets its switch (leaves
+`PENDING_MODULES` in `ui/pane/settings.tsx`) with its feature.
 
 ## Not done
 
@@ -42,9 +40,14 @@ Tested in `foundation.test.ts`; the Runtime does not call them, so they do nothi
   section icons, figures a size larger, charts stretched to their place, the light theme. In the preview a long headline wraps
   in a narrow status bar (its inner texts carry no `wrap`), worst in the one-line size: check whether the app does it too.
 - The scroll bug: the needless redraws are gone; its cause is not traced (below).
+- **Extensions, still to do:** tests for `app/extensions.ts`, the six pages, Agents → Access and the commands; the same
+  choices across a `/clear` and *Apply now* in a running conversation (stream-json against the stand-in), since it is not
+  known whether Claude Code asks for the skill listing again there; a look at the pages in the preview; README and
+  CONFIGURATION. `Extensions.ready()` sets `rt.root` when it is empty, as Claude Code asks before the session's start.
+- A checkpoint's `setup.pack` is always null: fill it from `rt.extensions.desired.pack`.
+- A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
 - No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
-- Security, Extensions and Runtime → Processes are the first version only: permissions; what was used; Claude's own tasks.
-  `PENDING_MODULES` in `ui/pane/settings.tsx` hides the switches of modules with nothing behind them (`security`, `services`,
+- Security is the first version only: permissions. `PENDING_MODULES` in `ui/pane/settings.tsx` hides the switches of modules with nothing behind them (`security`,
   `supervisor`, `notify`): take each out with its feature, and give a new place its entry in `ui/nav.ts`, `ui/pane/frame.tsx`
   and `ui/settingsIndex.ts`.
 - Never exercised live: the evidence read after a real rebuild (the engine's calls for it were probed one by one, ranged
@@ -94,8 +97,7 @@ only passes it on, scroll at the top, middle and bottom, idle and during a turn.
 ## The panel, as built
 
 `ui/nav.ts` is the one list of places: give a new view its models there, its page in `frame.tsx`, its words in the settings
-search. Views still to come: Runtime → Services; Security → Overview, Findings, Rules, Scans; Extensions → Skills, Servers,
-Plugins, Tools, Packs; Settings → Notifications; checkpoints in Run → Handoffs. In a `.tsx` file never name a local `h`: JSX
+search. Views still to come: Security → Overview, Findings, Rules, Exceptions, Scans; Settings → Notifications. In a `.tsx` file never name a local `h`: JSX
 compiles to it and the page is then skipped at run time. The type check does not notice; `npm run source` does.
 
 ## Decided
@@ -113,7 +115,7 @@ compiles to it and the page is then skipped at run time. The type check does not
   are reached by a namespace pattern with a matcher: `on('tool.*', { for: ['list', 'call'] }, …)` is `tool.offer`,
   `on('session.*', { status: /./ }, …)` is `session.state`. Both load and stay silent on 2.1.289.
 - Skill visibility: answer `settings.read` with a stricter `skillOverrides` (`withSkillOverrides`), never write the settings.
-  Servers: hold them at `mcp.connect`. Neither was tried live: prove each on both engines before the UI promises it. Tools: `tool.offer`, which the engine itself defers to the next fresh context unless
+  Servers: hold them at `mcp.connect`. Seen in real requests from 2.1.304 and 2.1.323. Tools (from 2.1.331): `tool.offer`, which the engine itself defers to the next fresh context unless
   the answer says `breakPromptCache`.
 - Auxiliary model calls: only the two from 1.8, to go through one gate (`supervisor.calls`, `perRun`). No new ones.
 - AI Traffic Control is Apache-2.0 (Copyright 2026 AKA Security), `bf619053ce80f72b3d65922ed6e4ee5f531e19cc`. Rules live in
@@ -121,7 +123,13 @@ compiles to it and the page is then skipped at run time. The type check does not
 - Security is off by default. New optional intelligence makes no model call by default.
 - Eight destinations: Dashboard, Run, Context (Now, Cache, Autopilot, Analytics), Agents, Runtime, Security, Extensions, Settings.
 
+- Project Sentinel stops no program outside Claude Code's own tasks, so nothing has to verify a process before a stop.
+- Checkpoints and the journal live in the run record (bounded), not under keys of their own.
+
 ## Facts about the engine
+
+- Claude Code names a background command's output file in the result's text (`Output is being written to: <path>.output`).
+- `$.process.run`'s parent is the Claude Code process itself: that is how a listener is told to be this session's.
 
 - Installed: CLI 2.1.348, Desktop's engine 2.1.345. Floor: 2.1.289. The public declarations type-check the plugin cleanly;
   only test fixtures need the newer `AgentInfo` fields.
