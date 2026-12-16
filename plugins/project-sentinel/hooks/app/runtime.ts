@@ -2363,6 +2363,11 @@ export class Runtime {
       case 'checkNotes': {
         const notes = await this.inspectNotes('while the handoff waits', true)
         this.stepAutopilot({ kind: 'notesSeen', isWritten: notes.state === 'valid' })
+        // The supervisor looked as the wait began, before this: what it says of the notes is brought up to date at once.
+        if (this.supervisor !== null && this.autopilot.state === 'waiting-background') {
+          this.supervisor = Supervisor.diagnose(this.supervisorInput(await this.engineNow()))
+          this.publisher.mark('hud', 'pane')
+        }
         return
       }
       case 'clear':

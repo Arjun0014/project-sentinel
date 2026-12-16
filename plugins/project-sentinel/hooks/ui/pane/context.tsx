@@ -145,7 +145,7 @@ function growthCard(kit: Kit, hist: HistoryView, threshold: number | null): Rend
                 caption: threshold === null ? 'tokens in the context' : `hands off at ${fmt.tokens(threshold)}`,
               }),
               metrics(k, 'growth-figures', [
-                { key: 'baseline', label: 'Began at', value: c.baseline === null ? G.none : fmt.tokens(c.baseline), sub: 'before any work' },
+                { key: 'baseline', label: 'Began at', value: c.baseline === null ? G.none : fmt.tokens(c.baseline), sub: 'before work' },
                 { key: 'peak', label: 'Largest', value: fmt.tokens(c.peak) },
                 { key: 'requests', label: 'Requests', value: String(c.totals.requests), sub: fmt.plural(c.totals.turns, 'turn') },
                 each === null || each <= 0 ? null : { key: 'pace', label: 'Per turn', value: `+${fmt.tokens(each * 1000)}`, sub: 'on average' },

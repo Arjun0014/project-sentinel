@@ -135,6 +135,28 @@ describe('the repro: a persistent server never holds a written handoff', () => {
 })
 
 describe('long finite work: a bounded wait, Keep warm on, then the work left to the fresh context', () => {
+  test('the wait says the notes are written as soon as they are: never “missing” beside “Handoff written” (seen live in 2.0)', async () => {
+    const f = await started()
+    f.live.workspace['/work/NEXT_SESSION_PROMPT.md'] = null
+    await f.rt.requestHandoff()
+    await f.advance(400)
+    // The supervisor has looked while nothing was there yet.
+    await f.rt.inspectNotes('the test')
+    expect(f.rt.notesVerdict?.state).toBe('missing')
+    f.live.workspace['/work/NEXT_SESSION_PROMPT.md'] = { content: 'x'.repeat(4000), mtimeMs: Date.now() + 60_000 }
+    // The disk answers a moment later than the supervisor's own look, as on a real machine.
+    const stat = f.host.stat
+    f.host.stat = async (...args) => {
+      await new Promise<void>(done => void f.host.after(5, () => done()))
+      return stat(...args)
+    }
+    await turnOf(f, `The project-sentinel plugin sent a message:\n${f.kept.submitted.find(t => t.includes('final handoff')) ?? ''}`, { origin: 'own', background: [SUITE], message: 'The handoff is written.' })
+    await f.advance(100)
+    expect(f.rt.autopilot).toMatchObject({ state: 'waiting-background', notesWritten: true })
+    expect(f.rt.supervisor?.notes).toContain('written for this handoff')
+    f.rt.stopTimers()
+  })
+
   test('the handoff waits within its patience with Keep warm on, goes on by itself at the limit, and the result reaches the fresh context, recorded there', async () => {
     const f = await started(s => {
       s.cache.keepWarm = true
