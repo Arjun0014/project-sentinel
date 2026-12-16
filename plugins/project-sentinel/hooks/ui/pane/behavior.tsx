@@ -42,9 +42,18 @@ export function frontierDeliveryText(d: PaneModel['frontier']['delivery']): { te
   }
 }
 
+/** The line's own words for each state: "Reached Claude" stands only over a delivery that was seen. */
+const DELIVERY_LABEL: Record<PaneModel['frontier']['delivery']['state'], string> = {
+  delivered: 'Reached Claude in this context',
+  waiting: 'On its way to Claude',
+  missing: 'Did not reach Claude',
+  stale: 'Still with Claude for now',
+  off: 'Off',
+}
+
 function frontierDeliveryRow(k: Kit, d: PaneModel['frontier']['delivery']): RenderElement {
   const t = frontierDeliveryText(d)
-  return row(k, { key: 'fr-delivery', label: 'Reached Claude in this context', subtitle: t.text, subtitleTone: t.tone })
+  return row(k, { key: 'fr-delivery', label: DELIVERY_LABEL[d.state], subtitle: t.text, subtitleTone: t.tone })
 }
 
 const STRICTNESS_HINT: Record<string, string> = {
