@@ -123,23 +123,27 @@ function page(kit: Kit, d: PaneData): RenderElement {
  * The Cache Change Guard, on top of every page: the change it asks about (what differs, what it costs, three ways on),
  * and what waits for the next fresh context, with the way to apply it now or drop it.
  */
-export function changeCards(kit: Kit, change: PaneModel['change']): RenderElement[] {
-  const out: RenderElement[] = []
-  const words = (i: { label: string; from: string; to: string }) => `${i.label}: ${i.from} ${G.chevron} ${i.to}`
-  const asking = change.asking
-  if (asking !== null) {
-    const costly = asking.items.filter(i => i.impact === 'potential' || i.impact === 'confirmed')
-    const rest = asking.items.length - costly.length
-    out.push(
-      callout(kit, {
-        key: 'change',
-        tone: 'warn',
-        title: 'This change rewrites the prompt cache',
-        text: `${costly.map(words).join('; ')}. ${asking.cost} At the next fresh context it costs nothing.${rest === 0 ? '' : ` ${rest === 1 ? 'One other setting changes' : `${rest} other settings change`} at no cost: ${rest === 1 ? 'it applies' : 'they apply'} either way.`}`,
-        actions: changeActions(kit),
-      }),
-    )
+const changeWords = (i: { label: string; from: string; to: string }): string => `${i.label}: ${i.from} ${G.chevron} ${i.to}`
+
+/** The change that waits for a choice, as a callout on any surface; null with none. */
+export function changeNotice(kit: Kit, asking: PaneModel['change']['asking']): Parameters<typeof callout>[1] | null {
+  if (asking === null) return null
+  const costly = asking.items.filter(i => i.impact === 'potential' || i.impact === 'confirmed')
+  const rest = asking.items.length - costly.length
+  return {
+    key: 'change',
+    tone: 'warn',
+    title: 'This change rewrites the prompt cache',
+    text: `${costly.map(changeWords).join('; ')}. ${asking.cost} At the next fresh context it costs nothing.${rest === 0 ? '' : ` ${rest === 1 ? 'One other setting changes' : `${rest} other settings change`} at no cost: ${rest === 1 ? 'it applies' : 'they apply'} either way.`}`,
+    actions: changeActions(kit),
   }
+}
+
+export function changeCards(kit: Kit, change: PaneModel['change'], draw: (kit: Kit, input: Parameters<typeof callout>[1]) => RenderElement = callout): RenderElement[] {
+  const out: RenderElement[] = []
+  const asking = change.asking
+  const question = changeNotice(kit, asking)
+  if (question !== null) out.push(draw(kit, question))
   const staged = change.staged
   if (staged !== null) {
     out.push(
@@ -147,7 +151,7 @@ export function changeCards(kit: Kit, change: PaneModel['change']): RenderElemen
         key: 'staged',
         title: 'Waits for the next fresh context',
         rows: k => [
-          ...staged.items.map((i, n) => listItem(k, { key: `staged-${n}`, glyph: G.wait, tone: 'info', text: words(i), detail: i.why })),
+          ...staged.items.map((i, n) => listItem(k, { key: `staged-${n}`, glyph: G.wait, tone: 'info', text: changeWords(i), detail: i.why })),
           asking !== null
             ? null
             : buttons(

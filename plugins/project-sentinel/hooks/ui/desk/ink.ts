@@ -1,0 +1,394 @@
+/**
+ * Claude Desktop's own look, Sentinel Glass (docs/DESIGN.md): its colors and its drawings, as SVG source.
+ *
+ * The app gives each `Svg` the text's color as `color`. Every color here is worked out from it: `l` is near 1 under a
+ * dark theme's light text and near 0 under a light theme's dark text, so one source is night glass in the one and frosted
+ * glass in the other, and nothing has to ask which theme is on.
+ *
+ * A drawing that fills a place (`fill`) has no viewBox: its units are CSS pixels, its shapes take percentages, and what
+ * belongs at the right edge sits in a nested svg at `x="100%"`. Sources are short and worked out once each.
+ */
+
+import type { HudState, TabId, Tone, TrackStop } from '../../../types'
+
+export type Hue = 'violet' | 'coral' | 'sky' | 'purple' | 'amber' | 'mint' | 'pink' | 'steel' | 'red'
+
+/** Lightness by day (dark text) and by night (light text), chroma, hue angle. Day values keep 3:1 and more on white. */
+const HUES: Record<Hue, { day: number; night: number; c: number; h: number }> = {
+  violet: { day: 0.54, night: 0.75, c: 0.145, h: 290 },
+  coral: { day: 0.6, night: 0.785, c: 0.13, h: 37 },
+  sky: { day: 0.56, night: 0.81, c: 0.12, h: 232 },
+  purple: { day: 0.55, night: 0.77, c: 0.16, h: 306 },
+  amber: { day: 0.62, night: 0.845, c: 0.13, h: 73 },
+  mint: { day: 0.56, night: 0.85, c: 0.13, h: 168 },
+  pink: { day: 0.58, night: 0.79, c: 0.145, h: 349 },
+  steel: { day: 0.5, night: 0.84, c: 0.045, h: 269 },
+  red: { day: 0.55, night: 0.72, c: 0.18, h: 18 },
+}
+
+const n = (v: number): string => String(Number(v.toFixed(3)))
+const between = (day: number, night: number): string => (day === night ? n(day) : `calc(${n(day)} + ${n(night - day)}*l)`)
+
+/** A hue in the ink's light, `alpha` by day and by night. */
+export function ink(hue: Hue, day = 1, night = day): string {
+  const { day: d, night: k, c, h } = HUES[hue]
+  return `oklch(from currentColor ${between(d, k)} ${c} ${h} / ${between(day, night)})`
+}
+
+/** A neutral of the panel: near the ground's blue, from `day` to `night` lightness. */
+const shade = (day: number, night: number, c = 0.03, alphaDay = 1, alphaNight = alphaDay): string => `oklch(from currentColor ${between(day, night)} ${c} 276 / ${between(alphaDay, alphaNight)})`
+
+/** The text's own color, thinned: hairlines, tracks, quiet words. */
+const line = (day: number, night = day): string => `oklch(from currentColor l c h / ${between(day, night)})`
+
+/** Where one is, as a color. */
+export const SECTION_HUE: Record<TabId, Hue> = {
+  dashboard: 'violet',
+  run: 'coral',
+  context: 'sky',
+  agents: 'purple',
+  runtime: 'amber',
+  security: 'mint',
+  extensions: 'pink',
+  settings: 'steel',
+}
+
+export const TONE_HUE: Record<Tone, Hue> = { normal: 'sky', muted: 'steel', good: 'mint', warn: 'amber', bad: 'red', accent: 'coral', info: 'sky' }
+
+// ---------------------------------------------------------------------------
+// Documents
+
+const XMLNS = 'xmlns="http://www.w3.org/2000/svg"'
+
+/** A drawing that fills its place, whatever its size. */
+const fill = (body: string): string => `<svg ${XMLNS} width="100%" height="100%">${body}</svg>`
+
+/** A drawing of a fixed size, in pixels. */
+const doc = (w: number, h: number, body: string): string => `<svg ${XMLNS} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
+
+/** A rounded rectangle on the edges of its place, its line inside them. */
+const edge = (rx: number, paint: string, inset = 0.5): string => `<rect style="x:${inset}px;y:${inset}px;width:calc(100% - ${2 * inset}px);height:calc(100% - ${2 * inset}px)" rx="${rx}" ${paint}/>`
+
+const stop = (color: string, at?: number): string => `<stop${at === undefined ? '' : ` offset="${at}"`} stop-color="${color}"/>`
+
+/** Worked out once for each set of arguments: the app finds a drawing again by its source. */
+function once<A extends readonly (string | number | boolean | undefined)[]>(draw: (...args: A) => string): (...args: A) => string {
+  const kept = new Map<string, string>()
+  return (...args) => {
+    const key = args.join('|')
+    const was = kept.get(key)
+    if (was !== undefined) return was
+    const made = draw(...args)
+    // Drawings of live figures are few, but not bounded by themselves.
+    if (kept.size > 200) kept.clear()
+    kept.set(key, made)
+    return made
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Surfaces
+
+/** The panel's ground: deep blue by night, near white by day, lit from two sides, the upper light in the section's hue. */
+export const ground = once((hue: Hue) =>
+  fill(
+    `<defs>` +
+      `<linearGradient id="b" x2=".35" y2="1">${stop(shade(0.985, 0.175, 0.036))}${stop(shade(0.965, 0.135, 0.03), 1)}</linearGradient>` +
+      `<radialGradient id="a" gradientUnits="userSpaceOnUse" r="620">${stop(ink(hue, 0.16, 0.3))}${stop(ink(hue, 0.05, 0.09), 0.5)}${stop(ink(hue, 0), 1)}</radialGradient>` +
+      `<radialGradient id="c" gradientUnits="userSpaceOnUse" r="560">${stop(ink('violet', 0.12, 0.24))}${stop(ink('violet', 0), 1)}</radialGradient>` +
+      `<radialGradient id="d" gradientUnits="userSpaceOnUse" r="640">${stop(ink('sky', 0.1, 0.16))}${stop(ink('sky', 0), 1)}</radialGradient>` +
+      `<pattern id="p" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="1.2" cy="1.2" r=".8" fill="${line(0.12, 0.13)}"/></pattern>` +
+      `<linearGradient id="f" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>` +
+      `<mask id="m"><rect width="100%" height="420" fill="url(#f)"/></mask>` +
+      `<clipPath id="k">${edge(16, '', 0)}</clipPath>` +
+      `</defs><g clip-path="url(#k)"><rect width="100%" height="100%" fill="url(#b)"/>` +
+      `<svg x="100%" overflow="visible"><g transform="translate(-120 -60)"><circle r="620" fill="url(#a)"/></g></svg>` +
+      `<g transform="translate(40 460)"><circle r="560" fill="url(#c)"/></g>` +
+      `<svg x="72%" y="100%" overflow="visible"><circle r="640" fill="url(#d)"/></svg>` +
+      `<rect width="100%" height="420" fill="url(#p)" mask="url(#m)"/></g>` +
+      edge(16, `fill="none" stroke="${line(0.08, 0.1)}"`),
+  ),
+)
+
+/** A card's glass: a see-through fill, a tint and a glow in its hue from the upper left, an edge that catches the light. */
+export const cardGlass = once((hue: Hue, strength: number = 1) =>
+  fill(
+    `<defs>` +
+      `<linearGradient id="t" x2="1" y2="1">${stop(ink(hue, 0.1 * strength, 0.15 * strength))}${stop(ink(hue, 0.02, 0.025), 0.62)}</linearGradient>` +
+      `<linearGradient id="e" x2="1" y2="1">${stop(ink(hue, 0.5, 0.62))}${stop(line(0.1, 0.14), 0.38)}${stop(line(0.08, 0.07), 1)}</linearGradient>` +
+      `</defs>` +
+      edge(18, `fill="${shade(1, 0.225, 0.034, 0.74, 0.62)}"`) +
+      edge(18, `fill="url(#t)" stroke="url(#e)"`),
+  ),
+)
+
+/** The same, lit up: laid over a card while the pointer is on it. */
+export const cardGlow = once((hue: Hue) => fill(edge(18, `fill="${ink(hue, 0.06, 0.09)}" stroke="${ink(hue, 0.55, 0.6)}"`)))
+
+/** What needs the person: the glass of its tone, with a bright bar down its left side. */
+export const noticeGlass = once((hue: Hue) =>
+  fill(
+    `<defs><linearGradient id="t" x2="1">${stop(ink(hue, 0.2, 0.26))}${stop(ink(hue, 0.04, 0.05), 0.8)}</linearGradient></defs>` +
+      edge(16, `fill="${shade(1, 0.225, 0.034, 0.74, 0.62)}"`) +
+      edge(16, `fill="url(#t)" stroke="${ink(hue, 0.5, 0.5)}"`) +
+      `<rect x="7" y="14" width="3" rx="1.5" style="height:calc(100% - 28px)" fill="${ink(hue)}"/>`,
+  ),
+)
+
+/** A help text's own ground: nothing shows through it. */
+export const tipGlass = once(() => fill(edge(12, `fill="${shade(1, 0.3, 0.04)}" stroke="${line(0.16, 0.24)}"`)))
+
+/** A well sunk into a card: a form, a list. */
+export const well = once(() => fill(edge(12, `fill="${shade(0.97, 0.11, 0.025, 0.7, 0.42)}" stroke="${line(0.07, 0.08)}"`)))
+
+/** A button's face: `primary` the one coral, `glass` quiet, `chosen` in a hue. */
+export const buttonFace = once((kind: 'primary' | 'glass' | 'chosen', hue: Hue = 'steel') =>
+  kind === 'primary'
+    ? fill(
+        `<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb59c"/><stop offset="1" stop-color="#ff8d6c"/></linearGradient></defs>${edge(11, `fill="url(#g)" stroke="#ffd0bf" stroke-opacity=".7"`)}`,
+      )
+    : kind === 'chosen'
+      ? fill(`<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.34))}${stop(ink(hue, 0.1, 0.13), 1)}</linearGradient></defs>${edge(11, `fill="url(#g)" stroke="${ink(hue, 0.5, 0.5)}"`)}`)
+      : fill(edge(11, `fill="${line(0.045, 0.07)}" stroke="${line(0.11, 0.13)}"`)),
+)
+
+/** A state's pill. */
+export const pillFace = once((hue: Hue) => fill(edge(11, `fill="${ink(hue, 0.13, 0.16)}" stroke="${ink(hue, 0.4, 0.38)}"`)))
+
+/** The group a section's views sit in. */
+export const segmentsFace = once(() => fill(edge(13, `fill="${shade(0.94, 0.12, 0.025, 0.7, 0.5)}" stroke="${line(0.08, 0.09)}"`)))
+
+/** A hairline between rows. */
+export const hairline = once(() => fill(`<rect width="100%" height="1" fill="${line(0.09, 0.09)}"/>`))
+
+// ---------------------------------------------------------------------------
+// The run across the top
+
+/** Two sheets of light crossing from the middle to the right edge, over a lit slope: in the hue of what the run does. */
+export const heroArt = once((hue: Hue) => {
+  const lines = (count: number, at: (i: number) => [number, number, number, number], paint: string, from: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const [a, b, c, d] = at(i).map(v => Math.round(v))
+      return `<path d="M${from} ${a}C${from + 230} ${b} ${from + 400} ${c} 900 ${d}" opacity="${n(0.75 - (i / count) * 0.6)}" stroke="url(#${paint})"/>`
+    }).join('')
+  return fill(
+    `<defs>` +
+      `<linearGradient id="t" x2="1" y2=".5">${stop(ink(hue, 0.16, 0.24))}${stop(ink('violet', 0.1, 0.2), 0.45)}${stop(ink('sky', 0.16, 0.26), 1)}</linearGradient>` +
+      `<linearGradient id="e" x2="1" y2="1">${stop(ink(hue, 0.6, 0.75))}${stop(line(0.12, 0.16), 0.4)}${stop(ink('sky', 0.4, 0.45), 1)}</linearGradient>` +
+      `<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="240" x2="900">${stop(ink('violet', 0))}${stop(ink('purple', 0.5, 0.85), 0.35)}${stop(ink('violet', 0.5, 0.8), 0.62)}${stop(ink('sky', 0.7, 0.95), 1)}</linearGradient>` +
+      `<linearGradient id="v" gradientUnits="userSpaceOnUse" x1="330" x2="900">${stop(ink(hue, 0))}${stop(ink(hue, 0.45, 0.6), 0.5)}${stop(ink('pink', 0.3, 0.4), 1)}</linearGradient>` +
+      `<filter id="s" x="-20%" y="-80%" width="140%" height="260%"><feGaussianBlur stdDeviation="22"/></filter>` +
+      `<clipPath id="k">${edge(20, '', 1)}</clipPath>` +
+      `</defs>` +
+      edge(20, `fill="${shade(1, 0.2, 0.045, 0.8, 0.7)}"`) +
+      edge(20, `fill="url(#t)"`) +
+      `<g clip-path="url(#k)"><svg x="100%" overflow="visible"><g transform="translate(-900 0)" fill="none" stroke-width=".9">` +
+      `<path d="M300 170C520 -60 690 260 900 40" stroke="url(#w)" stroke-width="54" opacity=".5" filter="url(#s)"/>` +
+      lines(24, i => [168 + i * 2.2, -70 + i * 5, 300 - i * 5, 20 + i * 4], 'w', 250) +
+      lines(12, i => [236 - i * 3, 250 - i * 9, 20 + i * 9, 196 - i * 5], 'v', 340) +
+      `</g></svg></g>` +
+      edge(20, `fill="none" stroke="url(#e)"`),
+  )
+})
+
+// ---------------------------------------------------------------------------
+// Figures
+
+const clamp = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
+const escape = (s: string): string => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+
+/**
+ * The context as a dial: three quarters of a ring, filled as far as the context is, the handoff point a coral mark across
+ * it, the figure in the middle. The part past the handoff point is drawn as a faint coral stretch: the fill must not reach it.
+ */
+export const dial = once((fraction: number, marker: number, value: string, sub: string, tone: Tone, size: number) => {
+  const c = size / 2
+  const r = c - 13
+  const point = (f: number, radius: number): string => {
+    const a = ((135 + 270 * clamp(f)) * Math.PI) / 180
+    return `${n(c + radius * Math.cos(a))} ${n(c + radius * Math.sin(a))}`
+  }
+  const arc = (from: number, to: number, radius = r): string => `M${point(from, radius)}A${n(radius)} ${n(radius)} 0 ${(to - from) * 270 > 180 ? 1 : 0} 1 ${point(to, radius)}`
+  const f = clamp(fraction)
+  const hues: [Hue, Hue] = tone === 'bad' ? ['red', 'coral'] : tone === 'warn' ? ['amber', 'coral'] : ['sky', 'violet']
+  const hasMark = marker > 0 && marker <= 1
+  const ticks = Array.from({ length: 31 }, (_, i) => `M${point(i / 30, r - 12)}L${point(i / 30, r - (i % 5 === 0 ? 18 : 15))}`).join('')
+  return doc(
+    size,
+    size,
+    `<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">${stop(ink(hues[0]))}${stop(ink(hues[1]), 1)}</linearGradient>` +
+      `<filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>` +
+      `<g fill="none" stroke-linecap="round">` +
+      `<path d="${arc(0, 1)}" stroke="${line(0.1, 0.12)}" stroke-width="10"/>` +
+      (hasMark && marker < 0.995 ? `<path d="${arc(marker, 1)}" stroke="${ink('coral', 0.25, 0.26)}" stroke-width="10"/>` : '') +
+      `<path d="${ticks}" stroke="${line(0.22, 0.24)}" stroke-width="1"/>` +
+      (f > 0.004 ? `<path d="${arc(0, f)}" stroke="url(#g)" stroke-width="10" opacity=".6" filter="url(#s)"/><path d="${arc(0, f)}" stroke="url(#g)" stroke-width="10"/>` : '') +
+      (hasMark ? `<path d="M${point(marker, r - 9)}L${point(marker, r + 9)}" stroke="${ink('coral')}" stroke-width="3.5"/>` : '') +
+      `</g><g text-anchor="middle" fill="currentColor">` +
+      `<text x="${c}" y="${n(c + size * 0.045)}" font-size="${n(size * 0.215)}" font-weight="600" letter-spacing="-1">${escape(value)}</text>` +
+      `<text x="${c}" y="${n(c + size * 0.165)}" font-size="${size < 140 ? 11 : 12}" fill-opacity=".68">${escape(sub)}</text>` +
+      `<text x="${c}" y="${n(size - 8)}" font-size="${size < 140 ? 11 : 12}" font-weight="500" fill-opacity=".8">Context</text></g>`,
+  )
+})
+
+/** A share of something as a slim bar across its place, its limit marked, lit from its own end. */
+export const bar = once((fraction: number, marker: number, hue: Hue, height: number) => {
+  const f = clamp(fraction)
+  const t = Math.max(4, height - 6)
+  const y = (height - t) / 2
+  return fill(
+    `<defs><linearGradient id="g">${stop(ink(hue, 0.65, 0.6))}${stop(ink(hue), 1)}</linearGradient></defs>` +
+      `<rect y="${y}" width="100%" height="${t}" rx="${t / 2}" fill="${line(0.1, 0.13)}"/>` +
+      (f > 0 ? `<rect y="${y}" height="${t}" rx="${t / 2}" style="width:max(${t}px,${n(f * 100)}%)" fill="url(#g)"/>` : '') +
+      (marker > 0 && marker <= 1 ? `<svg x="${n(marker * 100)}%" overflow="visible"><rect x="-1.5" width="3" height="${height}" rx="1.5" fill="${ink('coral')}"/></svg>` : ''),
+  )
+})
+
+/** A ring around an icon, as full as the share it tells: the cache's time left. */
+export const ring = once((fraction: number, hue: Hue, size: number) => {
+  const r = size / 2 - 3
+  const round = 2 * Math.PI * r
+  const c = size / 2
+  return doc(
+    size,
+    size,
+    `<g fill="none" stroke-width="3.5"><circle cx="${c}" cy="${c}" r="${r}" stroke="${line(0.1, 0.14)}"/>` +
+      `<circle cx="${c}" cy="${c}" r="${r}" stroke="${ink(hue)}" stroke-linecap="round" stroke-dasharray="${n(round * clamp(fraction))} ${n(round)}" transform="rotate(-90 ${c} ${c})"/></g>`,
+  )
+})
+
+/**
+ * The run's milestones as stretches of one bar, as wide as its place: done lit, the one under way brighter at its end
+ * (and breathing while the run works), being verified half lit, held in amber, the rest a quiet track.
+ */
+export const milestones = once((track: string, isAnimated: boolean) => {
+  const stops = track.split(',') as TrackStop[]
+  const each = 100 / Math.max(1, stops.length)
+  const gap = stops.length > 24 ? 1 : 2
+  const paint: Record<TrackStop, string> = {
+    done: ink('mint', 0.95, 0.95),
+    now: ink('sky'),
+    verify: ink('mint', 0.5, 0.5),
+    held: ink('amber'),
+    open: line(0.1, 0.14),
+  }
+  return fill(
+    stops
+      .map((s, i) => {
+        const pulse = s === 'now' && isAnimated ? `<animate attributeName="opacity" values=".45;1;.45" dur="2.2s" repeatCount="indefinite"/>` : ''
+        return `<rect y="1" height="6" rx="3" style="x:calc(${n(i * each)}% + ${i === 0 ? 0 : gap}px);width:calc(${n(each)}% - ${i === 0 ? gap : 2 * gap}px)" fill="${paint[s] ?? paint.open}">${pulse}</rect>`
+      })
+      .join(''),
+  )
+})
+
+/** On or off, as a switch. */
+export const toggle = once((isOn: boolean, hue: Hue) =>
+  doc(
+    36,
+    20,
+    `<rect x=".5" y=".5" width="35" height="19" rx="9.5" fill="${isOn ? ink(hue, 0.95, 0.9) : line(0.1, 0.13)}" stroke="${isOn ? ink(hue) : line(0.22, 0.24)}"/>` +
+      `<circle cx="${isOn ? 26 : 10}" cy="10" r="7" fill="${isOn ? '#fff' : line(0.45, 0.6)}"/>`,
+  ),
+)
+
+/** A state's light: lit and haloed while it holds, hollow while it does not. */
+export const lamp = once((hue: Hue, isOn: boolean, isPulsing: boolean) =>
+  doc(
+    12,
+    20,
+    isOn
+      ? `<circle cx="6" cy="10" r="5.5" fill="${ink(hue, 0.22, 0.25)}">${isPulsing ? '<animate attributeName="opacity" values=".2;1;.2" dur="1.8s" repeatCount="indefinite"/>' : ''}</circle><circle cx="6" cy="10" r="3" fill="${ink(hue)}"/>`
+      : `<circle cx="6" cy="10" r="3" fill="none" stroke="${line(0.4, 0.42)}" stroke-width="1.4"/>`,
+  ),
+)
+
+// ---------------------------------------------------------------------------
+// Icons: 24 units, one weight, round ends
+
+const ICONS = {
+  dashboard: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="2"/>',
+  run: '<path d="M7 4.2v15.6a1 1 0 0 0 1.5.9l12.2-7.8a1 1 0 0 0 0-1.8L8.5 3.3A1 1 0 0 0 7 4.2z"/>',
+  context: '<path d="M12 3 2.5 8 12 13l9.5-5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.8 12 21.3l8.5-4.5"/>',
+  agents: '<circle cx="9" cy="8" r="3.6"/><path d="M2.5 20c.4-3.8 3-6 6.5-6s6.1 2.2 6.5 6M16 4.7a3.6 3.6 0 0 1 0 6.6M18 14.6c2.1.8 3.3 2.7 3.5 5.4"/>',
+  runtime: '<path d="M2.5 12h4.2L10 4l4.3 16 3-8h4.2"/>',
+  security: '<path d="M12 2.8 4 6v5.6c0 4.9 3.3 8.1 8 9.6 4.7-1.5 8-4.7 8-9.6V6z"/><path d="m8.5 11.8 2.5 2.5 4.6-5"/>',
+  extensions: '<path d="M9.5 4.5a2.3 2.3 0 0 1 4.6 0V6H18a1.5 1.5 0 0 1 1.5 1.5v3.3H18a2.4 2.4 0 0 0 0 4.8h1.5v3.4A1.5 1.5 0 0 1 18 20.5H5.5A1.5 1.5 0 0 1 4 19V7.5A1.5 1.5 0 0 1 5.5 6h4z"/>',
+  settings: '<path d="M3 7h9M18 7h3M3 17h3M12 17h9"/><circle cx="15" cy="7" r="2.8"/><circle cx="9" cy="17" r="2.8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  handoff: '<path d="M4 8h15l-4-4M20 16H5l4 4"/>',
+  clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  gauge: '<path d="M4.3 18a9.2 9.2 0 1 1 15.4 0M12 14l4-5"/>',
+  cache: '<path d="M12 2.8c.6 3.7 5.8 5.4 5.8 11a5.8 5.8 0 0 1-11.6 0c0-2.2 1-3.6 2-4.7.3 1.5 1 2.3 1.9 2.6-.5-3.6.4-6.6 1.9-8.9z"/>',
+  chip: '<rect x="6" y="6" width="12" height="12" rx="2.5"/><path d="M9.5 2.5V6M14.5 2.5V6M9.5 18v3.5M14.5 18v3.5M2.5 9.5H6M2.5 14.5H6M18 9.5h3.5M18 14.5h3.5"/>',
+  memory: '<rect x="2.5" y="7" width="19" height="9.5" rx="2"/><path d="M6.5 20v-3.5M12 20v-3.5M17.5 20v-3.5M7 10.5v2.5M12 10.5v2.5M17 10.5v2.5"/>',
+  queue: '<path d="M4 6h11M4 12h8M4 18h6M18 11v8M14 15h8"/>',
+  decision: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 4v-4h-1A1.5 1.5 0 0 1 4 14.5z"/><path d="M9.8 8.2a2.3 2.3 0 1 1 3 2.2c-.6.2-.8.6-.8 1.2M12 13.4v.1"/>',
+  check: '<circle cx="12" cy="12" r="9"/><path d="m8 12.2 2.8 2.8L16 9.5"/>',
+  alert: '<path d="M12 3.5 2.5 20h19zM12 10v4.5M12 17.3v.1"/>',
+  bolt: '<path d="M13 2.5 5 13.5h6l-1 8 8-11h-6z"/>',
+  cost: '<circle cx="12" cy="12" r="9"/><path d="M14.8 9c-.4-1-1.4-1.5-2.8-1.5-1.6 0-2.7.8-2.7 2.1 0 3.1 5.7 1.5 5.7 4.7 0 1.4-1.2 2.2-3 2.2-1.5 0-2.6-.6-3-1.7M12 6v12"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.7-6.2L3.5 8.3M3.5 3.8v4.5H8M12 7.5V12l3 2"/>',
+  user: '<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.5-4 3.4-6.5 7.5-6.5s7 2.5 7.5 6.5"/>',
+  top: '<path d="M12 19V5M6 11l6-6 6 6"/>',
+} as const
+
+export type Icon = keyof typeof ICONS
+
+/** An icon in a hue, or in the text's own color. */
+export const icon = once((name: Icon, hue: Hue | 'text' | 'onPrimary', size: number) =>
+  doc(
+    size,
+    size,
+    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${hue === 'text' ? 'currentColor' : hue === 'onPrimary' ? '#2b1512' : ink(hue)}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
+  ),
+)
+
+/** An icon on a tile of its hue: a card's sign. */
+export const emblem = once((name: Icon, hue: Hue, size: number) =>
+  doc(
+    size,
+    size,
+    `<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.36))}${stop(ink(hue, 0.1, 0.12), 1)}</linearGradient></defs>` +
+      `<rect x=".5" y=".5" width="${size - 1}" height="${size - 1}" rx="${n(size * 0.3)}" fill="url(#g)" stroke="${ink(hue, 0.4, 0.4)}"/>` +
+      `<svg x="${size * 0.22}" y="${size * 0.22}" width="${size * 0.56}" height="${size * 0.56}" viewBox="0 0 24 24" fill="none" stroke="${ink(hue)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
+  ),
+)
+
+/** Guidance waits behind this: a small ringed i. */
+export const infoMark = once((isOpen: boolean) =>
+  doc(
+    18,
+    18,
+    `<circle cx="9" cy="9" r="7.5" fill="${isOpen ? ink('sky', 0.2, 0.28) : 'none'}" stroke="${isOpen ? ink('sky') : line(0.36, 0.4)}" stroke-width="1.2"/><path d="M9 8.2v4.2" stroke="${isOpen ? ink('sky') : line(0.62, 0.68)}" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="5.7" r="1" fill="${isOpen ? ink('sky') : line(0.62, 0.68)}"/>`,
+  ),
+)
+
+export const chevron = once(() => doc(12, 20, `<path d="m4.5 6.5 3.5 3.5-3.5 3.5" fill="none" stroke="${line(0.42, 0.44)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>`))
+
+/** Project Sentinel's sign: a shield with a light in it. */
+export const shield = once((size: number) =>
+  doc(
+    size,
+    size,
+    `<svg viewBox="0 0 32 34" width="${size}" height="${size}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb08f"/><stop offset="1" stop-color="#f0693f"/></linearGradient></defs>` +
+      `<path fill="url(#g)" fill-rule="evenodd" d="M16 1 30 7.5 27 22 16 33 5 22 2 7.5zM16 6 6.7 10.3 9 20.3l7 7 7-7 2.3-10z"/><path fill="#ffc9b0" d="m16 11 4.5 5-4.5 7.5-4.5-7.5z"/></svg>`,
+  ),
+)
+
+/** What a state looks like on the run's card: its hue, and whether its light breathes while it lasts. */
+export const STATE_HUE: Record<HudState, { hue: Hue; isLive: boolean }> = {
+  ready: { hue: 'steel', isLive: false },
+  idle: { hue: 'mint', isLive: false },
+  thinking: { hue: 'violet', isLive: true },
+  working: { hue: 'sky', isLive: true },
+  validating: { hue: 'sky', isLive: true },
+  waitingUser: { hue: 'amber', isLive: false },
+  waitingExternal: { hue: 'sky', isLive: false },
+  blocked: { hue: 'red', isLive: false },
+  handoff: { hue: 'violet', isLive: true },
+  done: { hue: 'mint', isLive: false },
+  complete: { hue: 'mint', isLive: false },
+  failing: { hue: 'red', isLive: false },
+  sleeping: { hue: 'violet', isLive: false },
+}

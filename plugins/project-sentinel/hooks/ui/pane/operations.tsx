@@ -21,20 +21,20 @@ import type { Kit } from '../kit'
 import { buttons, callout, card, clip, footnote, isNative, link, listItem, meterBar, note, picker, row, spaced, stepper, switchControl, twoUp } from '../primitives'
 import { G, toneProps } from '../theme'
 
-const TARGETS: readonly { value: QueueTarget; label: string; hint: string }[] = [
+export const TARGETS: readonly { value: QueueTarget; label: string; hint: string }[] = [
   { value: 'boundary', label: 'Next safe boundary', hint: 'When the milestone under way completes or the turn ends' },
   { value: 'turn', label: 'After this turn', hint: 'When Claude’s current turn ends' },
   { value: 'milestone', label: 'After the current milestone', hint: 'When the milestone under way now is done' },
   { value: 'fresh', label: 'After the handoff', hint: 'In the next fresh context Project Sentinel starts' },
 ]
 
-const STRATEGIES: readonly { value: WatchStrategy; label: string; hint: string }[] = [
+export const STRATEGIES: readonly { value: WatchStrategy; label: string; hint: string }[] = [
   { value: 'smart', label: 'Smart', hint: 'Holds the cache or wakes fresh, whichever fits the wait' },
   { value: 'warm', label: 'Keep warm', hint: 'Holds this conversation’s cache to the wake (refreshes cost tokens)' },
   { value: 'fresh', label: 'Fresh', hint: 'Spends nothing while it sleeps; wakes in a fresh context' },
 ]
 
-const STATUS_LOOK: Record<string, { glyph: string; tone: Tone }> = {
+export const STATUS_LOOK: Record<string, { glyph: string; tone: Tone }> = {
   armed: { glyph: G.wait, tone: 'info' },
   paused: { glyph: G.ring, tone: 'muted' },
   due: { glyph: G.warn, tone: 'warn' },
@@ -44,7 +44,92 @@ const STATUS_LOOK: Record<string, { glyph: string; tone: Tone }> = {
   dismissed: { glyph: G.ring, tone: 'muted' },
 }
 
-const isOpen = (ops: OpsView, id: string): boolean => ops.ui.expanded.includes(id)
+export const isOpen = (ops: OpsView, id: string): boolean => ops.ui.expanded.includes(id)
+
+export const SCOUT: readonly { value: 'off' | 'suggest' | 'auto'; label: string; hint?: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'suggest', label: 'Suggest', hint: 'After a turn that waits for a result' },
+  { value: 'auto', label: 'Arm explicit waits', hint: 'A waiting milestone, or a check with a time' },
+]
+
+export const AT_LIMIT: readonly { value: 'notify' | 'ask' | 'finish'; label: string; hint: string }[] = [
+  { value: 'notify', label: 'Notify only', hint: 'Say so; nothing else changes' },
+  { value: 'ask', label: 'Ask before continuing', hint: 'Automation waits for your yes' },
+  { value: 'finish', label: 'Finish the milestone, then pause', hint: 'Claude stops after the milestone it is on' },
+]
+
+/** What each card is for: under it in the terminal, behind its information mark on Desktop. */
+export const ABOUT = {
+  review: 'Claude leaves a decision here when it is yours and need not stop the work. Permission prompts and confirmations stay Claude Code’s own and are never deferred here.',
+  queue: 'Work you give Claude for later, without interrupting it now. It is kept with the run (across /clear and handoffs) and goes only at the boundary you choose, never into a turn under way. /cr queue <text> adds one from the prompt box.',
+  watchers: 'A watcher parks the run until a time, or until something happens, then wakes Claude once to check it. It can wait for a file, a port of this machine, a background task or the usage window, looked for a few times a minute and only while the run is parked. It never clears a run that moved on since it was armed. Watchers run while Claude Code runs: closed, nothing wakes, and an overdue one waits for you when the session is open again. No background service is installed.',
+  budget: 'Limits only what Project Sentinel can measure: cost as Claude Code reports it, wall-clock time, handoffs. At a limit, nothing stops a turn under way: automation waits at the next boundary.',
+} as const
+
+type Press = { key: string; label: string; onPress: () => void; isHidden?: boolean; isPrimary?: boolean }
+type Notice = Parameters<typeof callout>[1]
+
+/** What a decision belongs to, and how it holds the run. */
+export const decisionMeta = (d: DecisionView): (string | null)[] => [d.id, d.milestone, d.isBlocking ? 'blocks the run' : d.urgency === 'high' ? 'urgent' : null]
+
+export const queueActions = (k: Kit, q: QueueItemView, index: number, total: number): Press[] => [
+  { key: `q-${q.id}-up`, label: G.up, onPress: () => k.actions.queueMove(q.id, -1), isHidden: index === 0 || q.status === 'sending' },
+  { key: `q-${q.id}-down`, label: G.down, onPress: () => k.actions.queueMove(q.id, 1), isHidden: index === total - 1 || q.status === 'sending' },
+  { key: `q-${q.id}-edit`, label: 'Edit', onPress: () => k.actions.editQueue(q.id), isHidden: q.status === 'sending' || q.status === 'unsure' },
+  { key: `q-${q.id}-now`, label: q.status === 'unsure' ? 'Send again' : 'Deliver now', onPress: () => k.actions.queueNow(q.id), isHidden: q.status === 'sending' },
+  { key: `q-${q.id}-delete`, label: 'Delete', onPress: () => k.actions.queueCancel(q.id), isHidden: q.status === 'sending' },
+]
+
+export const queueDoneWords = (ops: OpsView): string => `Lately: ${ops.queueDone.map(q => `${q.id} ${q.status === 'cancelled' ? 'deleted' : `delivered ${fmt.clock(q.deliveredAt)}`}`).join(', ')}`
+
+export const watcherActions = (k: Kit, ops: OpsView, w: WatcherView): Press[] => [
+  { key: `w-${w.id}-wake`, label: 'Wake now', onPress: () => k.actions.watchWake(w.id), isHidden: w.status === 'waking' || w.needs !== null },
+  { key: `w-${w.id}-reschedule`, label: 'Edit', onPress: () => k.actions.editWatch(w.id), isHidden: w.status === 'waking' },
+  { key: `w-${w.id}-pause`, label: w.status === 'paused' ? 'Resume' : 'Pause', onPress: () => (w.status === 'paused' ? k.actions.watchResume(w.id) : k.actions.watchPause(w.id)), isHidden: w.status !== 'armed' && w.status !== 'paused' },
+  { key: `w-${w.id}-notes`, label: 'Write notes first', onPress: () => k.actions.watchNotes(w.id), isHidden: w.strategy === 'warm' || ops.resume.isHealthy || ops.isTurnRunning || w.status !== 'armed' },
+  { key: `w-${w.id}-delete`, label: 'Delete', onPress: () => k.actions.watchDismiss(w.id), isHidden: w.status === 'waking' },
+]
+
+/** When a watcher wakes, at the right of its line. */
+export const watcherWhen = (w: WatcherView, now: number): (string | null)[] =>
+  w.event === null || w.status !== 'armed' ? [clockAhead(w.wakeAt, now), w.status === 'armed' ? `in ${untilWords(w.wakeAt - now)}` : w.status === 'paused' ? 'paused' : w.status === 'waking' ? 'waking' : 'due'] : [`or ${clockAhead(w.wakeAt, now)}`]
+
+export const watcherHow = (w: WatcherView): (string | null)[] => [w.id, w.event === null ? null : `wakes ${w.event}`, howWords(w)]
+
+export const watcherDecided = (w: WatcherView): string | null =>
+  w.decided === null ? null : `${w.strategy === 'smart' ? 'Smart chose' : 'Strategy'} ${w.decided.mode === 'fresh' ? 'Fresh' : w.decided.hold ? 'Keep warm' : 'In this context'} · ${w.decided.reason}`
+
+export const watcherFrom = (w: WatcherView): (string | null)[] => [
+  `Armed ${fmt.clock(w.createdAt)}`,
+  w.milestone === null ? null : `milestone: ${w.milestone}`,
+  w.isCheckpointPending ? 'parks when this turn ends' : 'parked at its checkpoint',
+  w.source === 'scout' ? 'suggested by the Scout' : w.source === 'carried' ? 'from an earlier run' : null,
+]
+
+/** Why a fresh wake would not be safe now; null when it is, or is not asked for. */
+export const watcherCaution = (w: WatcherView, ops: OpsView): string | null => (w.strategy !== 'warm' && !ops.resume.isHealthy ? `A fresh wake needs: ${ops.resume.problems[0] ?? 'resume state'}.` : null)
+
+export const watchersDoneWords = (ops: OpsView): string => `Lately: ${ops.watchersDone.map(w => `${w.id} ${w.outcome ?? w.status}`).join(' · ')}`
+
+export const logWords = (ops: OpsView): string => `Recent operations: ${ops.log.slice(0, 4).map(e => `${fmt.clock(e.at)} ${e.text}`).join(' · ')}`
+
+export type Limit = { key: 'cost' | 'time' | 'handoffs'; label: string; fraction: number; tone: Tone; used: string; of: string }
+
+/** The limits that are set, with what is used of each. */
+export function limitsOf(ops: OpsView): Limit[] {
+  const b = ops.budget
+  const one = (key: Limit['key'], label: string, used: number | null, limit: number | null, tone: Tone, words: (n: number) => string): Limit[] =>
+    limit === null ? [] : [{ key, label, fraction: used === null ? 0 : Math.min(1, used / limit), tone, used: used === null ? '—' : words(used), of: words(limit) }]
+  return [
+    ...one('cost', 'Cost', b.cost.used, b.cost.limit, b.cost.tone, n => `$${n.toFixed(2)}${b.cost.isPartial === true ? '+' : ''}`),
+    ...one('time', 'Time', b.time.used, b.time.limit, b.time.tone, span),
+    ...one('handoffs', 'Handoffs', b.handoffs.used, b.handoffs.limit, b.handoffs.tone, n => String(n)),
+  ]
+}
+
+export const reachedWords = (ops: OpsView): string | null => (ops.budget.reached.length === 0 ? null : `Reached: ${ops.budget.reached.join('; ')}${ops.budget.held === null ? '' : `. ${sentenceCase(ops.budget.held)} waits for you.`}`)
+
+export const budgetAside = (ops: OpsView): string | undefined => (!ops.budget.isSet ? 'Off' : ops.budget.state === 'reached' ? 'Reached' : ops.budget.state === 'near' ? 'Near a limit' : undefined)
 
 /** A quiet "Details ▾" toggle for a row. */
 function detailsLink(kit: Kit, ops: OpsView, id: string) {
@@ -57,7 +142,7 @@ function detailsLink(kit: Kit, ops: OpsView, id: string) {
 function decisionBlock(k: Kit, d: DecisionView): RenderElement {
   const { Box, Input, Text } = k.ui
   const isAnswered = d.status !== 'open'
-  const meta = spaced(k, [d.id, d.milestone, d.isBlocking ? 'blocks the run' : d.urgency === 'high' ? 'urgent' : null])
+  const meta = spaced(k, decisionMeta(d))
   return (
     <Box key={`dec-${d.id}`} flexDirection="column" rowGap={isNative(k) ? 1 : 0}>
       {listItem(k, { key: `dec-${d.id}-q`, glyph: isAnswered ? G.ok : G.warn, tone: isAnswered ? 'good' : d.isBlocking ? 'bad' : 'warn', text: d.question, right: isAnswered ? 'answered' : undefined, detail: meta })}
@@ -92,9 +177,9 @@ function decisionBlock(k: Kit, d: DecisionView): RenderElement {
   )
 }
 
-function watcherNeeds(k: Kit, w: WatcherView, ops: OpsView): RenderElement {
+export function watcherNeeds(k: Kit, w: WatcherView, ops: OpsView): Notice {
   const canFresh = ops.resume.isHealthy && (w.strategy !== 'warm')
-  return callout(k, {
+  return {
     key: `needs-${w.id}`,
     tone: 'warn',
     title: `Watcher due · ${w.label}`,
@@ -105,7 +190,7 @@ function watcherNeeds(k: Kit, w: WatcherView, ops: OpsView): RenderElement {
       { key: `needs-${w.id}-snooze`, label: 'Reschedule 30m', onPress: () => k.actions.watchSnooze(w.id, 30) },
       { key: `needs-${w.id}-dismiss`, label: 'Dismiss', onPress: () => k.actions.watchDismiss(w.id) },
     ],
-  })
+  }
 }
 
 function reviewCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
@@ -117,7 +202,7 @@ function reviewCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
     key: 'ops-review',
     title: 'Needs review',
     aside: count === 0 ? 'Nothing waits for you' : String(count),
-    footer: 'Claude leaves a decision here when it is yours and need not stop the work. Permission prompts and confirmations stay Claude Code’s own and are never deferred here.',
+    footer: ABOUT.review,
     rows: k => [
       ...open.map(d => decisionBlock(k, d)),
       ...waiting.map(d => decisionBlock(k, d)),
@@ -154,18 +239,7 @@ function queueItem(k: Kit, ops: OpsView, q: QueueItemView, index: number, total:
         </Box>
       ) : (
         <Box key={`q-${q.id}-acts`} marginLeft={3}>
-          {buttons(
-            k,
-            [
-              { key: `q-${q.id}-up`, label: G.up, onPress: () => k.actions.queueMove(q.id, -1), isHidden: index === 0 || q.status === 'sending' },
-              { key: `q-${q.id}-down`, label: G.down, onPress: () => k.actions.queueMove(q.id, 1), isHidden: index === total - 1 || q.status === 'sending' },
-              { key: `q-${q.id}-edit`, label: 'Edit', onPress: () => k.actions.editQueue(q.id), isHidden: q.status === 'sending' || q.status === 'unsure' },
-              { key: `q-${q.id}-now`, label: q.status === 'unsure' ? 'Send again' : 'Deliver now', onPress: () => k.actions.queueNow(q.id), isHidden: q.status === 'sending' },
-              { key: `q-${q.id}-delete`, label: 'Delete', onPress: () => k.actions.queueCancel(q.id), isHidden: q.status === 'sending' },
-            ],
-            `q-${q.id}-buttons`,
-            true,
-          )}
+          {buttons(k, queueActions(k, q, index, total), `q-${q.id}-buttons`, true)}
         </Box>
       )}
     </Box>
@@ -179,7 +253,7 @@ function queueCard(kit: Kit, ops: OpsView): RenderElement {
     key: 'ops-queue',
     title: 'Mission Queue',
     aside: ops.queue.length === 0 ? 'Empty' : String(ops.queue.length),
-    footer: 'Work you give Claude for later, without interrupting it now. It is kept with the run (across /clear and handoffs) and goes only at the boundary you choose, never into a turn under way. /cr queue <text> adds one from the prompt box.',
+    footer: ABOUT.queue,
     rows: k => [
       Input === undefined
         ? note(k, 'Add work for later with /cr queue <text>.', 'ops-queue-cmd')
@@ -198,7 +272,7 @@ function queueCard(kit: Kit, ops: OpsView): RenderElement {
       ...ops.queue.map((q, i) => queueItem(k, ops, q, i, ops.queue.length)),
       ops.queueDone.length === 0
         ? null
-        : note(k, `Lately: ${ops.queueDone.map(q => `${q.id} ${q.status === 'cancelled' ? 'deleted' : `delivered ${fmt.clock(q.deliveredAt)}`}`).join(', ')}`, 'ops-queue-done'),
+        : note(k, queueDoneWords(ops), 'ops-queue-done'),
     ],
   })
 }
@@ -209,17 +283,17 @@ function queueCard(kit: Kit, ops: OpsView): RenderElement {
 function watcherBlock(k: Kit, ops: OpsView, w: WatcherView): RenderElement {
   const { Box, Input, Text } = k.ui
   const look = STATUS_LOOK[w.status] ?? STATUS_LOOK.armed!
-  const left = w.status === 'armed' ? `in ${untilWords(w.wakeAt - k.now)}` : w.status === 'paused' ? 'paused' : w.status === 'waking' ? 'waking' : 'due'
-  const how = howWords(w)
+  const decided = watcherDecided(w)
+  const caution = watcherCaution(w, ops)
   const isEditing = ops.ui.rescheduling === w.id
   return (
     <Box key={`w-${w.id}`} flexDirection="column" rowGap={isNative(k) ? 1 : 0}>
-      {listItem(k, { key: `w-${w.id}-line`, glyph: look.glyph, tone: look.tone, text: w.label, right: w.event === null || w.status !== 'armed' ? spaced(k, [clockAhead(w.wakeAt, k.now), left]) : `or ${clockAhead(w.wakeAt, k.now)}`, rightTone: w.status === 'armed' ? 'info' : look.tone, detail: spaced(k, [w.id, w.event === null ? null : `wakes ${w.event}`, how]) })}
+      {listItem(k, { key: `w-${w.id}-line`, glyph: look.glyph, tone: look.tone, text: w.label, right: spaced(k, watcherWhen(w, k.now)), rightTone: w.status === 'armed' ? 'info' : look.tone, detail: spaced(k, watcherHow(w)) })}
       {isOpen(ops, w.id) ? (
         <Box key={`w-${w.id}-details`} marginLeft={3} flexDirection="column">
-          {w.decided === null ? null : <Text dimColor wrap="wrap">{`${w.strategy === 'smart' ? 'Smart chose' : 'Strategy'} ${w.decided.mode === 'fresh' ? 'Fresh' : w.decided.hold ? 'Keep warm' : 'In this context'} · ${w.decided.reason}`}</Text>}
-          <Text dimColor wrap="wrap">{spaced(k, [`Armed ${fmt.clock(w.createdAt)}`, w.milestone === null ? null : `milestone: ${w.milestone}`, w.isCheckpointPending ? 'parks when this turn ends' : 'parked at its checkpoint', w.source === 'scout' ? 'suggested by the Scout' : w.source === 'carried' ? 'from an earlier run' : null])}</Text>
-          {w.strategy !== 'warm' && !ops.resume.isHealthy ? <Text {...toneProps('warn')} wrap="wrap">{`A fresh wake needs: ${ops.resume.problems[0] ?? 'resume state'}.`}</Text> : null}
+          {decided === null ? null : <Text dimColor wrap="wrap">{decided}</Text>}
+          <Text dimColor wrap="wrap">{spaced(k, watcherFrom(w))}</Text>
+          {caution === null ? null : <Text {...toneProps('warn')} wrap="wrap">{caution}</Text>}
         </Box>
       ) : null}
       {isEditing && Input !== undefined ? (
@@ -230,18 +304,7 @@ function watcherBlock(k: Kit, ops: OpsView, w: WatcherView): RenderElement {
         </Box>
       ) : (
         <Box key={`w-${w.id}-acts`} marginLeft={3} flexDirection="row" columnGap={2} flexWrap="wrap">
-          {buttons(
-            k,
-            [
-              { key: `w-${w.id}-wake`, label: 'Wake now', onPress: () => k.actions.watchWake(w.id), isHidden: w.status === 'waking' || w.needs !== null },
-              { key: `w-${w.id}-reschedule`, label: 'Edit', onPress: () => k.actions.editWatch(w.id), isHidden: w.status === 'waking' },
-              { key: `w-${w.id}-pause`, label: w.status === 'paused' ? 'Resume' : 'Pause', onPress: () => (w.status === 'paused' ? k.actions.watchResume(w.id) : k.actions.watchPause(w.id)), isHidden: w.status !== 'armed' && w.status !== 'paused' },
-              { key: `w-${w.id}-notes`, label: 'Write notes first', onPress: () => k.actions.watchNotes(w.id), isHidden: w.strategy === 'warm' || ops.resume.isHealthy || ops.isTurnRunning || w.status !== 'armed' },
-              { key: `w-${w.id}-delete`, label: 'Delete', onPress: () => k.actions.watchDismiss(w.id), isHidden: w.status === 'waking' },
-            ],
-            `w-${w.id}-buttons`,
-            true,
-          )}
+          {buttons(k, watcherActions(k, ops, w), `w-${w.id}-buttons`, true)}
           {detailsLink(k, ops, w.id).element}
         </Box>
       )}
@@ -258,7 +321,7 @@ function watchersCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
     key: 'ops-watchers',
     title: 'Watchers',
     aside: ops.watchers.length === 0 ? (isOn ? 'None armed' : 'Off') : String(ops.watchers.length),
-    footer: 'A watcher parks the run until a time, or until something happens, then wakes Claude once to check it. It can wait for a file, a port of this machine, a background task or the usage window, looked for a few times a minute and only while the run is parked. It never clears a run that moved on since it was armed. Watchers run while Claude Code runs: closed, nothing wakes, and an overdue one waits for you when the session is open again. No background service is installed.',
+    footer: ABOUT.watchers,
     rows: k => [
       ...ops.watchers.filter(w => w.needs === null).map(w => watcherBlock(k, ops, w)),
       ...ops.externalWakes.map((e, i) =>
@@ -312,16 +375,12 @@ function watchersCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
             control: picker(k, {
               key: 'ops-scout',
               value: pane.settings.ops.scout,
-              options: [
-                { value: 'off', label: 'Off' },
-                { value: 'suggest', label: 'Suggest', hint: 'After a turn that waits for a result' },
-                { value: 'auto', label: 'Arm explicit waits', hint: 'A waiting milestone, or a check with a time' },
-              ],
+              options: SCOUT,
               onSelect: v => u(d => void (d.ops.scout = v === 'auto' ? 'auto' : v === 'off' ? 'off' : 'suggest')),
             }),
           })
         : null,
-      ops.watchersDone.length === 0 ? null : note(k, `Lately: ${ops.watchersDone.map(w => `${w.id} ${w.outcome ?? w.status}`).join(' · ')}`, 'ops-watch-done'),
+      ops.watchersDone.length === 0 ? null : note(k, watchersDoneWords(ops), 'ops-watch-done'),
     ],
   })
 }
@@ -336,29 +395,26 @@ function budgetCard(kit: Kit, ops: OpsView): RenderElement {
   const { Input } = kit.ui
   const b = ops.budget
   const isEditing = ops.ui.budgetOpen || b.isSet
-  const meter = (k: Kit, key: string, label: string, used: number | null, limit: number | null, tone: Tone, words: (n: number) => string) =>
-    limit === null
-      ? null
-      : row(k, {
-          key: `budget-${key}`,
-          label,
-          subtitle: `${used === null ? '—' : words(used)} of ${words(limit)}`,
-          subtitleTone: tone === 'normal' ? 'muted' : tone,
-          control: { element: meterBar(k, { key: `budget-${key}-bar`, fraction: used === null ? 0 : Math.min(1, used / limit), tone: tone === 'normal' ? 'info' : tone, width: 16, alt: `${label} ${used === null ? '—' : words(used)} of ${words(limit)}` }), width: 16 },
-        })
+  const reached = reachedWords(ops)
+  const meter = (k: Kit, l: Limit) =>
+    row(k, {
+      key: `budget-${l.key}`,
+      label: l.label,
+      subtitle: `${l.used} of ${l.of}`,
+      subtitleTone: l.tone === 'normal' ? 'muted' : l.tone,
+      control: { element: meterBar(k, { key: `budget-${l.key}-bar`, fraction: l.fraction, tone: l.tone === 'normal' ? 'info' : l.tone, width: 16, alt: `${l.label} ${l.used} of ${l.of}` }), width: 16 },
+    })
   return card(kit, {
     key: 'ops-budget',
     title: 'Run budget',
-    aside: !b.isSet ? 'Off' : b.state === 'reached' ? 'Reached' : b.state === 'near' ? 'Near a limit' : undefined,
-    footer: isEditing ? 'Limits only what Project Sentinel can measure: cost as Claude Code reports it, wall-clock time, handoffs. At a limit, nothing stops a turn under way: automation waits at the next boundary.' : undefined,
+    aside: budgetAside(ops),
+    footer: isEditing ? ABOUT.budget : undefined,
     rows: k =>
       !isEditing
         ? [row(k, { key: 'budget-off', label: 'No budget for this run', subtitle: 'Limit its cost, time or handoffs', control: link(k, { key: 'budget-set', label: 'Set a budget', onPress: () => k.actions.budgetOpen(true) }) })]
         : [
-            meter(k, 'cost', 'Cost', b.cost.used, b.cost.limit, b.cost.tone, n => `$${n.toFixed(2)}${b.cost.isPartial === true ? '+' : ''}`),
-            meter(k, 'time', 'Time', b.time.used, b.time.limit, b.time.tone, span),
-            meter(k, 'handoffs', 'Handoffs', b.handoffs.used, b.handoffs.limit, b.handoffs.tone, n => String(n)),
-            b.reached.length === 0 ? null : note(k, `Reached: ${b.reached.join('; ')}${b.held === null ? '' : `. ${sentenceCase(b.held)} waits for you.`}`, 'budget-reached', 'warn'),
+            ...limitsOf(ops).map(l => meter(k, l)),
+            reached === null ? null : note(k, reached, 'budget-reached', 'warn'),
             Input === undefined
               ? null
               : row(k, {
@@ -386,11 +442,7 @@ function budgetCard(kit: Kit, ops: OpsView): RenderElement {
               control: picker(k, {
                 key: 'budget-at-limit',
                 value: b.atLimit,
-                options: [
-                  { value: 'notify', label: 'Notify only', hint: 'Say so; nothing else changes' },
-                  { value: 'ask', label: 'Ask before continuing', hint: 'Automation waits for your yes' },
-                  { value: 'finish', label: 'Finish the milestone, then pause', hint: 'Claude stops after the milestone it is on' },
-                ],
+                options: AT_LIMIT,
                 onSelect: v => k.actions.budgetAtLimit(v === 'notify' ? 'notify' : v === 'finish' ? 'finish' : 'ask'),
               }),
             }),
@@ -410,52 +462,59 @@ function budgetCard(kit: Kit, ops: OpsView): RenderElement {
 // ---------------------------------------------------------------------------
 // The page
 
+/** What needs the person before anything else on the page, the most pressing first. */
+export function opsNotices(kit: Kit, ops: OpsView): Notice[] {
+  const f = ops.foreign
+  const list: (Notice | null)[] = [
+    f === null
+      ? null
+      : {
+          key: 'ops-foreign',
+          tone: 'info',
+          title: `Run ${f.runNumber} left open work`,
+          text: `${spaced(kit, [f.watchers > 0 ? fmt.plural(f.watchers, 'watcher') : null, f.queued > 0 ? `${f.queued} queued` : null, f.decisions > 0 ? fmt.plural(f.decisions, 'open decision') : null])}${f.overdue === null ? '' : ` (${f.overdue})`}. Resume that session to carry it on there, or bring it into this run.`,
+          actions: [
+            { key: 'ops-foreign-bring', label: 'Bring them here', onPress: () => kit.actions.foreignBring(), isPrimary: true },
+            { key: 'ops-foreign-dismiss', label: 'Not now', onPress: () => kit.actions.foreignDismiss() },
+          ],
+        },
+    ops.held === null
+      ? null
+      : {
+          key: 'ops-held',
+          tone: 'warn',
+          title: 'Your message was not sent',
+          text: `${ops.held.text.length > 300 ? `${ops.held.text.slice(0, 300)}…` : ops.held.text}${ops.held.hasAttachments ? ' (its attachments were not kept)' : ''}`,
+          actions: [
+            { key: 'ops-held-back', label: 'Put back in the box', onPress: () => kit.actions.heldPutBack(), isPrimary: !isNative(kit) },
+            { key: 'ops-held-send', label: 'Send now', onPress: () => kit.actions.heldSend(), isPrimary: isNative(kit) },
+            { key: 'ops-held-discard', label: 'Discard', onPress: () => kit.actions.heldDiscard() },
+          ],
+        },
+    ops.suggestion === null
+      ? null
+      : {
+          key: 'ops-suggest',
+          tone: 'info',
+          title: 'Claude appears to be waiting for a future result',
+          text: `${ops.suggestion.reason}. ${ops.suggestion.question}`,
+          actions: [
+            ...(ops.suggestion.wakeAt === null ? [] : [{ key: 'ops-suggest-take', label: 'Create watcher', onPress: () => kit.actions.suggestTake(), isPrimary: true }]),
+            ...[60, 120].map(m => ({ key: `ops-suggest-${m}`, label: `In ${m / 60}h`, onPress: () => kit.actions.suggestAt(`in ${m}m`) })),
+            { key: 'ops-suggest-ignore', label: 'Ignore', onPress: () => kit.actions.suggestIgnore() },
+          ],
+        },
+    ...ops.watchers.filter(w => w.needs !== null).map(w => watcherNeeds(kit, w, ops)),
+  ]
+  return list.filter((i): i is Notice => i !== null)
+}
+
 export function operationsPage(kit: Kit, pane: PaneShell, ops: OpsView | undefined): RenderElement {
   const { Box } = kit.ui
   if (ops === undefined) return note(kit, 'Loading…', 'ops-loading')
-  const needs = ops.watchers.filter(w => w.needs !== null)
-  const f = ops.foreign
   return (
     <Box key="ops-page" flexDirection="column">
-      {f === null
-        ? null
-        : callout(kit, {
-            key: 'ops-foreign',
-            tone: 'info',
-            title: `Run ${f.runNumber} left open work`,
-            text: `${spaced(kit, [f.watchers > 0 ? fmt.plural(f.watchers, 'watcher') : null, f.queued > 0 ? `${f.queued} queued` : null, f.decisions > 0 ? fmt.plural(f.decisions, 'open decision') : null])}${f.overdue === null ? '' : ` (${f.overdue})`}. Resume that session to carry it on there, or bring it into this run.`,
-            actions: [
-              { key: 'ops-foreign-bring', label: 'Bring them here', onPress: () => kit.actions.foreignBring(), isPrimary: true },
-              { key: 'ops-foreign-dismiss', label: 'Not now', onPress: () => kit.actions.foreignDismiss() },
-            ],
-          })}
-      {ops.held === null
-        ? null
-        : callout(kit, {
-            key: 'ops-held',
-            tone: 'warn',
-            title: 'Your message was not sent',
-            text: `${ops.held.text.length > 300 ? `${ops.held.text.slice(0, 300)}…` : ops.held.text}${ops.held.hasAttachments ? ' (its attachments were not kept)' : ''}`,
-            actions: [
-              { key: 'ops-held-back', label: 'Put back in the box', onPress: () => kit.actions.heldPutBack(), isPrimary: !isNative(kit) },
-              { key: 'ops-held-send', label: 'Send now', onPress: () => kit.actions.heldSend(), isPrimary: isNative(kit) },
-              { key: 'ops-held-discard', label: 'Discard', onPress: () => kit.actions.heldDiscard() },
-            ],
-          })}
-      {ops.suggestion === null
-        ? null
-        : callout(kit, {
-            key: 'ops-suggest',
-            tone: 'info',
-            title: 'Claude appears to be waiting for a future result',
-            text: `${ops.suggestion.reason}. ${ops.suggestion.question}`,
-            actions: [
-              ...(ops.suggestion.wakeAt === null ? [] : [{ key: 'ops-suggest-take', label: 'Create watcher', onPress: () => kit.actions.suggestTake(), isPrimary: true }]),
-              ...[60, 120].map(m => ({ key: `ops-suggest-${m}`, label: `In ${m / 60}h`, onPress: () => kit.actions.suggestAt(`in ${m}m`) })),
-              { key: 'ops-suggest-ignore', label: 'Ignore', onPress: () => kit.actions.suggestIgnore() },
-            ],
-          })}
-      {needs.map(w => watcherNeeds(kit, w, ops))}
+      {opsNotices(kit, ops).map(i => callout(kit, i))}
       {twoUp(
         kit,
         'ops-cards',
@@ -467,7 +526,7 @@ export function operationsPage(kit: Kit, pane: PaneShell, ops: OpsView | undefin
         : (
           // Apart from the Run budget card it follows: the run's operations, not the budget's (read as budget history in review).
           <Box key="ops-log-wrap" marginTop={1} flexDirection="column">
-            {footnote(kit, { key: 'ops-log', text: `Recent operations: ${ops.log.slice(0, 4).map(e => `${fmt.clock(e.at)} ${e.text}`).join(' · ')}` })}
+            {footnote(kit, { key: 'ops-log', text: logWords(ops) })}
           </Box>
         )}
     </Box>
