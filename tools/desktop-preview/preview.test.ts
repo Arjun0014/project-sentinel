@@ -323,9 +323,9 @@ describe('preview', () => {
       ],
     })
     await $.tool.call(milestones('in_progress', 'Moving the bounds check out') as never)
-    for (const file of ['src/render/loop.ts', 'src/render/buffer.ts', 'README.md']) await $.tool.call({ tool: 'Edit', file_path: `C:\\work\\${file}`, old_string: 'a', new_string: 'b' })
+    for (const file of ['src/render/loop.ts', 'src/render/buffer.ts', 'README.md']) await $.tool.call({ tool: 'Edit', file_path: `/work/${file}`, old_string: 'a', new_string: 'b' })
     for (let i = 0; i < 3; i++) {
-      await $.tool.call({ tool: 'Read', file_path: 'C:\\work\\src\\render\\loop.ts' })
+      await $.tool.call({ tool: 'Read', file_path: '/work/src/render/loop.ts' })
       await $.tool.call({ tool: 'Bash', command: 'npm test' })
       await w.clock.advance(4_000)
     }
@@ -335,7 +335,7 @@ describe('preview', () => {
     await spawn({ description: 'Look up the GPU limits', subagentType: 'general-purpose', tool_use_id: 'tu-3' })
     const listed = [['ag1', 'Explore', 'Scan the cache code', 'running'], ['ag2', 'code-reviewer', 'Review the new loop', 'running'], ['ag3', 'general-purpose', 'Look up the GPU limits', 'running']].map(([id, type, description, status]) => ({ id, type, description, status }))
     w.live.agents = listed as never
-    await $.tool.call({ tool: 'Read', file_path: 'C:\\work\\src\\cache.ts', tool_use_id: 'tu-r', agentId: 'ag1' } as never)
+    await $.tool.call({ tool: 'Read', file_path: '/work/src/cache.ts', tool_use_id: 'tu-r', agentId: 'ag1' } as never)
     await $.tool.call({ tool: 'TodoWrite', todos: [{ content: 'Read it', status: 'completed', activeForm: 'Reading it' }, { content: 'Check the bounds', status: 'in_progress', activeForm: 'Checking the bounds' }, { content: 'Report', status: 'pending', activeForm: 'Reporting' }], tool_use_id: 'tu-t', agentId: 'ag2' } as never)
     await w.clock.advance(2_500)
     await $.turn.complete({ answer: 'Found the limits: 128 MB a buffer.', durationMs: 1, isAborted: false, turnId: 'x', reason: 'answer', agentId: 'ag3' } as never)

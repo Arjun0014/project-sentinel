@@ -150,21 +150,30 @@ export const courses = once((lines: string, mark: number, hue: Hue, last: boolea
 /** The kinds of work in a turn, told apart in the strip and its legend alike: looking, changing, running; the rest is gray. */
 export const WORK_HUE: Record<TimelineKind, Hue> = { read: 'sky', web: 'sky', edit: 'coral', run: 'mint', check: 'mint', agent: 'steel', other: 'steel' }
 
-/** A turn's calls along its time: `read,.1,.2,0;…` (kind, from, width, whether it failed). A failed one is red, and taller. */
-export const turn = once((calls: string) =>
-  fill(
-    edge(8, `fill="${shade(0.94, 0.12, 0.025, 0.7, 0.5)}" stroke="${line(0.07, 0.08)}"`) +
-      calls
-        .split(';')
-        .filter(Boolean)
-        .map(c => {
-          const [kind = 'other', from = '0', wide = '0', failed = '0'] = c.split(',')
-          const hue = failed === '1' ? 'red' : (WORK_HUE[kind as TimelineKind] ?? 'steel')
-          return `<rect x="${n(clamp(Number(from)) * 100)}%" y="${failed === '1' ? 3 : 7}" rx="2.5" style="width:max(3px,${n(clamp(Number(wide)) * 100)}%);height:calc(100% - ${failed === '1' ? 6 : 14}px)" fill="${ink(hue, 0.95, 0.95)}"/>`
-        })
-        .join(''),
-  ),
-)
+/**
+ * A turn's calls along its time: `read,.1,.2,0;…` (kind, from, width, whether it failed). A failed one is red, and taller. One
+ * path to a color, on a thousand steps: a turn runs to hundreds of calls, and the app reads the drawing again at each redraw.
+ */
+export const turn = once((calls: string) => {
+  const of = new Map<Hue, [from: number, to: number][]>()
+  for (const c of calls.split(';').filter(Boolean)) {
+    const [kind = 'other', from = '0', wide = '0', failed = '0'] = c.split(',')
+    const hue = failed === '1' ? 'red' : (WORK_HUE[kind as TimelineKind] ?? 'steel')
+    const x = Math.round(clamp(Number(from)) * 996)
+    const end = Math.min(1000, x + Math.max(4, Math.round(clamp(Number(wide)) * 1000)))
+    const list = of.get(hue) ?? []
+    const last = list.at(-1)
+    // Calls of one color that touch are one stretch.
+    if (last !== undefined && x <= last[1] + 1 && x >= last[0]) last[1] = Math.max(last[1], end)
+    else list.push([x, end])
+    of.set(hue, list)
+  }
+  const strokes = [...of].map(([hue, list]) => {
+    const [y, tall] = hue === 'red' ? [3, 24] : [7, 16]
+    return `<path fill="${ink(hue, 0.95, 0.95)}" d="${list.map(([a, b]) => `M${a} ${y}h${b - a}v${tall}h${a - b}z`).join('')}"/>`
+  })
+  return fill(edge(8, `fill="${shade(0.94, 0.12, 0.025, 0.7, 0.5)}" stroke="${line(0.07, 0.08)}"`) + `<svg width="100%" height="100%" viewBox="0 0 1000 30" preserveAspectRatio="none">${strokes.join('')}</svg>`)
+})
 
 /**
  * Keep warm's time while one is away, as a line from when it began to when it stops: the part gone is lit, with marks where it
@@ -172,7 +181,7 @@ export const turn = once((calls: string) =>
  */
 export const watch = once((gone: number, refresh: number, lapse: number, hue: Hue) => {
   const mark = (at: number, of: Hue, isRound: boolean): string =>
-    at < 0 || at > 1 ? '' : `<svg x="${n(at * 100)}%" overflow="visible">${isRound ? `<circle cy="10" r="6" fill="${ink(of, 0.25, 0.3)}" stroke="${ink(of)}" stroke-width="2"/>` : `<rect x="-1.5" y="2" width="3" height="16" rx="1.5" fill="${ink(of)}"/>`}</svg>`
+    !(at >= 0 && at <= 1) ? '' : `<svg x="${n(at * 100)}%" overflow="visible">${isRound ? `<circle cy="10" r="6" fill="${ink(of, 0.25, 0.3)}" stroke="${ink(of)}" stroke-width="2"/>` : `<rect x="-1.5" y="2" width="3" height="16" rx="1.5" fill="${ink(of)}"/>`}</svg>`
   return fill(
     `<defs><linearGradient id="g">${stop(ink(hue, 0.45, 0.4))}${stop(ink(hue), 1)}</linearGradient></defs><rect y="7" width="100%" height="6" rx="3" fill="${line(0.1, 0.13)}"/>` +
       `<rect y="7" height="6" rx="3" style="width:max(6px,${n(clamp(gone) * 100)}%)" fill="url(#g)"/>${mark(lapse, 'amber', false)}${mark(refresh, 'mint', true)}`,
