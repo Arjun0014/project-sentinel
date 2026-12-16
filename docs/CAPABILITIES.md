@@ -30,7 +30,9 @@ public declarations only. macOS, Linux and remote sessions were not run: see eac
 | `prompt.attachment` with `type: 'skill_listing'` (the list of skills a context is given) | 2.1.289 | Seen | Documented | Seen on both versions: asked at a session's start and again after `/clear`; an entry left out or kept to its name is so in the request | Skill visibility for a project, from the next fresh context | n/a |
 | `settings.read` (answering Claude Code's own read) | 2.1.304 | Seen | Documented | Seen: `off` in `skillOverrides` leaves a skill out of the request. **Read when a session starts, not at `/clear`** | A skill turned off leaves the person's `/` menu too, from the next session | The skill is only kept from Claude |
 | `$.agent.limits()` | after 2.1.289 | Seen | Documented | Seen | The limits shown in Agents | Not shown |
-| `$.ui.notify()` / `cancelNotify()` | `notify` 2.1.295 (not in the 2.1.289 declarations) | Documented | Documented | Seen: `no-surface` | Notifications for a few important events | A toast in the session |
+| `$.ui.notify()` / `cancelNotify()` | `notify` 2.1.295 | Documented | Documented | Seen: `no-surface` on 2.1.348, a rejection on 2.1.289 | Notifications for a few important events | A toast in the session |
+| A hook's own `result` after a tool ran (`tool.call`) | 2.1.289 | Seen | Documented | Seen on both versions: the masked one is in the request, and only it. A failed call takes a `deny` with its words; `{ isError, result }` is refused by the shape check | Security's *Mask* | n/a |
+| A changed `text` in `prompt.submit` | 2.1.289 | Seen | Documented | Seen on both versions. Not applied when the message runs a slash command (documented) | Security's *Mask* for a message | It is asked about instead |
 | `$.session.redact()` | 2.1.333 | Seen | Documented | Seen | A second mask over evidence that is kept | Sentinel's own masking alone |
 | `session.load` | 2.1.33x | Documented | Rejects outside the terminal (documented) | Rejects from a command (seen) | Not used: see below | `/clear` |
 | `$.agent.call()` | after 2.1.289 | Documented | Documented | Documented | Not used: nothing needs a tool run as an agent | n/a |

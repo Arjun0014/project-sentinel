@@ -51,6 +51,7 @@ publish or release without the owner's review. Each line here is done and tested
 - No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
 - Never exercised live: the evidence read after a real rebuild (the engine's calls for it were probed one by one, ranged
   `$.fs.read` excepted: the probe's transcript was not on disk yet).
+- A notification was never seen to appear: the live sessions had no terminal or app attached (`no-surface`).
 - CI has not run on this branch. `session.load` was not tried interactively; it rejects from a command and outside the
   terminal, and the decision is to stay on `/clear`.
 - The README's pictures are 1.x's, and say so.
