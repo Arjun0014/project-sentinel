@@ -307,8 +307,12 @@ export class Historian {
     const tools = names.length === 0 ? null : { names, before: History.worstLoad(this.loads, names) }
     const where = this.where()
     const answeredAt = this.rt.clock()
+    // The record is in this context's transcript: named now, for a handoff may start another before it is read.
+    const known = this.transcript
+    const sessionId = this.rt.sessionId
+    const transcript = host.transcriptPath().catch(() => null).then(path => path ?? known)
     host.after(EVIDENCE_AFTER_MS, () => {
-      void this.explain(miss, { ...facts, tools, answeredAt })
+      void this.explain(miss, { ...facts, tools, answeredAt, transcript, sessionId })
         .catch(error => {
           this.rt.trace(`incident: the evidence could not be read: ${error instanceof Error ? clean(error.message, 120) : String(error)}`)
           return null
@@ -320,15 +324,16 @@ export class Historian {
     })
   }
 
-  private async explain(miss: CacheMiss, input: { ttl: '5m' | '1h' | null; tools: Rebuild.RebuildInput['toolsLoaded']; answeredAt: number }): Promise<Rebuild.RebuildVerdict> {
+  private async explain(miss: CacheMiss, input: { ttl: '5m' | '1h' | null; tools: Rebuild.RebuildInput['toolsLoaded']; answeredAt: number; transcript: Promise<string | null>; sessionId: string | null }): Promise<Rebuild.RebuildVerdict> {
     const host = this.rt.host
-    const [usage, found, signInAt] = await Promise.all([host?.usage().catch(() => null) ?? null, this.requestPair(miss.at, input.answeredAt), this.signInAt()])
+    const [usage, found, signInAt] = await Promise.all([host?.usage().catch(() => null) ?? null, this.requestPair(await input.transcript, miss.at, input.answeredAt), this.signInAt()])
     return Rebuild.judgeRebuild({
       at: miss.at,
       gapMs: miss.gapMs,
       ttlMs: input.ttl === null ? null : TTL_MS[input.ttl],
       own: { cause: miss.cause, certainty: miss.certainty, detail: miss.detail },
-      native: Rebuild.nativeCacheOf(usage),
+      // Claude Code's own word is about the context it is in now: after a handoff, not this rebuild's.
+      native: this.rt.sessionId === input.sessionId ? Rebuild.nativeCacheOf(usage) : null,
       read: miss.read,
       prefix: miss.prefix,
       pair: found.pair,
@@ -340,10 +345,9 @@ export class Historian {
   }
 
   /** Claude Code's record of the rebuilt request and the one before it, from the transcript's end. Fingerprints leave here, text never does. */
-  private async requestPair(sentAt: number, answeredAt: number): Promise<{ pair: Rebuild.RequestPair | null; why: string | null }> {
+  private async requestPair(path: string | null, sentAt: number, answeredAt: number): Promise<{ pair: Rebuild.RequestPair | null; why: string | null }> {
     const host = this.rt.host
     if (host === null) return { pair: null, why: 'not connected to Claude Code' }
-    const path = (await host.transcriptPath().catch(() => null)) ?? this.transcript
     if (path === null || path === '') return { pair: null, why: 'this session keeps no transcript on this machine' }
     const stat = await host.stat(path, false).catch(() => null)
     if (stat === null || stat.kind !== 'file') return { pair: null, why: 'the transcript could not be found' }

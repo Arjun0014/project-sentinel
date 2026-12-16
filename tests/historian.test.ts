@@ -123,6 +123,33 @@ describe('incidents', () => {
     expect(Views.hudOf(again.rt).incidents).toEqual({ open: 0, latest: null })
   })
 
+  test('a rebuild on the last request before a handoff: the fresh context does not take its evidence away (seen live in 2.0)', async () => {
+    const files: Record<string, string> = { [TRANSCRIPT]: '', '/cfg/projects/-work/S2.jsonl': '{"type":"user"}\n' }
+    const { rt, f } = await started(() => undefined, { files })
+    f.live.transcriptPath = TRANSCRIPT
+    const t0 = f.now()
+    await turn(f, rt, [{ prompt: 600_000, read: 0 }, { prompt: 610_000, read: 600_000 }, { prompt: 611_000, read: 0 }], {
+      between: i => {
+        if (i !== 1) return
+        const at = f.now()
+        files[TRANSCRIPT] = `${[
+          record({ id: 'r1', base: 'r0', at: t0 + 2000, keep: 232, thread: 'continue' }),
+          record({ id: 'r2', base: 'r1', at, keep: 234, digest: 'same', thread: 'continue' }),
+          record({ id: 'r3', base: 'r2', at: at + 611, keep: 236, added: 0, digest: 'same', thread: 'create' }),
+        ].join('\n')}\n`
+      },
+    })
+    // Cleared at once, before the evidence is read: Claude Code names the new session's transcript from here.
+    f.live.transcriptPath = '/cfg/projects/-work/S2.jsonl'
+    await clear(f, rt, 'S2')
+    await f.advance(3000)
+    const [incident] = incidents(f)
+    expect(incident).toMatchObject({ title: '610k-token cache rebuild', where: { session: 1, sessionId: 'S1' } })
+    expect(f.kept.ranges.map(r => r.path)).toEqual([TRANSCRIPT])
+    expect(incident?.verdict?.headline).toContain('The prompt did not change')
+    expect(incident?.verdict?.ruledOut.join(' ')).toContain('The earlier conversation was sent exactly as before')
+  })
+
   test('a rebuild with no transcript to read is still kept, saying what could not be known; a small one only counts', async () => {
     const { rt, f } = await started()
     await turn(f, rt, [{ prompt: 200_000, read: 0 }, { prompt: 201_000, read: 0 }])
