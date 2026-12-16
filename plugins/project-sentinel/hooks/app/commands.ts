@@ -12,6 +12,7 @@ import { MODULES, moduleOf } from '../core/modules'
 import { listProfiles } from '../core/profiles'
 import { AGENT_CATEGORIES, AGENT_MODEL_CHOICES, ANSWER_STYLES, NOTIFY_EVENTS, type AgentCategory, type AgentModelChoice, type AnswerStyle, type Settings, defaultSettings } from '../core/settings'
 import { CATEGORY_LABEL, SUGGESTED } from '../features/agentModels'
+import { stretches } from '../features/scrollTrace'
 import { advisorLine } from '../features/advisor'
 import type { CacheView } from '../../types'
 import { VERSION } from '../constants'
@@ -190,6 +191,7 @@ export function diagnosticsText(rt: Runtime): string {
   const waiting = rt.notesBox.kinds()
   const cache = paneOf(rt).cache
   const first = rt.ledger.first
+  const scrolled = stretches(rt.scrollTrace.places, fmt.clockSeconds)
   return [
     `◆ Diagnostics · session ${rt.sessionId ?? '?'} · Project Sentinel ${VERSION}`,
     `Frontier Max     ${rt.settings.frontier.enabled ? 'on' : 'off'} · ${f.state}${f.method === null ? '' : ` via ${f.method}`}${f.effort === null ? '' : ` · Claude Code's effort ${f.effort}`}`,
@@ -201,6 +203,8 @@ export function diagnosticsText(rt: Runtime): string {
     ...(notes.length === 0 ? [] : notes),
     'Keep warm refreshes (newest first)',
     ...(cache.keepWarm.log.length === 0 ? ['  none in this context'] : cache.keepWarm.log.map(refreshLine)),
+    // Claude Desktop only: what the page did, should the wheel pull it back.
+    ...(scrolled.length === 0 ? [] : ['Panel scrolled (newest first; the first row in view at each step)', ...scrolled.map(s => `  ${s}`)]),
   ].join('\n')
 }
 

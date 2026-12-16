@@ -434,7 +434,7 @@ surfaces without the panel.
 | `/cr cache` | The prompt cache in words: its state and lifetime, what it holds, Keep warm, and the recent rebuilds with what would have avoided them |
 | `/cr cache keep on\|off` · `/cr cache idle 2h` | Keep warm, and how long it holds the cache while you are idle (`45m`, `2h`) |
 | `/cr cache guard on\|off` · `/cr cache stable on\|off` | Ask before a model switch; Keep policies stable |
-| `/cr diagnostics` | Evidence that the settings reached Claude: each request of this context (the policy section's fingerprint, whether Frontier Max was in it and how it travelled, model and effort), the notes delivered, Keep warm's refreshes and their checks. Fingerprints and counts only, never prompt text |
+| `/cr diagnostics` | Evidence that the settings reached Claude: each request of this context (the policy section's fingerprint, whether Frontier Max was in it and how it travelled, model and effort), the notes delivered, Keep warm's refreshes and their checks; on Claude Desktop also where the panel stood while it was scrolled last. Fingerprints and counts only, never prompt text |
 | `/cr incidents [n\|all]` · `/cr ack [n\|all]` | Costly cache rebuilds and handoffs that stopped, kept until you have seen to them: the list, or one in full with its evidence; mark one or all as seen |
 | `/cr history [context\|run\|project\|all]` | What was recorded on this machine, for one of four scopes · `export [all]` saves it as a file · `forget [all]` deletes it, after a confirmation · `keep <days>` · `on\|off` |
 | `/cr hud band\|status\|both\|off` | Where the status bar draws: above the prompt, in Claude Code's status line, both, or neither |

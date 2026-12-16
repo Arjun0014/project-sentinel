@@ -27,6 +27,9 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   Operations: glass in each section's color over a lit ground, the run with its context as a dial, the cache, the plan and the machine as
   tiles, one loud button, and routine explanations behind an information mark that opens on hover or by a press. It follows the app's
   light or dark theme and never sets one. The terminal, VS Code, the phones and older versions keep theirs. Every control is where it was.
+  Icons that stand together are one picture, and lights and hover labels are none: the app reads each picture again at every redraw.
+- **`/cr diagnostics` on Claude Desktop also says where the panel stood** while it was scrolled last, row by row, for the wheel that at times
+  pulls back there. In memory only, read from what the app sends with each redraw anyway: no hook and no timer of its own.
 - The turn's strip tells three kinds of work apart (look, change, run) in colors that stay apart for every kind of color
   vision; a failed call is taller as well as red.
 
@@ -102,6 +105,9 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 
 ### Fixed
 
+- **On Claude Desktop the panel opens at the card it was opened for** (a chip, *Review*, `/cr watchers`). The app tells Claude Code only where
+  the panel's buttons are, so a scroll to a card was refused, three times over, and the panel stayed at its top. There the card's
+  information mark is looked for now, and the question about a costly change is brought up as the page's top.
 - **The handoff follows Claude Code's own compaction point as it moves.** Claude Code is moving that point to near 400k
   tokens on most models with a 1M window; it goes back at `/clear`, differs by model, and can be raised in mid-conversation.
   It was read once, when the plugin loaded, so a handoff could come far below the threshold that was set, or only after

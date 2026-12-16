@@ -57,6 +57,23 @@ const run = async (rt: Runtime, args: string) => ((await handleCommand(rt, args)
 const staged = (f: Fake) => stagedOf(f.kept.store[STORE_ENTRIES.staged])
 
 describe('a change that would rewrite a large warm cache', () => {
+  test('asked from the panel, the question is brought into view: by its key in the terminal, as the top of the page on Claude Desktop, which does not know that key', async () => {
+    const { rt, f } = await warm()
+    const ask = async (): Promise<void> => {
+      expect(rt.requestFromPanel(d => void (d.frontier.enabled = true))).toBe('asking')
+      await f.advance(5000)
+      rt.changes.cancel()
+    }
+    await ask()
+    expect(f.kept.scrolledTo).toEqual(['callout-change'])
+    expect(f.kept.scrolledToTop).toBe(0)
+    f.live.surfaces = ['desktop']
+    f.live.paneRefusals = ['no element of its own is drawn under that key']
+    await ask()
+    expect(f.kept.scrolledTo).toEqual(['callout-change'])
+    expect(f.kept.scrolledToTop).toBe(1)
+  })
+
   test('it is asked about once, whole; staged, it applies at the fresh context before its first request, exactly once', async () => {
     const { rt, f } = await warm()
     expect(await run(rt, 'frontier on')).toContain('Not applied yet: Frontier Max: Off → On')

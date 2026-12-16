@@ -76,7 +76,7 @@ export function actionsOf(rt: Runtime): Actions {
       rt.ui.showGenerated = !rt.ui.showGenerated
       rt.publisher.mark('activity')
     },
-    scrollToTop: () => void rt.host?.scrollPaneToTop().catch(() => undefined),
+    scrollToTop: () => rt.toTop(),
     update: change => void rt.requestFromPanel(draft => void change(draft)),
     applyProfile: id => {
       rt.ui.preview = null

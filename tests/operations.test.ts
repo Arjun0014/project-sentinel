@@ -1165,6 +1165,35 @@ describe('Agent Command Center', () => {
     expect(kept.scrolledTo).toEqual(['card-ops-watchers'])
   })
 
+  test('on Claude Desktop, which tells only where controls are, the card is reached by the mark at its head; the terminal asks once; a person who moved the panel keeps their place', async () => {
+    const { rt, kept, live, advance } = await started()
+    live.surfaces = ['desktop']
+    live.paneRefusals = ['no element of its own is drawn under that key']
+    await rt.runCommand('watchers')
+    await advance(5000)
+    expect(kept.scrolledTo).toEqual(['help-ops-watchers'])
+    expect(kept.traces.filter(t => t.startsWith('ops: scroll'))).toEqual([])
+    // Neither is drawn yet: both again, a little later.
+    live.paneRefusals = ['no element of its own is drawn under that key', 'no element of its own is drawn under that key', 'no element of its own is drawn under that key']
+    await rt.runCommand('decisions')
+    await advance(5000)
+    expect(kept.scrolledTo).toEqual(['help-ops-watchers', 'help-ops-review'])
+    expect(kept.traces.filter(t => t.startsWith('ops: scroll'))).toEqual(['ops: scroll to card-ops-review refused (try 1): no element of its own is drawn under that key'])
+    // Moved by the person meanwhile: the mark is not tried.
+    kept.scrolledTo.length = 0
+    live.paneRefusals = ['the window moved meanwhile']
+    await rt.runCommand('watchers')
+    await advance(5000)
+    expect(kept.scrolledTo).toEqual([])
+    // The terminal knows every element: one ask a try, as before.
+    live.surfaces = ['terminal']
+    live.paneRefusals = ['no element of its own is drawn under that key', 'no element of its own is drawn under that key', 'no element of its own is drawn under that key']
+    await rt.runCommand('decisions')
+    await advance(5000)
+    expect(live.paneRefusals).toEqual([])
+    expect(kept.scrolledTo).toEqual([])
+  })
+
   test('a button that shows a field gives it the keyboard: what is typed next is for the agent, the item or the budget, not for Claude (seen live in 2.0)', async () => {
     const { rt, kept, live, advance } = await started()
     live.isPaneOpen = true

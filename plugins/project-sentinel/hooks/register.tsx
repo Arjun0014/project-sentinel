@@ -703,7 +703,9 @@ export const register: Register = on => {
       ops: needs.includes('ops') ? await read($, opsAtom) : undefined,
       history: needs.includes('history') ? await read($, historyAtom) : undefined,
     }
-    const rows = (e.props as { scroll?: { bodyRows?: unknown } }).scroll?.bodyRows
+    const scroll = (e.props as { scroll?: { offset?: unknown; bodyRows?: unknown } }).scroll
+    const rows = scroll?.bodyRows
+    if (e.surface === 'desktop' && placement !== 'widget') rt.scrollTrace.note(rt.clock(), scroll?.offset, rows, `${pane.tab}/${pane.view}`)
     return paneView({ ...kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement), rows: typeof rows === 'number' && rows > 0 ? rows : undefined }, data)
   })
 

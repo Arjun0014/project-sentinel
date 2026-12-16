@@ -93,7 +93,8 @@ import { costlyLoads } from '../features/history'
 import { endsWithQuestion } from './headline'
 import type { HudHeadline } from '../../types'
 import * as fmt from '../core/format'
-import { cardKey } from '../ui/primitives'
+import { cardKey, markKey } from '../ui/primitives'
+import { ScrollTrace } from '../features/scrollTrace'
 import { firstViews, viewOf } from '../ui/nav'
 
 type TurnKind = Autopilot.TurnKind
@@ -121,6 +122,8 @@ const BUDGET_COST_EVERY_MS = 5_000
 /** Operations opened at a card or field: the first try this long after, each later one this much later again. */
 const OPS_DRAWN_MS = 300
 const OPS_SCROLL_TRIES = 3
+/** In Claude Code's refusal of a scroll when the person moved the panel first: theirs stands. */
+const MOVED_MEANWHILE = 'moved meanwhile'
 /** How often the Handoff Supervisor looks at a handoff under way (observation; it moves no step but a wait's end). */
 const SUPERVISE_MS = 30_000
 /** At most this many unrecognised background tasks go to the isolated classifier per look. */
@@ -188,6 +191,8 @@ export class Runtime {
   sessionId: string | null = null
   engineVersion: string | null = null
   surfaces: RenderSurface[] = []
+  /** Where the panel stood lately on Claude Desktop (/cr diagnostics). */
+  readonly scrollTrace = new ScrollTrace()
   permissionMode: string | undefined
   sessionModel = ''
   usage: UsageFigures = { tokens: undefined, window: undefined, pct: undefined, costUsd: undefined }
@@ -4087,7 +4092,8 @@ export class Runtime {
   /** The panel's controls: a change that waits for a choice says so, and brings the question into view. */
   requestFromPanel(change: (draft: Settings) => Settings | void, what: string | null = null): ChangeOutcome {
     const outcome = this.request(change, what)
-    if (outcome === 'asking') this.onceDrawn('scroll to the change question', () => this.host?.scrollPaneTo('callout-change') ?? Promise.resolve(null), OPS_SCROLL_TRIES)
+    // The question is drawn at the head of every page.
+    if (outcome === 'asking') this.onceDrawn('scroll to the change question', () => this.bringUp('callout-change', host => host.scrollPaneToTop().then(() => null)), OPS_SCROLL_TRIES)
     if (outcome === 'staged') this.sayToPerson(this.changes.words())
     return outcome
   }
@@ -4263,11 +4269,11 @@ export class Runtime {
     // prompt box holds it (seen live: "that site does not hold the keyboard"): opening the panel
     // again with `focus` hands it over.
     const isShown = isOpen && focusKey === undefined ? true : (await this.openPane(true)) || isOpen
-    if (isOpen && isChange && section === undefined) void host.scrollPaneToTop().catch(() => undefined)
+    if (isOpen && isChange && section === undefined) this.toTop()
     // At its card (a chip, /cr agents), with the field focused (/cr queue), once the panel has drawn it.
     if (isShown && section !== undefined) {
       const key = cardKey(section)
-      this.onceDrawn(`scroll to ${key}`, () => host.scrollPaneTo(key), OPS_SCROLL_TRIES)
+      this.onceDrawn(`scroll to ${key}`, () => this.bringUp(key, h => h.scrollPaneTo(markKey(section))), OPS_SCROLL_TRIES)
     }
     // Claude Code waits for a field not drawn yet itself: one try.
     if (isShown && focusKey !== undefined) this.onceDrawn(`focus ${focusKey}`, () => host.focusPane(focusKey), 1)
@@ -4286,6 +4292,20 @@ export class Runtime {
   }
 
   /**
+   * Brings the element drawn under `key` to the top of the view: why it did not, or null once it did. Claude Desktop tells
+   * Claude Code only where the panel's controls are, so a card's or a notice's own key is refused there: then `onDesktop`.
+   */
+  private async bringUp(key: string, onDesktop: (host: Host) => Promise<string | null>): Promise<string | null> {
+    const host = this.host
+    if (host === null) return null
+    this.scrollTrace.moving(this.clock())
+    const deny = await host.scrollPaneTo(key)
+    if (deny === null || deny.includes(MOVED_MEANWHILE)) return deny
+    const surfaces = await host.surfaces().catch(() => [] as readonly RenderSurface[])
+    return surfaces.includes('desktop') ? onDesktop(host) : deny
+  }
+
+  /**
    * Acts on an element of the panel once it is drawn. A panel opened a moment ago may not have
    * drawn Operations yet, so a refusal is tried again, up to `tries` times and a little later each
    * time; never once the person moved the panel themselves. Each refusal goes to the debug trace.
@@ -4299,7 +4319,7 @@ export class Runtime {
         .then(deny => {
           if (deny === null) return
           this.trace(`ops: ${what} refused (try ${attempt}): ${deny}`)
-          if (attempt < tries && !deny.includes('moved meanwhile')) this.onceDrawn(what, act, tries, attempt + 1)
+          if (attempt < tries && !deny.includes(MOVED_MEANWHILE)) this.onceDrawn(what, act, tries, attempt + 1)
         })
     })
   }
@@ -4315,7 +4335,13 @@ export class Runtime {
     this.publisher.mark('pane')
     this.onPlace()
     // Another page starts at its top, wherever the last one was scrolled to; the page that is open never moves by itself.
-    if (isChange) void this.host?.scrollPaneToTop().catch(() => undefined)
+    if (isChange) this.toTop()
+  }
+
+  /** The panel's own top, brought into view. */
+  toTop(): void {
+    this.scrollTrace.moving(this.clock())
+    void this.host?.scrollPaneToTop().catch(() => undefined)
   }
 
   /** A page opened that shows something read only when it is looked at. */
