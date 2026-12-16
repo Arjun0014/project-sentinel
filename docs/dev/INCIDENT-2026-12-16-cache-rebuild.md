@@ -62,6 +62,24 @@ thread in mid-conversation and read their cache as usual.
   flags, the thinking configuration, the thread, a resend, or a change of sign-in.
 - The warning lived in the context that had it, so the automatic `/clear` three minutes later erased it.
 
+## What replaying this machine's history showed
+
+`node tools/replay/rebuilds.mjs` runs the plugin's own analysis over every transcript on the machine (619 transcripts,
+168,735 answered requests, 48 rebuilds of at least 20k tokens). It reads only and sends nothing.
+
+- 12 of the 48 are ones 1.8 would have called "cause unknown".
+- **Loading `mcp__computer-use__zoom` through ToolSearch was followed by a rebuild of the conversation's cache every time**
+  (7 of 7 in contexts over 60k tokens, 173k to 777k tokens each, Claude Code 2.1.308 to 2.1.335), alone or in a batch.
+  The system prompt and tools were still read (about 52k); everything after them was not. Why is not known.
+- **No other tool did.** Over 550 other loads kept the cache, 223 of them of Project Sentinel's own tools, so its tools are
+  cleared by the record. Batch size is not the cause: batches of 16 tools kept it.
+- The documented 20-block lookback limit was a candidate and did not hold: 47 requests added more than 20 blocks and none
+  lost its cache.
+
+A changed prompt "shape" is therefore weak evidence by itself (most are harmless tool loads). The analysis calls a change
+confirmed only when it fits how much was lost, and names a tool load together with what earlier loads of it did here.
+
 ## Rule for people
 
-Do not run `/login` while another session with a large context is working: let it finish, or hand off first.
+Do not run `/login` while another session with a large context is working: let it finish, or hand off first. Have Claude
+load the computer-use tools at the start of a context, not in the middle of a large one.
