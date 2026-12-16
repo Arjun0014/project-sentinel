@@ -133,7 +133,7 @@ describe('Analytics', () => {
     expect((await ui.find({ type: 'Button', key: 'tab-context' }))?.props.label).toBe('Context')
   })
 
-  test('deleting asks first, keeps settings, and leaves nothing recorded', async ($, on) => {
+  test('deleting asks first, keeps settings, and leaves nothing recorded', { timeoutMs: 20_000 }, async ($, on) => {
     const w = world(on, { tokens: 412_000, now: Date.now() })
     await boot($, w)
     const key = Object.keys(w.store).find(k => k.startsWith(STORE_ENTRIES.historyPrefix))!

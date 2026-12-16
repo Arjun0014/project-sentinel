@@ -27,7 +27,7 @@ import { handoffsPage, missionPage } from './run'
 import { machinePage, processesPage, servicesPage } from './runtime'
 import { permissionsPage } from './permissions'
 import { exceptionsPage, findingsPage, rulesPage, scansPage, securityPage } from './security'
-import { aboutPage, displayPage, modulesPage, profilesPage, searchBlock } from './settings'
+import { aboutPage, displayPage, modulesPage, notificationsPage, profilesPage, searchBlock } from './settings'
 
 /** What a page draws from: where the person is and the settings, then whatever its view reads (ui/nav.ts `needs`). */
 export type PaneData = {
@@ -108,6 +108,8 @@ function page(kit: Kit, d: PaneData): RenderElement {
       return profilesPage(kit, pane)
     case 'settings/modules':
       return modulesPage(kit, pane)
+    case 'settings/notifications':
+      return notificationsPage(kit, pane)
     case 'settings/display':
       return displayPage(kit, pane)
     case 'settings/about':

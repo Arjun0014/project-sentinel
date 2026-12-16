@@ -71,6 +71,7 @@ export const SECTIONS: readonly Section[] = [
     { id: 'behavior', label: 'Behavior', needs: ['live'] },
     { id: 'profiles', label: 'Profiles', needs: [] },
     { id: 'modules', label: 'Modules', needs: [] },
+    { id: 'notifications', label: 'Notifications', needs: [] },
     { id: 'display', label: 'Display', needs: [] },
     { id: 'about', label: 'About', needs: [] },
   ]),

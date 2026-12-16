@@ -133,10 +133,27 @@ export class Operations {
   private commit(next: Ops.RunOps): void {
     const rt = this.rt
     if (rt.run === null || next === rt.run.ops) return
+    this.knock(rt.run.ops ?? Ops.emptyOps(), next)
     rt.run = { ...rt.run, ops: next }
     rt.persistRun(true)
     rt.publisher.mark('ops', 'hud', 'pane')
     this.rearm()
+  }
+
+  /** What now needs the person, and no longer does: a decision that blocks the run, a watcher that could not wake it by itself. */
+  private knock(before: Ops.RunOps, next: Ops.RunOps): void {
+    const notifier = this.rt.notifier
+    for (const d of next.decisions) {
+      const was = before.decisions.find(x => x.id === d.id)
+      if (d.status === 'open' && d.isBlocking && was === undefined) notifier.raise('decision', d.id, `Claude waits for your decision: ${d.question}`, () => this.current().decisions.some(x => x.id === d.id && x.status === 'open'))
+      if (was?.status === 'open' && d.status !== 'open') notifier.settle('decision', d.id)
+    }
+    for (const w of next.watchers) {
+      const was = before.watchers.find(x => x.id === w.id)
+      if (was === undefined) continue
+      if (w.needs !== null && was.needs === null) notifier.raise('watcher', w.id, `Watcher due: ${w.label}. ${w.needs}`, () => this.current().watchers.some(x => x.id === w.id && x.needs !== null))
+      if (w.needs === null && was.needs !== null) notifier.settle('watcher', w.id)
+    }
   }
 
   private log(text: string): void {
@@ -1634,6 +1651,7 @@ export class Operations {
     if (newlyReached.length > 0) {
       this.toast(`Run budget reached: ${words(newlyReached).join('; ')}${b.atLimit === 'notify' ? '' : '. Project Sentinel starts no more work by itself until you say so.'}`, 8000)
       this.log(`Run budget reached: ${words(newlyReached).join('; ')}`)
+      rt.notifier.raise('budget', newlyReached.join('+'), `Run budget reached: ${words(newlyReached).join('; ')}${b.atLimit === 'notify' ? '' : '. The run waits for you.'}`)
       if (b.atLimit === 'finish' && rt.turn.isRunning) rt.tell('budget', prompts.budgetNote(words(check.reached)))
     }
   }

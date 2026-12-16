@@ -134,6 +134,12 @@ function hostOf($: EngineInterface): Host {
     fork: prompt => $.model.fork({ prompt }),
 
     toast: (text, timeoutMs) => $.ui.toast(text, timeoutMs === undefined ? undefined : { timeoutMs }),
+    // Newer than the floor (2.1.295): an engine without it rejects here, and Settings says so.
+    notify: async (text, options) => {
+      const answer = await ($.ui as unknown as { notify: (text: string, options: object) => Promise<{ isSent?: unknown; channel?: unknown; reason?: unknown }> }).notify(text, options)
+      return answer.isSent === true ? { isSent: true as const, channel: String(answer.channel ?? '') } : { isSent: false as const, reason: String(answer.reason ?? 'refused') }
+    },
+    cancelNotify: async key => ($.ui as unknown as { cancelNotify: (key: string) => Promise<unknown> }).cancelNotify(key),
     status: text => $.ui.status(text),
     open: pane => $.ui.open(pane),
     close: pane => $.ui.close(pane),

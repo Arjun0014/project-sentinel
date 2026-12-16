@@ -207,6 +207,7 @@ export function actionsOf(rt: Runtime): Actions {
     securityTry: text => void rt.security.test(text),
     exceptionRemove: id => rt.security.removeException(id),
     securityScan: kind => void (kind === 'setup' ? rt.security.scanSetup() : rt.security.scanChanged()).then(text => rt.sayToPerson(text)),
+    notifyTest: () => void rt.notifier.test().then(text => rt.sayToPerson(text)),
     checkpointTake: () => void rt.checkpoints.take('manual', 'You asked for it').then(c => rt.sayToPerson(c === null ? 'There is no run to record yet.' : `${c.id} recorded: ${c.done} of ${c.total} milestones done.`)),
     checkpointOpen: id => void rt.checkpoints.look(id),
     checkpointContinue: (id, surface) => void rt.checkpoints.prepare(id, surface).then(text => rt.sayToPerson(text.length > 300 ? 'The prompt could not be put in the box or copied: /cr checkpoint prints it.' : text)),

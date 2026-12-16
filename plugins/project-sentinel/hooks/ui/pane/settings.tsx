@@ -5,16 +5,18 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { PaneShell } from '../../../types'
+import type { NotifyEvent, PaneShell } from '../../../types'
+import { NOTIFY_SINCE } from '../../app/notifier'
 import { VERSION } from '../../constants'
 import { MODULES, type ModuleInfo } from '../../core/modules'
 import { diffSystems, listProfiles } from '../../core/profiles'
-import { systemsOf } from '../../core/settings'
+import { NOTIFY_EVENTS, systemsOf } from '../../core/settings'
+import { versionAtLeast } from '../../core/version'
 import type { Kit } from '../kit'
 import * as fmt from '../../core/format'
 import { placeName } from '../nav'
 import { searchSettings } from '../settingsIndex'
-import { buttons, card, emptyState, isNative, isTwoUp, link, note, picker, row, segmented, switchControl, twoUp } from '../primitives'
+import { buttons, card, emptyState, isNative, isTwoUp, link, note, picker, row, segmented, stepper, switchControl, twoUp } from '../primitives'
 import { G } from '../theme'
 
 /** The settings' search: a field, and what it found in place of the page. */
@@ -166,16 +168,12 @@ export function profilesPage(kit: Kit, pane: PaneShell): RenderElement {
 // ---------------------------------------------------------------------------
 // Modules
 
-/** Modules whose feature is not in this build yet: a switch that does nothing is not shown. */
-const PENDING_MODULES: readonly string[] = ['supervisor', 'notify']
-
 const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 
 /** Every optional part: what it does, what it costs while on, what stops when it is off. */
 export function modulesPage(kit: Kit, pane: PaneShell): RenderElement {
   const s = pane.settings
-  const ready = MODULES.filter(m => !PENDING_MODULES.includes(m.id))
-  const half = Math.ceil(ready.length / 2)
+  const half = Math.ceil(MODULES.length / 2)
   const moduleRow = (k: Kit, m: ModuleInfo) =>
     row(k, {
       key: `module-${m.id}`,
@@ -190,13 +188,57 @@ export function modulesPage(kit: Kit, pane: PaneShell): RenderElement {
       footer: 'Always on, because the rest depends on them: the run and its milestones, handoffs, the context’s size, the prompt cache’s figures, incidents.',
       rows: r => list.map(m => moduleRow(r, m)),
     })
-  if (!isTwoUp(kit)) return first(ready)(kit)
+  if (!isTwoUp(kit)) return first(MODULES)(kit)
   return twoUp(
     kit,
     'modules-page',
-    k => [first(ready.slice(0, half))(k)],
-    k => [card(k, { key: 'modules-more', title: 'More modules', rows: r => ready.slice(half).map(m => moduleRow(r, m)) })],
+    k => [first(MODULES.slice(0, half))(k)],
+    k => [card(k, { key: 'modules-more', title: 'More modules', rows: r => MODULES.slice(half).map(m => moduleRow(r, m)) })],
   )
+}
+
+// ---------------------------------------------------------------------------
+// Notifications
+
+const NOTIFY_WORDS: Record<NotifyEvent, { label: string; what: string }> = {
+  decision: { label: 'A decision that blocks the run', what: 'Claude cannot go on without your answer' },
+  handoff: { label: 'A handoff that waits for you', what: 'It stopped, or is written and waits for you to start fresh' },
+  budget: { label: 'The run budget reached', what: 'Cost, time or handoffs' },
+  finding: { label: 'A critical security finding', what: 'While Security is on' },
+  watcher: { label: 'A watcher that could not wake the run', what: 'The run changed, or waking it would cost too much' },
+  done: { label: 'The run finished', what: 'Every milestone is done' },
+  usage: { label: 'Your plan’s limit reached', what: 'With the time it resets' },
+}
+const hourWords = (hour: number): string => `${String(hour).padStart(2, '0')}:00`
+
+export function notificationsPage(kit: Kit, pane: PaneShell): RenderElement {
+  const n = pane.settings.notify
+  const u = kit.actions.update
+  const isKnown = pane.engine.version === null || versionAtLeast(pane.engine.version, NOTIFY_SINCE)
+  const isQuiet = n.quietFrom !== null && n.quietTo !== null
+  const step = (which: 'quietFrom' | 'quietTo', delta: number) => u(d => void (d.notify[which] = ((d.notify[which] ?? 0) + delta + 24) % 24))
+  const main = (k: Kit) =>
+    card(k, {
+      key: 'notify',
+      title: 'When you are away',
+      footer: 'Through the channel you use for Claude Code’s own notifications. Each is held for a moment and not sent if it was settled by then; the app throws it away if you are back. Handoffs that work, finished calls and checks never raise one.',
+      rows: r => [
+        isKnown ? null : note(r, `This needs Claude Code ${NOTIFY_SINCE} or newer. Until then the messages in the session are all there is.`, 'notify-old', 'warn'),
+        row(r, { key: 'notify-on', label: 'System notifications', subtitle: n.enabled ? 'For what needs you, one each' : 'Messages inside the session only', control: switchControl(r, { key: 'notify-on', isOn: n.enabled, onPress: () => u(d => void (d.notify.enabled = !d.notify.enabled)) }) }),
+        row(r, { key: 'notify-quiet', label: 'Quiet hours', subtitle: isQuiet ? 'Nothing is sent then, nor caught up on afterwards' : 'None', control: switchControl(r, { key: 'notify-quiet', isOn: isQuiet, onPress: () => u(d => void Object.assign(d.notify, isQuiet ? { quietFrom: null, quietTo: null } : { quietFrom: 22, quietTo: 7 })) }) }),
+        !isQuiet ? null : row(r, { key: 'notify-from', label: 'From', control: stepper(r, { key: 'notify-from', display: hourWords(n.quietFrom!), onDecrease: () => step('quietFrom', -1), onIncrease: () => step('quietFrom', 1) }) }),
+        !isQuiet ? null : row(r, { key: 'notify-to', label: 'To', control: stepper(r, { key: 'notify-to', display: hourWords(n.quietTo!), onDecrease: () => step('quietTo', -1), onIncrease: () => step('quietTo', 1) }) }),
+        pane.notified === null ? null : note(r, pane.notified, 'notify-last'),
+        buttons(r, [{ key: 'notify-test', label: 'Send one now', onPress: kit.actions.notifyTest, isHidden: !isKnown }], 'notify-acts'),
+      ],
+    })
+  const events = (k: Kit) =>
+    card(k, {
+      key: 'notify-events',
+      title: 'For what',
+      rows: r => NOTIFY_EVENTS.map(e => row(r, { key: `notify-${e}`, label: NOTIFY_WORDS[e].label, subtitle: NOTIFY_WORDS[e].what, isDim: !n.enabled, control: switchControl(r, { key: `notify-${e}`, isOn: n.events[e], onPress: () => u(d => void (d.notify.events[e] = !d.notify.events[e])) }) })),
+    })
+  return twoUp(kit, 'notify-page', k => [main(k)], k => [events(k)])
 }
 
 // ---------------------------------------------------------------------------

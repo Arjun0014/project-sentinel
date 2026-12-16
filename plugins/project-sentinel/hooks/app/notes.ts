@@ -28,7 +28,7 @@
  */
 
 /** What a note is about. A newer note of the same kind replaces a waiting one. */
-export type NoteKind = 'policies' | 'pressure' | 'resources' | 'autopilot' | 'settings' | 'queue' | 'answers' | 'budget' | 'agents' | 'security'
+export type NoteKind = 'policies' | 'pressure' | 'resources' | 'autopilot' | 'settings' | 'queue' | 'answers' | 'budget' | 'agents' | 'security' | 'signals'
 
 export type Note = {
   kind: NoteKind
@@ -60,6 +60,11 @@ export class NoteBox {
 
   has(kind: NoteKind): boolean {
     return this.waiting.some(n => n.kind === kind)
+  }
+
+  /** The words of a waiting note of this kind; null with none. */
+  textOf(kind: NoteKind): string | null {
+    return this.waiting.find(n => n.kind === kind)?.text ?? null
   }
 
   /** Hands a note over; one of the same kind still waiting is replaced (only the newest is true). */

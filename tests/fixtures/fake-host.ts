@@ -53,6 +53,9 @@ export function fakeHost(
     submitted: [] as string[],
     commands: [] as string[],
     toasts: [] as string[],
+    /** System notifications raised, and the keys of those taken back. */
+    notified: [] as { text: string; title: string; key: string; delayMs?: number; untilBack?: boolean }[],
+    notifyCancelled: [] as string[],
     statuses: [] as (string | undefined)[],
     store: {} as Record<string, unknown>,
     published: {} as Record<string, unknown>,
@@ -170,6 +173,8 @@ export function fakeHost(
     connects: true,
     /** Services & Ports: what the port list, `ps` and `ps -o args` print (features/services.ts), and the port list's exit code. */
     ports: '',
+    /** How `$.ui.notify` answers; 'old': an engine without it. */
+    notify: { isSent: true, channel: 'client' } as { isSent: true; channel: string } | { isSent: false; reason: string } | 'old',
     portsExit: 0,
     processes: '',
     processArgs: '',
@@ -266,6 +271,12 @@ export function fakeHost(
       return { isAnswered: true as const, text: 'ok', usage: { input_tokens: 20, output_tokens: 2, cache_read_input_tokens: live.forkRead, cache_creation_input_tokens: live.forkRead === 0 ? 300_000 : 0 } }
     },
     toast: text => void kept.toasts.push(text),
+    notify: async (text, options) => {
+      if (live.notify === 'old') throw new Error('$.ui.notify is not a function')
+      kept.notified.push({ text, ...options })
+      return live.notify
+    },
+    cancelNotify: async key => void kept.notifyCancelled.push(key),
     status: text => void kept.statuses.push(text),
     trace: text => void kept.traces.push(text),
     open: async pane => {

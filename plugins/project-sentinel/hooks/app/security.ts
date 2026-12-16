@@ -417,6 +417,7 @@ export class Security {
       if (isNew) rt.historian.add(hit.severity === 'critical' ? { findingsCritical: 1 } : { findingsWarn: 1 })
       const sourceWords = next.place === null ? next.source : `${next.source}: ${next.place}`
       if (isNew && isWeighty) rt.journal.add({ type: 'security', outcome: hit.severity === 'critical' || hit.severity === 'high' ? 'bad' : 'warn', title: `${hit.name} ${OUTCOME_WORDS[own]}`, detail: `${next.evidence} · ${sourceWords}`, agent })
+      if (isNew && isWeighty && hit.severity === 'critical') rt.notifier.raise('finding', `${next.rule}|${next.mark}`, `Security: ${hit.name} (${OUTCOME_WORDS[own]}), ${sourceWords}`, () => this.list.some(f => f.rule === next.rule && f.mark === next.mark && f.status === 'open'))
       if (isNew && isWeighty && hit.severity === 'critical') rt.historian.report('security', hit.name, `${next.evidence} · ${sourceWords} · ${OUTCOME_WORDS[own]}`, { severity: 'critical' })
       const key = `${next.rule}|${next.mark}`
       if (isWeighty && !isQuiet && !this.told.has(key) && rt.settings.ui.toasts && context.surface !== 'prompt') rt.host?.toast(`Security: ${hit.name.charAt(0).toLowerCase()}${hit.name.slice(1)} ${OUTCOME_WORDS[own]} (${sourceWords})`.slice(0, 200), 7_000)

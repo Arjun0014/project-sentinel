@@ -23,6 +23,8 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { label: 'Milestones', words: 'progress steps tasks run plan', tab: 'settings', view: 'behavior' },
   { label: 'Profiles', words: 'normal guarded classic frontier low resource release save preset', tab: 'settings', view: 'profiles' },
   { label: 'Modules', words: 'turn off optional performance overhead model calls auxiliary', tab: 'settings', view: 'modules' },
+  { label: 'Notifications', words: 'system notify alert away quiet hours sound decision finished limit', tab: 'settings', view: 'notifications' },
+  { label: 'Run supervision', words: 'signals stalled failing again loop check rules', tab: 'settings', view: 'modules' },
   { label: 'Status bar', words: 'hud band above prompt compact expanded size hidden', tab: 'settings', view: 'display' },
   { label: 'Live CPU and memory', words: 'machine load readings sampler', tab: 'settings', view: 'display' },
   { label: 'Toasts', words: 'notes messages brief', tab: 'settings', view: 'display' },

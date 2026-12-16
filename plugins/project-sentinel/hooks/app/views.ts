@@ -587,6 +587,7 @@ export function paneOf(rt: Runtime): PaneModel {
     profileLabel: rt.profileLabel(),
     runLabel: runLabelOf(rt),
     engine: { version: rt.engineVersion, isSupported: rt.engineVersion === null || versionAtLeast(rt.engineVersion, MIN_ENGINE) },
+    notified: rt.notifier.last,
     surfaces: rt.surfaces,
     autopilot: {
       state: a.state,

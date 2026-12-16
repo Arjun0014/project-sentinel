@@ -58,6 +58,18 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   project. A scan of the changed files, or of what steers Claude here, runs only when pressed. No model is asked and nothing
   leaves the machine. It is pattern matching, not a sandbox: Security → Overview says what it cannot see. Part of the rules is
   adapted from AI Traffic Control (Apache-2.0). `/cr security`, `/cr findings`, `/cr scan`.
+- **Watchers wait for events too**: a file that is there and no longer grows, a port of this machine, a background task, the
+  plan's usage window. `/cr watch when file <path> | port <n> | task <id> | usage resets [within 3h] <what>`, and the same words
+  in the form. Each has a latest time. The run is woken once, at a moment it is parked; one that moved on waits for you. Looks go
+  out a few times a minute at most, and only while the run is parked. CI and other services are not asked: that needs the network.
+- **Run supervision by rules** (Settings → Modules): the same command failing the same way again and again, one command asked
+  for the same answer over and over, a milestone with no word for 45 minutes, a milestone finished over changed code with no
+  check since. Each is told to Claude once, with its next tool results, and kept in the journal. It starts no turn and asks no
+  model.
+- **System notifications** for what needs you while you are away: a decision that blocks the run, a handoff that waits, a budget
+  reached, a critical finding, a watcher that could not wake the run; if you want, the run finished and the plan's limit.
+  Quiet hours, one switch for each, one to try (Settings → Notifications, `/cr notify`). Needs Claude Code 2.1.295.
+- `/cr module [name on|off]`: the parts that can be turned off, from the command line as well.
 - **Agents → Access**: what one kind of agent may not use. An agent's details show its own context size and latest calls.
 
 - **A costly cache rebuild is explained from evidence.** When the conversation writes 20k cached tokens or more again,

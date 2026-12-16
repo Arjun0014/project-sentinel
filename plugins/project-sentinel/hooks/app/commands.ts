@@ -8,8 +8,9 @@ import type { CommandRunResult } from 'claude-code'
 
 import { ANSWER_STYLE_INFO, answerStyleLabel } from '../core/answers'
 import * as fmt from '../core/format'
+import { MODULES, moduleOf } from '../core/modules'
 import { listProfiles } from '../core/profiles'
-import { AGENT_CATEGORIES, AGENT_MODEL_CHOICES, ANSWER_STYLES, type AgentCategory, type AgentModelChoice, type AnswerStyle, type Settings, defaultSettings } from '../core/settings'
+import { AGENT_CATEGORIES, AGENT_MODEL_CHOICES, ANSWER_STYLES, NOTIFY_EVENTS, type AgentCategory, type AgentModelChoice, type AnswerStyle, type Settings, defaultSettings } from '../core/settings'
 import { CATEGORY_LABEL, SUGGESTED } from '../features/agentModels'
 import { advisorLine } from '../features/advisor'
 import type { CacheView } from '../../types'
@@ -70,6 +71,8 @@ const HELP = [
   '  /cr budget [$30|6h|handoffs 5|notify|ask|finish|off|continue]   an optional run budget',
   '  /cr resume                what a fresh context would get now (Ready to resume)',
   '  /cr evidence              what each verified milestone stood on · check · accept [n|all]',
+  '  /cr module [name on|off]  the parts you can turn off: what each does, and what stops',
+  '  /cr notify [on|off|test|quiet 22-7]   system notifications for what needs you while you are away · <event> on|off',
   '  /cr hud band|status|both|off',
   '  /cr companion on|off      Kit, a small companion on the status bar · /cr motion on|off',
   '  /cr reset confirm         back to Normal (custom profiles are kept)',
@@ -199,6 +202,34 @@ export function diagnosticsText(rt: Runtime): string {
     'Keep warm refreshes (newest first)',
     ...(cache.keepWarm.log.length === 0 ? ['  none in this context'] : cache.keepWarm.log.map(refreshLine)),
   ].join('\n')
+}
+
+/** `/cr notify`: what raises a system notification, the quiet hours, and one to see what it looks like. */
+async function notifyText(rt: Runtime, a1: string | undefined, a2: string | undefined): Promise<string> {
+  const use = `Use /cr notify [on|off|test|quiet 22-7|quiet off], or /cr notify <${NOTIFY_EVENTS.join('|')}> on|off.`
+  if (a1 === 'test') return rt.notifier.test()
+  const toggle = onOff(a1)
+  if (toggle !== null) {
+    rt.update(s => void (s.notify.enabled = toggle))
+    return toggle ? 'Notifications are on: for what needs you while you are away.' : 'Notifications are off. Messages inside the session go on.'
+  }
+  if (a1 === 'quiet') {
+    const hours = /^(\d{1,2})(?::00)?-(\d{1,2})(?::00)?$/.exec(a2 ?? '')
+    const from = Number(hours?.[1])
+    const to = Number(hours?.[2])
+    if (a2 !== 'off' && (hours === null || from > 23 || to > 23 || from === to)) return use
+    rt.update(s => void Object.assign(s.notify, a2 === 'off' ? { quietFrom: null, quietTo: null } : { quietFrom: from, quietTo: to }))
+    return a2 === 'off' ? 'No quiet hours.' : `Quiet from ${from}:00 to ${to}:00: nothing is sent then.`
+  }
+  const event = NOTIFY_EVENTS.find(e => e === a1)
+  const isOn = onOff(a2)
+  if (event !== undefined && isOn !== null) {
+    rt.update(s => void (s.notify.events[event] = isOn))
+    return `Notifications for ${event}: ${isOn ? 'on' : 'off'}.`
+  }
+  if (a1 !== undefined) return use
+  const n = rt.settings.notify
+  return [`◆ Notifications · ${n.enabled ? 'on' : 'off'}${n.quietFrom === null || n.quietTo === null ? '' : ` · quiet from ${n.quietFrom}:00 to ${n.quietTo}:00`}`, `For: ${NOTIFY_EVENTS.filter(e => n.events[e]).join(', ') || 'nothing'}`, ...(rt.notifier.last === null ? [] : [rt.notifier.last]), use].join('\n')
 }
 
 /** `/cr models`: what the main conversation runs on, and the Agent Model Policy (read or set). */
@@ -515,6 +546,19 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
       const where = { band: 'above the prompt', status: "in Claude Code's status line", both: "above the prompt and in the status line", off: 'hidden' }[a1 as 'band' | 'status' | 'both' | 'off']
       return { text: `Status bar ${where}.` }
     }
+    case 'module':
+    case 'modules': {
+      const name = words.slice(1, onOff(words.at(-1)) === null ? undefined : -1).join(' ')
+      const m = name === '' ? undefined : moduleOf(name)
+      const isOn = onOff(words.at(-1))
+      if (m === undefined || isOn === null) {
+        return { text: [...(name !== '' && m === undefined ? [`There is no module “${name}”.`] : []), '◆ Modules: the parts you can turn off', ...MODULES.map(x => `  ${x.isOn(rt.settings) ? '●' : '○'} ${x.id.padEnd(11)}${x.label}: ${x.what}`), 'Use /cr module <name> on|off.'].join('\n') }
+      }
+      return set(rt, s => void m.set(s, isOn), () => `${m.label} is ${isOn ? `on. ${m.what}.` : `off. ${m.off}`}`, m.label)
+    }
+    case 'notify':
+    case 'notifications':
+      return { text: await notifyText(rt, a1, a2) }
     case 'reset': {
       if (a1 !== 'confirm') return { text: 'This resets every Control Room setting (custom profiles kept). Run /cr reset confirm to proceed.' }
       return set(rt, s => ({ ...defaultSettings(), customProfiles: s.customProfiles }), () => 'Settings reset to Normal. Your profiles are kept.', 'the reset to Normal')

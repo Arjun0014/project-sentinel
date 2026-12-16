@@ -38,6 +38,7 @@ import { ActivityTracker } from '../features/activity'
 import * as Autopilot from '../features/autopilot'
 import * as Background from '../features/background'
 import { type HandoffIntent, INTENT_WORDS, handoffIntentOf } from '../features/intent'
+import * as Signals from '../features/signals'
 import * as Supervisor from '../features/supervisor'
 import * as Chain from '../features/chain'
 import * as ContextUse from '../features/contextUse'
@@ -77,6 +78,7 @@ import { Checkpoints } from './checkpoints'
 import { Extensions } from './extensions'
 import { Historian } from './historian'
 import { Journal } from './journal'
+import { Notifier } from './notifier'
 import { Security } from './security'
 import { ServiceWatch } from './services'
 import { handleCommand } from './commands'
@@ -328,6 +330,10 @@ export class Runtime {
   readonly services: ServiceWatch
   /** What Claude is offered in this project, by the person's choices (app/extensions.ts). */
   readonly extensions: Extensions
+  /** System notifications, for what needs the person while they are away (app/notifier.ts). */
+  readonly notifier: Notifier
+  /** Run supervision by rules (features/signals.ts): what it says goes to Claude once and into the journal. */
+  private readonly signals = new Signals.SignalWatch()
   /** Local checks over calls, results and messages, off unless turned on (app/security.ts). */
   readonly security: Security
   /** What happened in the run, grouped (app/journal.ts). */
@@ -486,6 +492,7 @@ export class Runtime {
     this.services = new ServiceWatch(this)
     this.extensions = new Extensions(this)
     this.security = new Security(this)
+    this.notifier = new Notifier(this)
     this.journal = new Journal(this)
     this.checkpoints = new Checkpoints(this)
     this.cache = new CacheGuardian({
@@ -921,6 +928,7 @@ export class Runtime {
     const finished = plan.tasks.filter(t => t.status === 'completed' && !wasDone.has(t.key)).length
     if (finished > 0) this.historian.add({ milestones: finished })
     for (const t of plan.tasks) if (t.status === 'completed' && !wasDone.has(t.key)) this.journal.add({ type: 'milestone', outcome: 'good', title: `Finished “${t.subject}”`, detail: t.detail, milestone: t.subject })
+    if (this.settings.supervisor.signals) this.signal(this.signals.planned({ current: after.current, completed: plan.tasks.filter(t => t.status === 'completed' && !wasDone.has(t.key)), now: this.clock() }))
     if (after.total >= 3 && after.done === after.total && before.done < before.total) {
       this.questEvent('fullClear', `Full clear: ${after.done} of ${after.total} milestones`)
     }
@@ -1483,6 +1491,7 @@ export class Runtime {
     this.extensions.atBoundary('a fresh context began')
     void this.extensions.join()
     this.reads = []
+    this.signals.freshContext()
     this.contextStartedAt = Date.now()
     if (wasOurs && this.run !== null) {
       const h = this.run.lastHandoff
@@ -1670,6 +1679,7 @@ export class Runtime {
     this.ops.stop()
     this.historian.stop()
     this.security.stop()
+    this.notifier.stop()
     this.companionTicker?.cancel()
     this.companionTicker = null
     this.usageTicker?.cancel()
@@ -1962,6 +1972,8 @@ export class Runtime {
   onStopFailure(error: string): void {
     if (error !== 'rate_limit') return
     this.planUsage = PlanUsage.noteRateLimited(this.planUsage, this.clock())
+    const full = this.planUsage.limited?.window === 'seven_day' ? this.planUsage.sevenDay : this.planUsage.fiveHour
+    this.notifier.raise('usage', String(full?.resetsAt ?? Math.floor(this.clock() / 3_600_000)), `Your plan's usage limit is reached${full?.resetsAt == null ? '' : `; it resets at ${fmt.when(full.resetsAt, this.clock())}`}. Claude stopped.`, () => this.planUsage.limited !== null)
     this.trace(`plan usage: a request ended on the rate limit${this.planUsage.limited?.window === null ? '' : ` (${this.planUsage.limited?.window} full)`}`)
     this.publisher.mark('hud', 'pane')
     this.syncUsageTicker()
@@ -2073,6 +2085,9 @@ export class Runtime {
     if ((next === 'armed' || next === 'off') && result.model.handoffSince === null) this.notesBaseline = null
     // How long a step has stood is the supervisor's first fact (stamped by stepAutopilot; a reload keeps the record's).
     this.autopilot = result.model.stateSince === null && result.model.state !== 'off' ? { ...result.model, stateSince: this.lastEngineAt ?? this.clock() } : result.model
+    if (next === 'awaiting' && before !== 'awaiting') {
+      this.notifier.raise('handoff', String(this.clock()), this.autopilot.lastError !== null ? `The handoff stopped and waits for you: ${this.autopilot.note}` : 'The handoff is written. Start the fresh context when you are ready.', () => this.autopilot.state === 'awaiting')
+    }
     if (next === 'awaiting' && before !== 'awaiting' && this.autopilot.lastError !== null) {
       const isLoop = this.autopilot.loop !== null
       this.historian.add({ handoffsFailed: 1 })
@@ -3278,6 +3293,10 @@ export class Runtime {
     void this.security.flush()
     // The run's boundary: queued work, answers and a due watcher go out from here, one at a time.
     this.ops.onTurnEnd({ reason: input.reason, kind: turnKind })
+    const p = this.progress()
+    if (input.reason === 'answer' && p.total > 0 && p.done === p.total && this.turnStartDone < p.done) {
+      this.notifier.raise('done', String(p.done), `The run is finished: ${p.done} of ${p.total} milestones done${this.run?.objective == null ? '' : `. ${this.run.objective}`}`, () => !this.turn.isRunning)
+    }
     this.publisher.mark('hud', 'pane', 'activity', 'spinner', 'chain', 'ops')
   }
 
@@ -3646,6 +3665,7 @@ export class Runtime {
     this.historian.toolEnded(tool, input, status !== 'ok')
     if (agentId === undefined) this.countCheck(id)
     this.journalCall(id, changed, agentId)
+    if (agentId === undefined) this.superviseCall(id, tool, input, changed, result)
     if (agentId === undefined && status === 'ok') this.use = ContextUse.withResult(this.use, { tool, input, chars: result?.text?.length ?? 0 })
     this.noteBackground(id, tool, input, result, status)
     if (tool === 'ToolSearch' && status === 'ok' && agentId === undefined) this.historian.toolsLoaded(toolsIn(result?.result))
@@ -3671,6 +3691,27 @@ export class Runtime {
     }
     if (tool === 'Agent') void this.refreshAgents()
     this.publisher.mark('activity', 'spinner', 'hud', 'resources', 'pane')
+  }
+
+  /** Run supervision looks at a finished call of the main conversation; a handoff's own turn is left to its work. */
+  private superviseCall(id: string, tool: string, input: Record<string, unknown>, changed: readonly { path: string }[], result: ToolCallResult | undefined): void {
+    if (!this.settings.supervisor.signals) return
+    const ctx = { root: this.root, handoffFile: this.settings.autopilot.handoffFile }
+    this.signals.changed(changed.map(c => c.path).filter(p => ['code', 'tests', 'config'].includes(groupOf(p, ctx))))
+    const item = this.activity.items.find(i => i.id === id)
+    if (isShellTool(tool) && typeof input.command === 'string' && item !== undefined && (item.status === 'ok' || item.status === 'error') && item.backgroundTaskId === null && !item.isInterrupted) {
+      this.signal(this.signals.ran({ command: input.command, isOk: item.status === 'ok', output: result?.text ?? '', isCheck: item.validation !== null, turn: this.activity.turn.index }))
+    }
+    this.signal(this.signals.called(this.clock()))
+  }
+
+  /** One signal: into the run's journal, and to Claude with its next batch of tool results. Starts nothing by itself. */
+  private signal(s: Signals.Signal | null): void {
+    if (s === null || this.turn.kind === 'handoff' || this.turn.kind === 'retry') return
+    this.journal.add({ type: 'problem', outcome: 'warn', title: s.title, detail: s.detail })
+    const waiting = this.notesBox.textOf('signals')
+    this.tell('signals', waiting === null ? `Project Sentinel, watching the run: ${s.note}` : `${waiting} ${s.note}`)
+    this.trace(`supervision: ${s.kind} (${s.title})`)
   }
 
   /** The journal's side of a finished call: the files it changed, or how a check went. */

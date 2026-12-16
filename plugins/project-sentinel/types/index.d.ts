@@ -690,6 +690,8 @@ export type PaneModel = {
   profileLabel: string
   runLabel: string
   engine: { version: string | null; isSupported: boolean }
+  /** What became of the last system notification, in words; null before one. */
+  notified: string | null
   surfaces: string[]
   autopilot: AutopilotView
   agents: { running: AgentView[]; spawned: number; denied: number; asked: number }

@@ -133,6 +133,8 @@ export type Actions = {
   securityTry: (text: string) => void
   exceptionRemove: (id: string) => void
   securityScan: (kind: 'setup' | 'changed') => void
+  /** Settings → Notifications: one now, to see what it looks like. */
+  notifyTest: () => void
   /** Checkpoints: take one, look at one, and put the prompt that goes on from one in the prompt box. */
   checkpointTake: () => void
   checkpointOpen: (id: string | null) => void

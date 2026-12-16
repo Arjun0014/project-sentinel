@@ -115,6 +115,9 @@ export type Host = {
   fork(prompt: string): Promise<ModelForkResult>
 
   toast(text: string, timeoutMs?: number): void
+  /** A system notification through the person's own channel; an engine before 2.1.295 rejects. */
+  notify(text: string, options: { title: string; key: string; delayMs?: number; untilBack?: boolean }): Promise<{ isSent: true; channel: string } | { isSent: false; reason: string }>
+  cancelNotify(key: string): Promise<unknown>
   status(text: string | undefined): void
   open(pane: PaneOpenArgs): Promise<UiOpenResult>
   close(pane: PaneCloseArgs): Promise<void>
