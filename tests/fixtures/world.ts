@@ -20,6 +20,8 @@ export function world(
     now?: number
     isHandoffWritten?: boolean
     samplerLines?: string[]
+    /** Waited for after each of them: a machine read over time. */
+    samplerPause?: () => Promise<void>
     /** Paths that exist (`fs.exists`); none by default. */
     exists?: string[]
     /** Files `fs.stat` answers for (size and time), before its defaults; undefined: not one of them. */
@@ -136,7 +138,10 @@ export function world(
     kept.spawned.push([...e.argv])
     // A machine sampler's lines; then it keeps running, as a real one does, until the test ends.
     if (options.samplerLines !== undefined) {
-      for (const line of options.samplerLines) yield { stream: 'stdout' as const, text: `${line}\n` }
+      for (const line of options.samplerLines) {
+        yield { stream: 'stdout' as const, text: `${line}\n` }
+        await options.samplerPause?.()
+      }
       await new Promise<never>(() => undefined)
     }
     return { value: { code: 0, signal: null } }

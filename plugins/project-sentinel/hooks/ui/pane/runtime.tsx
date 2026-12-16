@@ -20,13 +20,13 @@ const LEVELS = [
   { value: 'custom', label: 'Custom', hint: 'your own ceilings' },
 ]
 
-const KIND_WORDS: Record<string, string> = { command: 'Command', agent: 'Agent', workflow: 'Workflow', monitor: 'Monitor' }
+export const KIND_WORDS: Record<string, string> = { command: 'Command', agent: 'Agent', workflow: 'Workflow', monitor: 'Monitor' }
 
 /** "240 MB", "1.3 GB". */
 export const memoryWords = (bytes: number): string => (bytes >= 1_073_741_824 ? `${(bytes / 1_073_741_824).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1_048_576))} MB`)
 
 /** The end of a task's output, in a box of its own under its row. */
-function logBlock(k: Kit, log: NonNullable<RuntimeView['log']>): RenderElement {
+export function logBlock(k: Kit, log: NonNullable<RuntimeView['log']>): RenderElement {
   const { Box, Code } = k.ui
   return (
     <Box key={`log-${log.id}`} flexDirection="column" marginLeft={2}>
@@ -42,17 +42,29 @@ function logBlock(k: Kit, log: NonNullable<RuntimeView['log']>): RenderElement {
   )
 }
 
-const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
+export const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
 
-function taskBlock(k: Kit, t: TaskRowView, log: RuntimeView['log']): RenderElement {
-  const { Box, Text } = k.ui
-  const isOpen = log?.id === t.id
-  const facts = [
+/** A task's facts in one line: what it is, why it stays, since when, what it holds. */
+export const taskFacts = (k: Kit, t: TaskRowView): string =>
+  [
     KIND_WORDS[t.kind] ?? t.kind,
     t.class === 'persistent' ? (t.why ?? 'keeps running') : null,
     t.fromSession !== null ? `since session ${t.fromSession}` : t.since === null ? null : `since ${fmt.when(t.since, k.now)}`,
     t.memory === null ? null : memoryWords(t.memory),
-  ].filter((x): x is string => x !== null)
+  ]
+    .filter((x): x is string => x !== null)
+    .join(' · ')
+
+/** What can be done with a task. */
+export const taskActions = (k: Kit, t: TaskRowView, isOpen: boolean): { key: string; label: string; isHidden?: boolean; onPress: () => void }[] => [
+  { key: `log-${t.id}`, label: isOpen ? 'Hide output' : 'Output', isHidden: !t.hasLog, onPress: () => k.actions.taskLog(isOpen ? null : t.id) },
+  { key: `copy-${t.id}`, label: 'Copy address', isHidden: t.url === null, onPress: () => k.actions.copy(t.url ?? '', k.surface) },
+  { key: `stop-${t.id}`, label: 'Stop', onPress: () => k.actions.stopTask(t.id) },
+]
+
+function taskBlock(k: Kit, t: TaskRowView, log: RuntimeView['log']): RenderElement {
+  const { Box, Text } = k.ui
+  const isOpen = log?.id === t.id
   return (
     <Box key={`task-${t.id}`} flexDirection="column">
       <Box flexDirection="row" columnGap={1} alignItems="flex-start">
@@ -65,7 +77,7 @@ function taskBlock(k: Kit, t: TaskRowView, log: RuntimeView['log']): RenderEleme
           </Text>
           {t.url === null ? null : <Text wrap="truncate-end">{t.url}</Text>}
           <Text dimColor wrap="wrap">
-            {facts.join(' · ')}
+            {taskFacts(k, t)}
           </Text>
           {t.command === null ? null : (
             <Text dimColor wrap="truncate-end">
@@ -82,11 +94,7 @@ function taskBlock(k: Kit, t: TaskRowView, log: RuntimeView['log']): RenderEleme
       <Box marginLeft={3} flexDirection="column">
         {buttons(
           k,
-          [
-            { key: `log-${t.id}`, label: isOpen ? 'Hide output' : 'Output', isHidden: !t.hasLog, onPress: () => k.actions.taskLog(isOpen ? null : t.id) },
-            { key: `copy-${t.id}`, label: 'Copy address', isHidden: t.url === null, onPress: () => k.actions.copy(t.url ?? '', k.surface) },
-            { key: `stop-${t.id}`, label: 'Stop', onPress: () => k.actions.stopTask(t.id) },
-          ],
+          taskActions(k, t, isOpen),
           `task-${t.id}-actions`,
           true,
         )}
@@ -96,7 +104,7 @@ function taskBlock(k: Kit, t: TaskRowView, log: RuntimeView['log']): RenderEleme
   )
 }
 
-const END_LOOK: Record<string, { glyph: string; tone: Tone; word: string }> = {
+export const END_LOOK: Record<string, { glyph: string; tone: Tone; word: string }> = {
   completed: { glyph: G.ok, tone: 'good', word: 'finished' },
   failed: { glyph: G.fail, tone: 'bad', word: 'failed' },
   killed: { glyph: G.stop, tone: 'muted', word: 'stopped' },
@@ -143,11 +151,18 @@ function agentsHint(k: Kit): RenderElement {
 // ---------------------------------------------------------------------------
 // Services
 
-const OWNER_WORDS: Record<ServiceRowView['owner'], string> = { task: 'Claude’s background task', session: 'Started by this session', project: 'This project’s', used: 'Used by Claude' }
+export const OWNER_WORDS: Record<ServiceRowView['owner'], string> = { task: 'Claude’s background task', session: 'Started by this session', project: 'This project’s', used: 'Used by Claude' }
+
+export const serviceFacts = (k: Kit, s: ServiceRowView): string =>
+  [s.name, `process ${s.pid}`, s.startedAt === null ? null : `since ${fmt.when(s.startedAt, k.now)}`, s.memory === null ? null : memoryWords(s.memory), s.isLocalOnly ? 'this machine only' : 'reachable from your network'].filter((x): x is string => x !== null).join(' · ')
+
+export const serviceActions = (k: Kit, s: ServiceRowView): { key: string; label: string; isHidden?: boolean; onPress: () => void }[] => [
+  { key: `service-copy-${s.port}`, label: 'Copy address', onPress: () => k.actions.copy(s.url, k.surface) },
+  { key: `service-task-${s.port}`, label: 'Its task', isHidden: s.task === null, onPress: () => k.actions.setTab('runtime', 'processes') },
+]
 
 function serviceBlock(k: Kit, s: ServiceRowView): RenderElement {
   const { Box, Text } = k.ui
-  const facts = [s.name, `process ${s.pid}`, s.startedAt === null ? null : `since ${fmt.when(s.startedAt, k.now)}`, s.memory === null ? null : memoryWords(s.memory), s.isLocalOnly ? 'this machine only' : 'reachable from your network'].filter((x): x is string => x !== null)
   return (
     <Box key={`service-${s.key}`} flexDirection="column">
       <Box flexDirection="row" columnGap={1} alignItems="flex-start">
@@ -163,17 +178,14 @@ function serviceBlock(k: Kit, s: ServiceRowView): RenderElement {
             {`${s.confidence === 'confirmed' ? 'Confirmed' : 'Likely'}: ${s.why}`}
           </Text>
           <Text dimColor wrap="wrap">
-            {facts.join(' · ')}
+            {serviceFacts(k, s)}
           </Text>
         </Box>
       </Box>
       <Box marginLeft={3}>
         {buttons(
           k,
-          [
-            { key: `service-copy-${s.port}`, label: 'Copy address', onPress: () => k.actions.copy(s.url, k.surface) },
-            { key: `service-task-${s.port}`, label: 'Its task', isHidden: s.task === null, onPress: () => k.actions.setTab('runtime', 'processes') },
-          ],
+          serviceActions(k, s),
           `service-${s.key}-actions`,
           true,
         )}
@@ -182,27 +194,40 @@ function serviceBlock(k: Kit, s: ServiceRowView): RenderElement {
   )
 }
 
-const ports = (list: readonly number[]): string => (list.length === 0 ? '' : ` (${list.length === 1 ? 'port' : 'ports'} ${list.join(', ')})`)
+export const ports = (list: readonly number[]): string => (list.length === 0 ? '' : ` (${list.length === 1 ? 'port' : 'ports'} ${list.join(', ')})`)
+
+/** A port that was taken, a server that runs twice: told above the list. */
+export function serviceNotices(s: RuntimeView['services']): Parameters<typeof callout>[1][] {
+  const c = s.conflict
+  return [
+    ...(c === null || c.holder === null || c.holder === 'nothing any more' ? [] : [{ key: 'port-taken', tone: 'warn' as const, title: `Port ${c.port} was taken`, text: `${c.what} could not start at ${fmt.clock(c.at)}: the port is held by ${c.holder}.` }]),
+    ...s.duplicates.map((d, i) => ({ key: `twice-${i}`, tone: 'warn' as const, title: 'The same server runs twice', text: `${d.what}${ports(d.ports)}. Stop the one that is not needed, in Processes.` })),
+  ]
+}
+
+/** Where the list comes from, and what is left out of it. */
+export function servicesAbout(s: RuntimeView['services']): string {
+  const others = s.others === 0 || s.at === null ? '' : ` ${s.others === 1 ? 'One other program listens' : `${s.others} other programs listen`} here: not Claude’s, so not shown.`
+  return `Read from this machine’s own list of listening ports when a server starts, at a handoff, and when you open this page.${others} A fresh context is told of what runs here, so it does not start it again.`
+}
+
+export const SERVICES_OFF = 'Off: Project Sentinel does not look at ports. Processes still lists Claude’s background tasks.'
 
 export function servicesPage(kit: Kit, view: RuntimeView | undefined): RenderElement {
   const { Box } = kit.ui
   if (view === undefined) return note(kit, 'Loading…', 'services-loading')
   const s = view.services
   const u = kit.actions.update
-  const others = s.others === 0 ? '' : ` ${s.others === 1 ? 'One other program listens' : `${s.others} other programs listen`} here: not Claude’s, so not shown.`
   return (
     <Box flexDirection="column">
-      {s.conflict === null || s.conflict.holder === null || s.conflict.holder === 'nothing any more'
-        ? null
-        : callout(kit, { key: 'port-taken', tone: 'warn', title: `Port ${s.conflict.port} was taken`, text: `${s.conflict.what} could not start at ${fmt.clock(s.conflict.at)}: the port is held by ${s.conflict.holder}.` })}
-      {s.duplicates.map((d, i) => callout(kit, { key: `twice-${i}`, tone: 'warn', title: 'The same server runs twice', text: `${d.what}${ports(d.ports)}. Stop the one that is not needed, in Processes.` }))}
+      {serviceNotices(s).map(n => callout(kit, n))}
       {card(kit, {
         key: 'services',
         title: 'Services',
         aside: !s.isOn ? 'off' : s.isLooking ? 'looking…' : s.at === null ? undefined : `as of ${fmt.clock(s.at)}`,
-        footer: s.isOn ? `Read from this machine’s own list of listening ports when a server starts, at a handoff, and when you open this page.${s.at === null ? '' : others} A fresh context is told of what runs here, so it does not start it again.` : undefined,
+        footer: s.isOn ? servicesAbout(s) : undefined,
         rows: k => [
-          !s.isOn ? note(k, 'Off: Project Sentinel does not look at ports. Processes still lists Claude’s background tasks.', 'services-off') : null,
+          !s.isOn ? note(k, SERVICES_OFF, 'services-off') : null,
           s.isOn && s.error !== null ? note(k, `The ports could not be read: ${s.error}.`, 'services-error', 'warn') : null,
           ...(s.isOn ? s.rows.map(x => serviceBlock(k, x)) : []),
           s.isOn && s.rows.length === 0 && s.error === null ? emptyState(k, s.at === null ? 'Looking…' : 'No server of this project listens on a port.', 'services-none') : null,
@@ -222,8 +247,67 @@ export function servicesPage(kit: Kit, view: RuntimeView | undefined): RenderEle
 // ---------------------------------------------------------------------------
 // Machine
 
+/** The load's limits: which, your own ceilings, what happens past them, what it did so far. */
+export function limitRows(k: Kit, pane: PaneShell, resources: ResourcesView | undefined): (RenderElement | false)[] {
+  const u = k.actions.update
+  const r = pane.settings.resources
+  const ceilings = resources?.ceilings ?? null
+  return [
+    row(k, {
+      key: 'res-level',
+      label: 'Limit',
+      subtitle: r.level === 'off' ? 'No ceilings' : r.level === 'custom' ? 'Your own ceilings' : `Ceilings at CPU ${ceilings?.cpu ?? r.cpu}% · RAM ${ceilings?.ram ?? r.ram}%`,
+      control: picker(k, { key: 'res-level', value: r.level, options: LEVELS, onSelect: v => u(d => void (d.resources.level = (['off', 'low', 'medium', 'high', 'custom'].includes(v) ? v : 'off') as typeof d.resources.level)) }),
+    }),
+    r.level === 'custom' &&
+      row(k, {
+        key: 'res-cpu',
+        label: 'CPU ceiling',
+        control: stepper(k, {
+          key: 'res-cpu',
+          display: `${r.cpu}%`,
+          onDecrease: r.cpu > 10 ? () => u(d => void (d.resources.cpu = Math.max(10, d.resources.cpu - 5))) : undefined,
+          onIncrease: r.cpu < 100 ? () => u(d => void (d.resources.cpu = Math.min(100, d.resources.cpu + 5))) : undefined,
+        }),
+      }),
+    r.level === 'custom' &&
+      row(k, {
+        key: 'res-ram',
+        label: 'Memory ceiling',
+        control: stepper(k, {
+          key: 'res-ram',
+          display: `${r.ram}%`,
+          onDecrease: r.ram > 10 ? () => u(d => void (d.resources.ram = Math.max(10, d.resources.ram - 5))) : undefined,
+          onIncrease: r.ram < 100 ? () => u(d => void (d.resources.ram = Math.min(100, d.resources.ram + 5))) : undefined,
+        }),
+      }),
+    r.level !== 'off' &&
+      row(k, {
+        key: 'res-enf',
+        label: 'When over',
+        control: picker(k, {
+          key: 'res-enf',
+          value: r.enforcement,
+          options: [
+            { value: 'inform', label: 'Just tell Claude' },
+            { value: 'limit', label: 'Hold extra heavy jobs' },
+            { value: 'strict', label: 'Hold all heavy jobs' },
+          ],
+          onSelect: v => u(d => void (d.resources.enforcement = (['inform', 'limit', 'strict'].includes(v) ? v : 'limit') as typeof d.resources.enforcement)),
+        }),
+      }),
+    r.level !== 'off' && resources !== undefined && (resources.noticesSent > 0 || resources.refused > 0) && note(k, `${fmt.plural(resources.noticesSent, 'notice')} to Claude · ${fmt.plural(resources.refused, 'heavy job')} held back`, 'res-stats'),
+  ]
+}
+
+/** Why there is no reading now. */
+export const noReading = (resources: ResourcesView | undefined): string =>
+  resources?.status === 'unavailable' ? `Readings unavailable${resources.error === null ? '' : `: ${resources.error}`}` : resources?.status === 'starting' ? 'Starting the sampler…' : 'Turn on live readings in Settings → Display, or set a limit, to see CPU and memory.'
+
+export const limitsAbout = (level: string): string =>
+  level === 'off' ? 'Readings only. Set a limit to have Claude ease off when your machine is busy.' : 'Advisory and machine-wide: Claude is told about pressure and slows down. Not an OS limit, and other programs are never touched.'
+
 export function machinePage(kit: Kit, pane: PaneShell, resources: ResourcesView | undefined): RenderElement {
-  const u = kit.actions.update
   const r = pane.settings.resources
   const ceilings = resources?.ceilings ?? null
   const live = resources !== undefined && resources.status === 'live' ? resources : null
@@ -231,67 +315,17 @@ export function machinePage(kit: Kit, pane: PaneShell, resources: ResourcesView 
         key: 'load',
         title: 'Machine load',
         aside: live === null ? undefined : `every ${r.intervalSec} s`,
-        footer:
-          r.level === 'off'
-            ? 'Readings only. Set a limit to have Claude ease off when your machine is busy.'
-            : 'Advisory and machine-wide: Claude is told about pressure and slows down. Not an OS limit, and other programs are never touched.',
+        footer: limitsAbout(r.level),
         rows: k => [
           live !== null && gauge(k, { key: 'cpu', label: 'CPU', value: live.cpu, ceiling: ceilings?.cpu ?? null, series: live.cpuSeries, tone: readingTone(live.cpu, ceilings?.cpu ?? null, { warn: 75, bad: 90 }) }),
           live !== null && gauge(k, { key: 'ram', label: 'Memory', value: live.ram, ceiling: ceilings?.ram ?? null, series: live.ramSeries, tone: readingTone(live.ram, ceilings?.ram ?? null, { warn: 80, bad: 92 }) }),
           live === null &&
             note(
               k,
-              resources?.status === 'unavailable'
-                ? `Readings unavailable${resources.error === null ? '' : `: ${resources.error}`}`
-                : resources?.status === 'starting'
-                  ? 'Starting the sampler…'
-                  : 'Turn on live readings in Settings → Display, or set a limit, to see CPU and memory.',
+              noReading(resources),
               'res-status',
             ),
-          row(k, {
-            key: 'res-level',
-            label: 'Limit',
-            subtitle: r.level === 'off' ? 'No ceilings' : r.level === 'custom' ? 'Your own ceilings' : `Ceilings at CPU ${ceilings?.cpu ?? r.cpu}% · RAM ${ceilings?.ram ?? r.ram}%`,
-            control: picker(k, { key: 'res-level', value: r.level, options: LEVELS, onSelect: v => u(d => void (d.resources.level = (['off', 'low', 'medium', 'high', 'custom'].includes(v) ? v : 'off') as typeof d.resources.level)) }),
-          }),
-          r.level === 'custom' &&
-            row(k, {
-              key: 'res-cpu',
-              label: 'CPU ceiling',
-              control: stepper(k, {
-                key: 'res-cpu',
-                display: `${r.cpu}%`,
-                onDecrease: r.cpu > 10 ? () => u(d => void (d.resources.cpu = Math.max(10, d.resources.cpu - 5))) : undefined,
-                onIncrease: r.cpu < 100 ? () => u(d => void (d.resources.cpu = Math.min(100, d.resources.cpu + 5))) : undefined,
-              }),
-            }),
-          r.level === 'custom' &&
-            row(k, {
-              key: 'res-ram',
-              label: 'Memory ceiling',
-              control: stepper(k, {
-                key: 'res-ram',
-                display: `${r.ram}%`,
-                onDecrease: r.ram > 10 ? () => u(d => void (d.resources.ram = Math.max(10, d.resources.ram - 5))) : undefined,
-                onIncrease: r.ram < 100 ? () => u(d => void (d.resources.ram = Math.min(100, d.resources.ram + 5))) : undefined,
-              }),
-            }),
-          r.level !== 'off' &&
-            row(k, {
-              key: 'res-enf',
-              label: 'When over',
-              control: picker(k, {
-                key: 'res-enf',
-                value: r.enforcement,
-                options: [
-                  { value: 'inform', label: 'Just tell Claude' },
-                  { value: 'limit', label: 'Hold extra heavy jobs' },
-                  { value: 'strict', label: 'Hold all heavy jobs' },
-                ],
-                onSelect: v => u(d => void (d.resources.enforcement = (['inform', 'limit', 'strict'].includes(v) ? v : 'limit') as typeof d.resources.enforcement)),
-              }),
-            }),
-          r.level !== 'off' && resources !== undefined && (resources.noticesSent > 0 || resources.refused > 0) && note(k, `${fmt.plural(resources.noticesSent, 'notice')} to Claude · ${fmt.plural(resources.refused, 'heavy job')} held back`, 'res-stats'),
+          ...limitRows(k, pane, resources),
     ],
   })
 }

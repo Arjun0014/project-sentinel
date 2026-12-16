@@ -14,7 +14,7 @@ import type { Kit } from '../kit'
 import { card, field, listItem, note, pair } from '../primitives'
 import { G } from '../theme'
 
-const LOOK: Record<HandoffCheckView['state'], { glyph: string; tone: Tone }> = {
+export const LOOK: Record<HandoffCheckView['state'], { glyph: string; tone: Tone }> = {
   ok: { glyph: G.ok, tone: 'good' },
   missing: { glyph: G.fail, tone: 'warn' },
   none: { glyph: G.ring, tone: 'muted' },
@@ -57,6 +57,7 @@ export function resumeCard(kit: Kit, view: ResumeView, isAwaiting: boolean, isRe
     key: 'resume',
     title: 'Ready to resume',
     aside: view.isHealthy ? 'Ready' : isRelevant ? 'Not ready' : 'Not needed yet',
+    asideTone: view.isHealthy ? 'good' : isRelevant ? 'warn' : 'muted',
     footer: isAwaiting
       ? 'What the fresh context gets when you start it.'
       : 'What a fresh context would get now. A watcher’s fresh wake and the Cold Resume Guard’s Start fresh are offered only while this is ready.',
@@ -74,6 +75,31 @@ export function resumeCard(kit: Kit, view: ResumeView, isAwaiting: boolean, isRe
       ...view.stale.map((e, i) => listItem(k, { key: `resume-stale-${i}`, glyph: G.warn, tone: 'warn', text: e.subject, detail: e.line, right: 'verification stale', rightTone: 'warn' })),
     ],
   })
+}
+
+/** Below the two lists: what became of the milestones' evidence since, and what the handoff left running. */
+export function handoffAfter(k: Kit, view: HandoffView): RenderElement[] {
+  return [
+    // Finished milestones whose files changed since they were verified (live): stale, or being changed by later work.
+    ...view.evidence.map((e, i) =>
+      listItem(k, { key: `handoff-evidence-${i}`, glyph: e.status === 'stale' ? G.warn : G.wait, tone: e.status === 'stale' ? 'warn' : 'muted', text: e.subject, detail: e.line, right: e.status === 'stale' ? 'verification stale' : 'being changed', rightTone: e.status === 'stale' ? 'warn' : 'muted', isDim: e.status !== 'stale' }),
+    ),
+    // What it left running: a service to reuse, or work whose result reaches the fresh context.
+    ...view.leftRunning.map(t =>
+      listItem(k, {
+        key: `handoff-left-${t.id}`,
+        glyph: t.endedAt === null ? G.wait : t.status === 'failed' || t.status === 'killed' ? G.fail : G.ok,
+        tone: t.endedAt === null ? 'info' : t.status === 'failed' ? 'warn' : 'muted',
+        text: t.description,
+        right:
+          t.endedAt === null
+            ? `${t.isService ? 'Service · left running' : 'Left running · result goes to the fresh context'}${t.fromSession === view.fromSession ? '' : ` · since session ${t.fromSession}`}`
+            : `${t.status ?? 'Ended'} ${fmt.clock(t.endedAt)}`,
+        rightTone: 'muted',
+        isDim: t.endedAt !== null,
+      }),
+    ),
+  ]
 }
 
 export function handoffCard(kit: Kit, view: HandoffView): RenderElement {
@@ -94,25 +120,7 @@ export function handoffCard(kit: Kit, view: HandoffView): RenderElement {
             ? note(k, 'The context was compacted, so the work carried on in the same session.', 'handoff-compact')
             : null,
       ...(view.continuity ?? []).map(c => checkItem(k, 'continuity', c)),
-      // Finished milestones whose files changed since they were verified (live): stale, or being changed by later work.
-      ...view.evidence.map((e, i) =>
-        listItem(k, { key: `handoff-evidence-${i}`, glyph: e.status === 'stale' ? G.warn : G.wait, tone: e.status === 'stale' ? 'warn' : 'muted', text: e.subject, detail: e.line, right: e.status === 'stale' ? 'verification stale' : 'being changed', rightTone: e.status === 'stale' ? 'warn' : 'muted', isDim: e.status !== 'stale' }),
-      ),
-      // What it left running: a service to reuse, or work whose result reaches the fresh context.
-      ...view.leftRunning.map(t =>
-        listItem(k, {
-          key: `handoff-left-${t.id}`,
-          glyph: t.endedAt === null ? G.wait : t.status === 'failed' || t.status === 'killed' ? G.fail : G.ok,
-          tone: t.endedAt === null ? 'info' : t.status === 'failed' ? 'warn' : 'muted',
-          text: t.description,
-          right:
-            t.endedAt === null
-              ? `${t.isService ? 'Service · left running' : 'Left running · result goes to the fresh context'}${t.fromSession === view.fromSession ? '' : ` · since session ${t.fromSession}`}`
-              : `${t.status ?? 'Ended'} ${fmt.clock(t.endedAt)}`,
-          rightTone: 'muted',
-          isDim: t.endedAt !== null,
-        }),
-      ),
+      ...handoffAfter(k, view),
     ],
   })
 }

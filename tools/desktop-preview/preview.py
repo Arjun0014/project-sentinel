@@ -80,6 +80,10 @@ def trees_of(out_dir):
         if line.startswith('PREVIEW\t'):
             _, name, surface, columns, tree = line.split('\t', 4)
             trees.append({'name': name, 'surface': surface, 'columns': int(columns), 'tree': json.loads(tree)})
+    # A scene that failed draws nothing from there on: said, or a page is looked for in vain.
+    for line in (run.stdout + run.stderr).splitlines():
+        if line.startswith('(fail)') or line.startswith('  HooksError') or 'did not load' in line:
+            print(line[:300])
     if not trees:
         sys.exit('No trees were drawn:\n' + run.stdout[-3000:] + run.stderr[-3000:])
     return trees

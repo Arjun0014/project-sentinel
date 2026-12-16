@@ -413,14 +413,14 @@ export const emblem = once((name: Icon, hue: Hue, size: number) =>
   ),
 )
 
-/** All is clear: a shield with a check, its light around it. For a card that would otherwise stand empty. */
-export const clearSign = once((hue: Hue) =>
+/** All is clear: a sign (a shield with a check), its light around it. For a card that would otherwise stand empty. */
+export const clearSign = once((hue: Hue, sign: Icon) =>
   doc(
     96,
     76,
     `<defs><radialGradient id="g">${stop(ink(hue, 0.3, 0.42))}${stop(ink(hue, 0), 1)}</radialGradient></defs><ellipse cx="48" cy="38" rx="48" ry="38" fill="url(#g)"/>` +
       `<circle cx="48" cy="38" r="26" fill="none" stroke="${ink(hue, 0.35, 0.35)}" stroke-dasharray="2 5" stroke-linecap="round"/>` +
-      `<svg x="32" y="22" width="32" height="32" viewBox="0 0 24 24" fill="${ink(hue, 0.12, 0.16)}" stroke="${ink(hue)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS.security}</svg>`,
+      `<svg x="32" y="22" width="32" height="32" viewBox="0 0 24 24" fill="${ink(hue, 0.12, 0.16)}" stroke="${ink(hue)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[sign]}</svg>`,
   ),
 )
 

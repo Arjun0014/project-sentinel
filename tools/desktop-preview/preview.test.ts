@@ -3,6 +3,7 @@ import { describe, test } from 'claude-code/testing'
 import { STORE_ENTRIES } from '../hooks/constants'
 import { SECTIONS } from '../hooks/ui/nav'
 import { worldWith } from './fixtures/extensions'
+import { typeperfLine } from './fixtures/fake-host'
 import { incidentList, projectRecord } from './fixtures/history'
 import { go } from './fixtures/pane'
 import { SESSION } from './fixtures/world'
@@ -39,7 +40,7 @@ describe('preview', () => {
     // Machine load readings from the sampler (34% CPU, 85% memory), on a Windows session.
     const T = '\t'
     const PORTS = [`S${T}100`, `L${T}5432${T}0.0.0.0${T}900`, `P${T}900${T}4${T}postgres.exe${T}1000${T}50000000${T}0${T}postgres`, `L${T}5173${T}127.0.0.1${T}300`, `P${T}300${T}200${T}node.exe${T}${Date.now()}${T}251658240${T}0${T}node vite`, `P${T}200${T}100${T}bash.exe${T}${Date.now() - 500}${T}1000${T}0${T}bash -c "npm run dev"`, `P${T}100${T}50${T}claude.exe${T}2000${T}1${T}0${T}claude`].join('\n')
-    const w = worldWith(on, { now: Date.now(), tokens: 240_000, samplerLines: ['P 34 1500000000 10000000000'], run: argv => (argv[0] === 'powershell.exe' ? { exitCode: 0, stdout: PORTS } : undefined) })
+    const w = worldWith(on, { now: Date.now(), tokens: 240_000, samplerLines: [typeperfLine(34, 1500)], run: argv => (argv[0] === 'powershell.exe' ? { exitCode: 0, stdout: PORTS } : undefined) })
     w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
     on('turn.start', ($, e) => ({ turnId: e.turnId }))
     on('turn.complete', ($, e) => ({ text: e.answer }))
@@ -234,5 +235,144 @@ describe('preview', () => {
       await ui.unmount()
       await dump(`size-${size}`)
     }
+  })
+
+  // What the first run leaves empty: contexts behind it, a handoff, the quest, agents at work, a machine that is read, a rebuild.
+  test('a run with a past', { timeoutMs: 60_000 }, async ($, on) => {
+    const T = Date.now()
+    const ago = (minutes: number) => T - minutes * 60_000
+    const peaks = [702_000, 655_000, 861_000, 698_000]
+    const run = {
+      v: 1,
+      id: 'r1',
+      number: 12,
+      startedAt: ago(600),
+      updatedAt: ago(1),
+      root: 'C:\\work',
+      profile: 'normal',
+      status: 'active',
+      sessions: [
+        ...peaks.map((peakTokens, i) => ({ id: `earlier-${i}`, index: i + 1, startedAt: ago(600 - i * 120), endedAt: ago(480 - i * 120), start: i === 0 ? 'startup' : 'handoff', end: 'handoff', peakTokens, lastTokens: peakTokens, window: 1_000_000, costUsd: 18 + i * 7, turns: 9, model: null, endNote: null, transitions: [] })),
+        { id: 'session-1', index: 5, startedAt: ago(120), endedAt: null, start: 'handoff', end: null, peakTokens: 412_000, lastTokens: 412_000, window: 1_000_000, costUsd: 11.4, turns: 6, model: null, endNote: null, transitions: [] },
+      ],
+      lastHandoff: {
+        at: ago(120),
+        fromSession: 4,
+        toSession: 5,
+        via: 'clear',
+        health: [
+          { id: 'runState', label: 'Run state saved', state: 'ok', detail: 'Milestones sent again' },
+          { id: 'milestone', label: 'Milestone under way captured', state: 'ok', detail: 'Rewrite the hot loop' },
+          { id: 'notes', label: 'Handoff notes written', state: 'ok', detail: 'NEXT_SESSION_PROMPT.md' },
+          { id: 'docs', label: 'Project docs updated', state: 'ok', detail: 'README.md' },
+          { id: 'validation', label: 'Validation recorded', state: 'ok', detail: 'Tests passing' },
+          { id: 'claudeMd', label: 'CLAUDE.md', state: 'none', detail: 'No update needed' },
+        ],
+        currentKey: 'rewrite the hot loop',
+        currentSubject: 'Rewrite the hot loop',
+        done: 1,
+        total: 3,
+        continuity: [
+          { id: 'notesRead', label: 'Handoff notes read', state: 'ok', detail: 'NEXT_SESSION_PROMPT.md' },
+          { id: 'runState', label: 'Run state restored', state: 'ok', detail: '1 of 3 milestones' },
+          { id: 'milestone', label: 'Milestone picked up', state: 'ok', detail: 'Rewrite the hot loop' },
+          { id: 'docsRead', label: 'Project docs read', state: 'missing', detail: 'None opened' },
+          { id: 'resumed', label: 'Work resumed', state: 'ok', detail: '2 edits' },
+        ],
+      },
+    }
+    on('tool.call', { tool: 'Edit' }, ($, e) => ({ result: { filePath: e.file_path, oldString: 'a', newString: 'b', structuredPatch: [{ oldStart: 3, oldLines: 2, newStart: 3, newLines: 3, lines: ['-const ttl = 300', '+const ttl = 3600', '+const isWarm = age < ttl'] }] } as never }))
+    on('tool.call', { tool: 'Read' }, () => ({ result: {} as never, text: 'x'.repeat(48_000) }))
+    let tests = 0
+    on('tool.call', { tool: 'Bash' }, ($, e) => (e.command === 'npm test' && ++tests < 3 ? { isError: true as const, result: 'Exit code 1', text: 'Exit code 1\nFAIL a.test.ts' } : { result: { stdout: 'ok', stderr: '', interrupted: false } }))
+    // Thirty readings of a machine that works, one each time the clock is moved on: the curves have something to draw.
+    let next: (() => void) | null = null
+    const samplerLines = Array.from({ length: 30 }, (_, i) => typeperfLine(Math.round(38 + 22 * Math.sin(i / 3) + (i % 4) * 3), 3400 - 60 * i))
+    const samplerPause = () => new Promise<void>(done => void (next = done))
+    const w = worldWith(on, { now: T, tokens: 412_000, samplerLines, samplerPause, settings: { answers: { style: 'quest' }, ui: { liveLoad: true }, resources: { level: 'medium' }, autopilot: { enabled: true }, analytics: { enabled: true } } as never })
+    w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
+    w.store['run.v1.r1'] = run
+    w.store['runs.index.v1'] = ['r1']
+    on('turn.start', ($, e) => ({ turnId: e.turnId }))
+    on('turn.complete', ($, e) => ({ text: e.answer }))
+    on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'engine' as const, ref: 0 }))
+    on('session.measure', ($, e) => ({ changed: e.changed }))
+    let spawned = 0
+    on('agent.spawn', () => ({ model: 'claude-sonnet-5-5', agentId: `ag${++spawned}` }))
+    let read = 0
+    on('turn.step', async function* ($, e) {
+      const isSwitched = e.model.includes('sonnet')
+      const usage = { input_tokens: 100, output_tokens: 20, cache_read_input_tokens: isSwitched ? 0 : read, cache_creation_input_tokens: isSwitched ? 412_000 : 412_000 - read, model: e.model }
+      read = 412_000
+      return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use' as const, usage }
+    })
+    await $.session.start({ ...SESSION, cwd: 'C:\\work' })
+    await w.clock.advance(300)
+    await $.turn.start({ text: 'Rewrite the hot loop of the renderer and prove it is faster.', turnId: 't1' })
+    for (const [i, model] of ['claude-opus-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'].entries()) for await (const _ of $.turn.step({ turnId: 't1', index: i, model, effort: 'high', messageCount: 2 + i })) void _
+    const milestones = (status: string, doing: string) => ({
+      tool: 'mcp__project-sentinel__milestones',
+      objective: 'Rewrite the hot loop of the renderer and prove it is faster',
+      milestones: [
+        { title: 'Measure the renderer as it is', status: 'completed', evidence: 'bench 41 ms a frame' },
+        { title: 'Rewrite the hot loop', status, doing },
+        { title: 'Wait for the nightly benchmark', status: 'waiting', blocker: 'the S-002 run to finish' },
+        { title: 'Choose the buffer layout', status: 'blocked', blocker: 'needs your answer' },
+        { title: 'Prove it is faster', status: 'pending' },
+        { title: 'Write it down', status: 'pending' },
+      ],
+    })
+    await $.tool.call(milestones('in_progress', 'Moving the bounds check out') as never)
+    for (const file of ['src/render/loop.ts', 'src/render/buffer.ts', 'README.md']) await $.tool.call({ tool: 'Edit', file_path: `C:\\work\\${file}`, old_string: 'a', new_string: 'b' })
+    for (let i = 0; i < 3; i++) {
+      await $.tool.call({ tool: 'Read', file_path: 'C:\\work\\src\\render\\loop.ts' })
+      await $.tool.call({ tool: 'Bash', command: 'npm test' })
+      await w.clock.advance(4_000)
+    }
+    const spawn = (patch: Record<string, unknown>) => $.agent.spawn({ tool_use_id: 'tu-1', prompt: 'p', description: 'Scan the cache code', subagentType: 'Explore', provider: { plugin: 'engine', tier: 'core' as const }, parentModel: 'claude-opus-5-5', background: true, fork: false, ...patch } as never)
+    await spawn({})
+    await spawn({ description: 'Review the new loop', subagentType: 'code-reviewer', tool_use_id: 'tu-2' })
+    await spawn({ description: 'Look up the GPU limits', subagentType: 'general-purpose', tool_use_id: 'tu-3' })
+    const listed = [['ag1', 'Explore', 'Scan the cache code', 'running'], ['ag2', 'code-reviewer', 'Review the new loop', 'running'], ['ag3', 'general-purpose', 'Look up the GPU limits', 'running']].map(([id, type, description, status]) => ({ id, type, description, status }))
+    w.live.agents = listed as never
+    await $.tool.call({ tool: 'Read', file_path: 'C:\\work\\src\\cache.ts', tool_use_id: 'tu-r', agentId: 'ag1' } as never)
+    await $.tool.call({ tool: 'TodoWrite', todos: [{ content: 'Read it', status: 'completed', activeForm: 'Reading it' }, { content: 'Check the bounds', status: 'in_progress', activeForm: 'Checking the bounds' }, { content: 'Report', status: 'pending', activeForm: 'Reporting' }], tool_use_id: 'tu-t', agentId: 'ag2' } as never)
+    await w.clock.advance(2_500)
+    await $.turn.complete({ answer: 'Found the limits: 128 MB a buffer.', durationMs: 1, isAborted: false, turnId: 'x', reason: 'answer', agentId: 'ag3' } as never)
+    w.live.agents = listed.map(a => (a.id === 'ag3' ? { ...a, status: 'completed' } : a)) as never
+    await w.clock.advance(2_500)
+    const show = async (name: string, tab: (typeof SECTIONS)[number]['id'], view: string | undefined, then?: (ui: Awaited<ReturnType<typeof $.ui.mount>>) => Promise<void>) => {
+      for (const columns of PAGES) {
+        const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: columns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 36 }, view: {} }, viewport: { columns, rows: 80 } })
+        await go(ui, w, tab, view)
+        if (then !== undefined) await then(ui)
+        await w.clock.advance(300)
+        console.log(`PREVIEW\tpane-${name}\tdesktop\t${columns}\t${JSON.stringify(await ui.drawn())}`)
+        if (then !== undefined) await then(ui)
+        await w.clock.advance(300)
+        await ui.unmount()
+      }
+    }
+    for (let i = 0; i < 29; i++) {
+      await w.clock.advance(3_000)
+      ;(next as (() => void) | null)?.()
+    }
+    await w.clock.advance(3_000)
+    await show('past-dashboard', 'dashboard', undefined)
+    await show('past-mission', 'run', 'mission')
+    await show('past-handoffs', 'run', 'handoffs')
+    await show('past-now', 'context', 'now')
+    await show('past-cache', 'context', 'cache')
+    await show('past-autopilot', 'context', 'autopilot')
+    await show('past-agents', 'agents', 'now', async ui => void (await ui.press({ key: 'ops-more-ag1' })))
+    await show('past-activity', 'runtime', 'activity')
+    await show('past-machine', 'runtime', 'machine')
+    await show('past-log', 'runtime', 'log')
+    // The handoff asked for: its notes are being written, then it waits for work that still runs.
+    await $.turn.complete({ answer: 'done', durationMs: 46_000, isAborted: false, turnId: 't1', reason: 'answer' })
+    await w.clock.advance(300)
+    await $.command.run(cmd('handoff'))
+    await w.clock.advance(2_000)
+    await show('past-handing-off', 'context', 'autopilot')
   })
 })

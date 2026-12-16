@@ -10,11 +10,10 @@
 import type { RenderElement } from 'claude-code'
 
 import type { Tone, TrackStop } from '../../../types'
-import { truncate } from '../../core/text'
 import { type GrowthLine, growthScale, stretches } from '../charts'
 import type * as charts from '../charts'
 import type { Kit } from '../kit'
-import { type Metric, clip } from '../primitives'
+import { type Control, type Metric, clip } from '../primitives'
 import type * as plain from '../primitives'
 import { G, SERIES, SVG_COLOR, diffCells, toneProps, trackStops } from '../theme'
 import { CARDS, iconFor } from './cards'
@@ -163,7 +162,9 @@ const row: GlassParts['row'] = (kit, input) => {
 /** On or off: a track and a knob. Two Boxes: a page has dozens, and a picture each would cost the app a reading at every redraw. */
 export function knob(kit: Kit, input: { key: string; label: string; isOn: boolean; onPress: () => void; hue?: Hue }): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
-  const hue = input.hue ?? hueOf(kit)
+  // In a card that has no color of its own a switch that is on still looks it.
+  const own = input.hue ?? hueOf(kit)
+  const hue = own === 'steel' ? 'sky' : own
   // Something to show must be in it, or the app puts the button's name there.
   const dot = (
     <Text key="dot" size="caption" color={NONE}>
@@ -212,6 +213,16 @@ const segmented: GlassParts['segmented'] = (kit, input) => {
     ),
     width: input.options.reduce((n, o) => n + o.label.length + 4, 1),
   }
+}
+
+/** A group of choices by itself on its line, no wider than it is. */
+export function alone(kit: Kit, control: Control): RenderElement {
+  const { Box } = glassUi(kit)
+  return (
+    <Box flexDirection="row">
+      {control.element}
+    </Box>
+  )
 }
 
 /** A figure with a step down and a step up, in one face. */
@@ -355,7 +366,7 @@ const opener: GlassParts['opener'] = (kit, input) => {
           {input.isOpen ? G.down : G.arrow}
         </Text>
         <Text weight={input.isOpen ? 'semibold' : undefined} dimColor={input.isDim === true && !input.isOpen ? true : undefined} wrap="truncate-end">
-          {truncate(input.label, Math.max(16, kit.columns - 12))}
+          {input.label}
         </Text>
       </Box>
     </Button>
@@ -364,7 +375,8 @@ const opener: GlassParts['opener'] = (kit, input) => {
 
 const field: GlassParts['field'] = (kit, input) => {
   const { Box, Text } = glassUi(kit)
-  return (
+  return kept(
+    'line',
     <Box key={`field-${input.key}`} flexDirection="row" columnGap={1} alignItems="flex-start">
       <Box width={11} flexShrink={0} paddingTop={0.15}>
         <Text size="footnote" dimColor>
@@ -379,7 +391,7 @@ const field: GlassParts['field'] = (kit, input) => {
           </Text>
         )}
       </Box>
-    </Box>
+    </Box>,
   )
 }
 
@@ -524,13 +536,14 @@ const timelineStrip: GlassParts['timelineStrip'] = (kit, input) => {
 /** The plain look's three colors of things told apart, as the hues this one draws them in. */
 const SAME: Record<string, Hue> = { [SERIES.one]: 'sky', [SERIES.two]: 'coral', [SERIES.three]: 'mint', [SERIES.rest]: 'steel', [SVG_COLOR.bad]: 'red', [SVG_COLOR.warn]: 'amber' }
 
-const legend: GlassParts['legend'] = (kit, key, items) => {
+/** Colored marks and their words. */
+export function marks(kit: Kit, key: string, items: readonly { label: string; hue: Hue }[]): RenderElement {
   const { Box, Text } = glassUi(kit)
   return (
     <Box key={key} flexDirection="row" flexWrap="wrap" columnGap={2} rowGap={0}>
       {items.map(item => (
         <Box key={`${key}-${item.label}`} flexDirection="row" alignItems="center" columnGap={0.7}>
-          <Text size="caption" color={draw.flat(SAME[item.svg ?? ''] ?? 'steel', 1)}>
+          <Text size="caption" color={draw.flat(item.hue, 1)}>
             {G.square}
           </Text>
           <Text size="footnote" dimColor>
@@ -541,6 +554,8 @@ const legend: GlassParts['legend'] = (kit, key, items) => {
     </Box>
   )
 }
+
+const legend: GlassParts['legend'] = (kit, key, items) => marks(kit, key, items.map(item => ({ label: item.label, hue: SAME[item.svg ?? ''] ?? 'steel' })))
 
 /** Upright bars keep to the left while there are few: a run that has handed off twice is not two slabs. */
 const FEWEST = 10
@@ -662,7 +677,8 @@ const dayChart: GlassParts['dayChart'] = (kit, input) => {
 
 /** Each context's course as shares of the chart: its stretch of the width, then its points. */
 function coursesOf(lines: readonly GrowthLine[], top: number): string {
-  return stretches(lines, 1, lines.length > 1 ? Math.min(0.012, 0.3 / lines.length) : 0)
+  // A hair short of the edge: the mark at its end is round.
+  return stretches(lines, lines.some(l => l.isCurrent) ? 0.985 : 1, lines.length > 1 ? Math.min(0.012, 0.3 / lines.length) : 0)
     .map(({ line, x, width }) => {
       const from = line.points[0]![0]
       const long = Math.max(1, line.points.at(-1)![0] - from)

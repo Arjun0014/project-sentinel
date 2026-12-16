@@ -549,13 +549,13 @@ export function tiles(kit: Kit, key: string, list: readonly Tile[]): RenderEleme
 }
 
 /** A card as tall as its neighbors with nothing in it: that is said in its middle, with a sign, never as a line at its top. */
-export function allClear(kit: Kit, key: string, title: string, text: string): RenderElement {
+export function allClear(kit: Kit, key: string, title: string, text: string, sign: Icon = 'security', hue: Hue = 'mint'): RenderElement {
   const { Box, Text } = glassUi(kit)
   return (
     <Box key={key} flexDirection="column" flexGrow={1} alignItems="center" justifyContent="center" paddingY="sm">
-      {art(kit, draw.clearSign('mint'), 96, 76)}
+      {art(kit, draw.clearSign(hue, sign), 96, 76)}
       <Text weight="semibold">{title}</Text>
-      <Text size="footnote" dimColor>
+      <Text size="footnote" dimColor wrap="wrap">
         {text}
       </Text>
     </Box>

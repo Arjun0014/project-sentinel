@@ -14,9 +14,13 @@ import { SECTIONS, sectionOf, viewOf } from '../nav'
 import { type NavItem, SIDE_NAV, buttons, callout, card, clip, listItem, navBar, note, sideNav, subNav } from '../primitives'
 import { G } from '../theme'
 import { changeActions } from '../hud'
+import { glassAgentAccess, glassAgents } from '../desk/agents'
+import { glassAnalytics, glassAutopilot, glassContextCache, glassContextNow } from '../desk/context'
 import { glassDashboard } from '../desk/dashboard'
 import { glassOperations } from '../desk/operations'
 import { isGlass, notice } from '../desk/parts'
+import { glassHandoffs, glassMission } from '../desk/run'
+import { glassActivity, glassLog, glassMachine, glassProcesses, glassServices } from '../desk/runtime'
 import { glassPane } from '../desk/shell'
 import { activityPage, logPage } from './activity'
 import { agentAccessPage, agentPolicyPage } from './agentPolicy'
@@ -53,35 +57,35 @@ function page(kit: Kit, d: PaneData): RenderElement {
   const { pane } = d
   switch (`${pane.tab}/${viewOf(pane.tab, pane.view).id}`) {
     case 'run/mission':
-      return missionPage(kit, pane, d.activity)
+      return isGlass(kit) ? glassMission(kit, pane, d.activity) : missionPage(kit, pane, d.activity)
     case 'run/ops':
       return isGlass(kit) && d.ops !== undefined ? glassOperations(kit, pane, d.ops) : operationsPage(kit, pane, d.ops)
     case 'run/handoffs':
-      return handoffsPage(kit, pane, d.live, d.ops, d.chain, d.glance)
+      return isGlass(kit) ? glassHandoffs(kit, pane, d.live, d.ops, d.chain, d.glance) : handoffsPage(kit, pane, d.live, d.ops, d.chain, d.glance)
     case 'context/now':
-      return contextNowPage(kit, pane, d.live, d.glance, d.history)
+      return isGlass(kit) ? glassContextNow(kit, pane, d.live, d.glance, d.history) : contextNowPage(kit, pane, d.live, d.glance, d.history)
     case 'context/cache':
-      return contextCachePage(kit, pane, d.live, d.ops)
+      return isGlass(kit) ? glassContextCache(kit, pane, d.live, d.ops) : contextCachePage(kit, pane, d.live, d.ops)
     case 'context/autopilot':
-      return autopilotPage(kit, pane, d.live, d.glance)
+      return isGlass(kit) ? glassAutopilot(kit, pane, d.live, d.glance) : autopilotPage(kit, pane, d.live, d.glance)
     case 'context/analytics':
-      return analyticsPage(kit, pane, d.history)
+      return isGlass(kit) ? glassAnalytics(kit, d.history) : analyticsPage(kit, pane, d.history)
     case 'agents/now':
-      return agentsPage(kit, d.ops)
+      return isGlass(kit) ? glassAgents(kit, d.ops) : agentsPage(kit, d.ops)
     case 'agents/policy':
       return agentPolicyPage(kit, pane, d.live, d.ops)
     case 'agents/access':
-      return agentAccessPage(kit, d.extensions)
+      return isGlass(kit) ? glassAgentAccess(kit, d.extensions) : agentAccessPage(kit, d.extensions)
     case 'runtime/activity':
-      return activityPage(kit, d.activity, d.runtime)
+      return isGlass(kit) ? glassActivity(kit, d.activity, d.runtime) : activityPage(kit, d.activity, d.runtime)
     case 'runtime/processes':
-      return processesPage(kit, d.runtime)
+      return isGlass(kit) ? glassProcesses(kit, d.runtime) : processesPage(kit, d.runtime)
     case 'runtime/services':
-      return servicesPage(kit, d.runtime)
+      return isGlass(kit) ? glassServices(kit, d.runtime) : servicesPage(kit, d.runtime)
     case 'runtime/machine':
-      return machinePage(kit, pane, d.resources)
+      return isGlass(kit) ? glassMachine(kit, pane, d.resources) : machinePage(kit, pane, d.resources)
     case 'runtime/log':
-      return logPage(kit, d.activity)
+      return isGlass(kit) ? glassLog(kit, d.activity) : logPage(kit, d.activity)
     case 'security/overview':
       return securityPage(kit, d.security)
     case 'security/findings':

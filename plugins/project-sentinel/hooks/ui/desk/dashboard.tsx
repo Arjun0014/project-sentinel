@@ -19,7 +19,7 @@ import type { Icon } from './ink'
 import { type Action, type Tile, actions, allClear, art, calm, cards, layer, leadRow, lift, more, notice, panel, pill, ruled, span, tiles } from './parts'
 
 /** A state in one word, for its pill; the words beside it say the rest. */
-const STATE_WORD: Record<HudState, string> = {
+export const STATE_WORD: Record<HudState, string> = {
   ready: 'Ready',
   idle: 'Idle',
   thinking: 'Thinking',

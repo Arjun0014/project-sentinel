@@ -19,7 +19,7 @@ const MOTIF: Record<Exclude<TabId, 'dashboard'>, (hue: Hue) => string> = {
     [0, 1, 2, 3, 4, 5].map(i => `<path d="M-420 ${214 - i * 9}C-320 ${216 - i * 9} -300 ${150 - i * 8} -210 ${146 - i * 8}S-110 ${64 - i * 7} 10 ${44 - i * 7}" stroke="url(#w)" opacity="${n(0.75 - i * 0.12)}"/>`).join('') +
     [[-318, 188], [-210, 146], [-112, 88], [-34, 52]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === 3 ? 7 : 5}" fill="${i === 3 ? ink(hue, 0.3, 0.4) : ink(hue, 0.9, 0.9)}" stroke="${ink(hue)}" stroke-width="1.5"/>`).join(''),
   // Layers, one over another.
-  context: () => [0, 1, 2, 3, 4, 5, 6].map(i => `<path d="M-230 ${70 + i * 20}l130 -56 130 56 -130 56z" stroke="url(#w)" opacity="${n(0.85 - i * 0.1)}"/>`).join(''),
+  context: () => [0, 1, 2, 3, 4, 5, 6].map(i => `<path d="M-276 ${70 + i * 20}l124 -54 124 54 -124 54z" stroke="url(#w)" opacity="${n(0.85 - i * 0.1)}"/>`).join(''),
   // Some who know of each other.
   agents: hue => {
     const at = [[-60, 60], [-170, 38], [-150, 136], [-270, 92], [-70, 176], [-330, 170], [-232, 196]] as const
@@ -27,7 +27,7 @@ const MOTIF: Record<Exclude<TabId, 'dashboard'>, (hue: Hue) => string> = {
     return ties.map(([a, b]) => `<path d="M${at[a]![0]} ${at[a]![1]}L${at[b]![0]} ${at[b]![1]}" stroke="url(#w)" opacity=".7"/>`).join('') + at.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === 0 ? 11 : 5 + (i % 3)}" fill="${ink(hue, 0.18, 0.28)}" stroke="${ink(hue, 0.8, 0.9)}"/>`).join('')
   },
   // A pulse.
-  runtime: () => [0, 1, 2, 3].map(i => `<path d="M-420 ${120 + i * 5}H-268l16 ${-(26 - i * 4)} 20 ${64 - i * 9} 26 ${-(108 - i * 16)} 26 ${92 - i * 14} 18 ${-(22 - i * 3)}H-78l12 ${-(16 - i * 2)} 14 ${30 - i * 4} 12 ${-(14 - i * 2)}H10" stroke="url(#w)" opacity="${n(0.95 - i * 0.24)}" stroke-linejoin="round"/>`).join(''),
+  runtime: () => [0, 1, 2, 3].map(i => `<path d="M-420 ${86 + i * 5}H-268l16 ${-(26 - i * 4)} 20 ${52 - i * 8} 26 ${-(88 - i * 13)} 26 ${84 - i * 12} 18 ${-(22 - i * 3)}H-78l12 ${-(16 - i * 2)} 14 ${30 - i * 4} 12 ${-(14 - i * 2)}H10" stroke="url(#w)" opacity="${n(0.95 - i * 0.24)}" stroke-linejoin="round"/>`).join(''),
   // A shield, its light in rings.
   security: hue =>
     [1, 1.45, 1.95, 2.5, 3.1].map((k, i) => `<path transform="translate(-112 116) scale(${k})" d="M0-52 44-36v30C44 24 26 43 0 54-26 43-44 24-44-6v-30z" fill="${i === 0 ? ink(hue, 0.1, 0.14) : 'none'}" stroke="${ink(hue, 0.9 - i * 0.17, 0.9 - i * 0.17)}" stroke-width="${n(1.4 / k)}"/>`).join('') + `<path d="m-130 116 13 14 24 -28" stroke="${ink(hue)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
@@ -41,8 +41,12 @@ const MOTIF: Record<Exclude<TabId, 'dashboard'>, (hue: Hue) => string> = {
   settings: hue => [0, 1, 2, 3, 4, 5].map(i => `<path d="M-400 ${34 + i * 34}H10" stroke="url(#w)" opacity=".75"/><circle cx="${[-96, -210, -140, -60, -260, -170][i]}" cy="${34 + i * 34}" r="8" fill="${ink(hue, 0.2, 0.3)}" stroke="${ink(hue, 0.9, 0.95)}"/>`).join(''),
 }
 
-/** The card that leads a page: lit in its hue, its section's sign at the right. `clear`: the share, from its left, that is left to the words. */
-export const leadGlass = once((section: Exclude<TabId, 'dashboard'>, hue: Hue, clear: number) =>
+/**
+ * The card that leads a page: lit in its hue, its section's sign at the right. `clear`: the share, from its left, that is left to
+ * the words; `low`: the share of its height the sign is gone at, where something runs across the card under it (0: no sign, where a
+ * chart has its place).
+ */
+export const leadGlass = once((section: Exclude<TabId, 'dashboard'>, hue: Hue, clear: number, low: number) =>
   fill(
     `<defs>` +
       `<linearGradient id="t" x2="1" y2=".6">${stop(ink(hue, 0.18, 0.28))}${stop(ink(hue, 0.05, 0.08), 0.6)}${stop(ink('violet', 0.1, 0.18), 1)}</linearGradient>` +
@@ -50,11 +54,11 @@ export const leadGlass = once((section: Exclude<TabId, 'dashboard'>, hue: Hue, c
       `<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="-420" x2="0">${stop(ink('violet', 0.2, 0.3))}${stop(ink(hue, 0.75, 0.85), 1)}</linearGradient>` +
       `<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="-90" cy="90" r="300">${stop(ink(hue, 0.16, 0.26))}${stop(ink(hue, 0), 1)}</radialGradient>` +
       `<linearGradient id="q"><stop offset="${n(clear)}" stop-color="#fff" stop-opacity="0"/><stop offset="${n(Math.min(1, clear + 0.28))}" stop-color="#fff"/></linearGradient>` +
-      `<mask id="o"><rect width="100%" height="100%" fill="url(#q)"/></mask><clipPath id="k">${edge(20, '', 1)}</clipPath>` +
+      `<mask id="o"><rect width="100%" height="100%" fill="url(#q)"/></mask><linearGradient id="r" x2="0" y2="1"><stop offset="${n(low * 0.5)}" stop-color="#fff"/><stop offset="${n(low)}" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="u"><rect width="100%" height="100%" fill="url(#r)"/></mask><clipPath id="k">${edge(20, '', 1)}</clipPath>` +
       `</defs>` +
       edge(20, `fill="${shade(1, 0.2, 0.045, 0.8, 0.68)}"`) +
       edge(20, `fill="url(#t)"`) +
-      `<g clip-path="url(#k)"><svg x="100%" overflow="visible"><rect x="-420" width="420" height="390" fill="url(#g)"/></svg><g mask="url(#o)"><svg x="100%" overflow="visible"><g fill="none" stroke-width="1">${MOTIF[section](hue)}</g></svg></g></g>` +
+      `<g clip-path="url(#k)"><svg x="100%" overflow="visible"><rect x="-420" width="420" height="390" fill="url(#g)"/></svg>${low === 0 ? '' : `<g mask="url(#o)"><g${low < 1 ? ' mask="url(#u)"' : ''}><svg x="100%" overflow="visible"><g fill="none" stroke-width="1">${MOTIF[section](hue)}</g></svg></g></g>`}</g>` +
       edge(20, `fill="none" stroke="url(#e)"`),
   ),
 )

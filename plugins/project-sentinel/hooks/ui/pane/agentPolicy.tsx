@@ -184,6 +184,9 @@ export function agentPolicyPage(kit: Kit, pane: PaneShell, live: LiveModel | und
 // ---------------------------------------------------------------------------
 // Access
 
+/** What a limit is, and how a kind is told. */
+export const ABOUT_ACCESS = 'Only ever less than Claude itself has, and within Claude Code’s own permissions. A kind is told from the agent’s type and the words of its task.'
+
 /**
  * Agents → Access: what one kind of agent may not use, on top of what is hidden from everyone here. An agent starts a
  * fresh context of its own, so a limit holds from the next one it starts and costs the main cache nothing.
@@ -207,14 +210,13 @@ export function agentAccessPage(kit: Kit, x: ExtensionsView | undefined): Render
     })
   }
   const hasTools = x.can.tools && tools.length > 0
-  const bounds = 'Only ever less than Claude itself has, and within Claude Code’s own permissions. A kind is told from the agent’s type and the words of its task.'
   return (
     <Box flexDirection="column">
       {card(kit, {
         key: 'agent-access',
         title: 'What agents may use',
         aside: x.agents.limited.length === 0 ? 'no limits' : `${fmt.plural(x.agents.limited.length, 'kind')} limited`,
-        footer: hasTools ? undefined : bounds,
+        footer: hasTools ? undefined : ABOUT_ACCESS,
         rows: k => [
           x.can.tools ? null : note(k, `Limiting agents needs Claude Code ${x.since.tools} or newer.`, 'access-old', 'warn'),
           row(k, {
@@ -226,7 +228,7 @@ export function agentAccessPage(kit: Kit, x: ExtensionsView | undefined): Render
           x.can.tools && servers.length + tools.length === 0 ? emptyState(k, x.at === null ? 'Reading what Claude Code lists…' : `Nothing optional is offered, so there is nothing to keep from ${label} agents.`, 'access-none') : null,
         ],
       })}
-      {hasTools ? card(kit, { key: 'agent-tools', title: 'Claude Code’s optional tools', aside: `for ${label}`, footer: bounds, rows: k => tools.map(r => switchRow(k, r)) }) : null}
+      {hasTools ? card(kit, { key: 'agent-tools', title: 'Claude Code’s optional tools', aside: `for ${label}`, footer: ABOUT_ACCESS, rows: k => tools.map(r => switchRow(k, r)) }) : null}
     </Box>
   )
 }

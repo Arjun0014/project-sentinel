@@ -19,16 +19,16 @@ import type { Kit } from '../kit'
 import { buttons, callout, card, emptyState, listItem, metrics, note, opener, pair, row, segmented, spaced, stepper, switchControl, textRuns, twoUp } from '../primitives'
 import { G, SVG_COLOR } from '../theme'
 
-const SCOPES: readonly { value: HistoryScope; label: string }[] = [
+export const SCOPES: readonly { value: HistoryScope; label: string }[] = [
   { value: 'context', label: 'This context' },
   { value: 'run', label: 'Run' },
   { value: 'project', label: 'Project' },
   { value: 'all', label: 'All time' },
 ]
 
-const SCOPE_WORDS: Record<HistoryScope, string> = { context: 'this context', run: 'this run', project: 'this project', all: 'any project' }
+export const SCOPE_WORDS: Record<HistoryScope, string> = { context: 'this context', run: 'this run', project: 'this project', all: 'any project' }
 
-const FILTERS: readonly { value: HistoryView['filter']; label: string }[] = [
+export const FILTERS: readonly { value: HistoryView['filter']; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'open', label: 'Not seen' },
   { value: 'cache', label: 'Cache' },
@@ -38,15 +38,15 @@ const FILTERS: readonly { value: HistoryView['filter']; label: string }[] = [
 /** How long retention offers to keep days and contexts. */
 const KEEP_STEPS = [7, 14, 30, 60, 90, 180, 365, 400] as const
 
-const LEVEL_WORD = { confirmed: 'Confirmed', suspected: 'Suspected', unobservable: 'Not observable from here' } as const
+export const LEVEL_WORD = { confirmed: 'Confirmed', suspected: 'Suspected', unobservable: 'Not observable from here' } as const
 
 // ---------------------------------------------------------------------------
 // Incidents
 
-const incidentLook = (i: IncidentView): { glyph: string; tone: Tone } => (i.status !== 'open' ? { glyph: G.ok, tone: 'muted' } : i.severity === 'critical' ? { glyph: G.warn, tone: 'bad' } : { glyph: G.warn, tone: 'warn' })
+export const incidentLook = (i: IncidentView): { glyph: string; tone: Tone } => (i.status !== 'open' ? { glyph: G.ok, tone: 'muted' } : i.severity === 'critical' ? { glyph: G.warn, tone: 'bad' } : { glyph: G.warn, tone: 'warn' })
 
 /** Where it happened: the project's name only when several are in view. */
-const whereOf = (i: IncidentView, isAll: boolean): string => [isAll ? i.where.projectLabel : '', i.where.run === null ? '' : `run ${i.where.run}, session ${i.where.session}`].filter(Boolean).join(' · ')
+export const whereOf = (i: IncidentView, isAll: boolean): string => [isAll ? i.where.projectLabel : '', i.where.run === null ? '' : `run ${i.where.run}, session ${i.where.session}`].filter(Boolean).join(' · ')
 
 /** The evidence in full: what is confirmed, what is suspected, what was ruled out, what no one can see from here. */
 function evidence(k: Kit, i: IncidentView): RenderElement {
@@ -162,7 +162,7 @@ function incidentsCard(kit: Kit, hist: HistoryView): RenderElement {
 // ---------------------------------------------------------------------------
 // Figures
 
-function figuresCard(kit: Kit, hist: HistoryView): RenderElement {
+export function figuresCard(kit: Kit, hist: HistoryView): RenderElement {
   const t = hist.totals!
   const checks = t.checksPassed + t.checksFailed
   return card(kit, {
@@ -186,7 +186,7 @@ function figuresCard(kit: Kit, hist: HistoryView): RenderElement {
 }
 
 /** A context or a run: how each context grew. A project or everything: what each day held. */
-function shapeCard(kit: Kit, hist: HistoryView, threshold: number | null): RenderElement {
+export function shapeCard(kit: Kit, hist: HistoryView, threshold: number | null): RenderElement {
   if (hist.scope === 'context' || hist.scope === 'run') {
     const lines = [...hist.contexts].reverse().map(c => ({ id: c.id, points: c.growth, isCurrent: c.isCurrent }))
     const first = hist.contexts.at(-1)
@@ -221,7 +221,7 @@ function shapeCard(kit: Kit, hist: HistoryView, threshold: number | null): Rende
   })
 }
 
-function causesCard(kit: Kit, hist: HistoryView): RenderElement | null {
+export function causesCard(kit: Kit, hist: HistoryView): RenderElement | null {
   if (hist.causes.length === 0) return null
   return card(kit, {
     key: 'causes',
@@ -237,14 +237,14 @@ function causesCard(kit: Kit, hist: HistoryView): RenderElement | null {
   })
 }
 
-function observationsCard(kit: Kit, hist: HistoryView): RenderElement | null {
+export function observationsCard(kit: Kit, hist: HistoryView): RenderElement | null {
   const tools = hist.costlyTools.map(t => ({ id: `tool-${t.name}`, text: `Loading ${t.name} rebuilt the cache ${t.rebuilt} of ${fmt.plural(t.loads, 'time')}`, advice: 'A fresh context is told to load it early, while the cache is small.' }))
   const list = [...hist.observations, ...tools.slice(0, 4)]
   if (list.length === 0) return null
   return card(kit, { key: 'observations', title: 'Worth a look', rows: k => list.map(o => listItem(k, { key: `seen-${o.id}`, glyph: G.warn, tone: 'warn', text: o.text, detail: o.advice, isWrapped: true })) })
 }
 
-function mixCard(kit: Kit, hist: HistoryView): RenderElement | null {
+export function mixCard(kit: Kit, hist: HistoryView): RenderElement | null {
   if (hist.models.length + hist.extensions.length === 0) return null
   return card(kit, {
     key: 'mix',
@@ -268,7 +268,7 @@ const contextLine = (k: Kit, c: HistoryContextRow): RenderElement =>
     isDim: !c.isCurrent,
   })
 
-function listsCard(kit: Kit, hist: HistoryView): RenderElement | null {
+export function listsCard(kit: Kit, hist: HistoryView): RenderElement | null {
   if (hist.scope === 'all') {
     return card(kit, {
       key: 'projects',
@@ -281,7 +281,7 @@ function listsCard(kit: Kit, hist: HistoryView): RenderElement | null {
 }
 
 /** What Project Sentinel itself cost: measured, in the same record as the rest. */
-function overheadCard(kit: Kit, hist: HistoryView): RenderElement {
+export function overheadCard(kit: Kit, hist: HistoryView): RenderElement {
   const t = hist.totals!
   return card(kit, {
     key: 'overhead',
@@ -302,7 +302,7 @@ function overheadCard(kit: Kit, hist: HistoryView): RenderElement {
 // ---------------------------------------------------------------------------
 // What is kept
 
-function keepCard(kit: Kit, hist: HistoryView): RenderElement {
+export function keepCard(kit: Kit, hist: HistoryView): RenderElement {
   const u = kit.actions.update
   const lower = [...KEEP_STEPS].reverse().find(n => n < hist.keepDays)
   const higher = KEEP_STEPS.find(n => n > hist.keepDays)
@@ -316,6 +316,7 @@ function keepCard(kit: Kit, hist: HistoryView): RenderElement {
         key: 'an-keep',
         label: 'Keep days and contexts for',
         subtitle: 'The totals go on counting what is dropped',
+        isGuide: true,
         control: stepper(k, { key: 'an-keep', display: `${hist.keepDays} days`, onDecrease: lower === undefined ? undefined : () => u(d => void (d.analytics.keepDays = lower)), onIncrease: higher === undefined ? undefined : () => u(d => void (d.analytics.keepDays = higher)) }),
       }),
       hist.exported === null ? null : note(k, hist.exported, 'an-exported'),
@@ -324,7 +325,7 @@ function keepCard(kit: Kit, hist: HistoryView): RenderElement {
             k,
             [
               { key: 'an-export', label: hist.scope === 'all' ? 'Export everything' : 'Export this project', onPress: () => k.actions.historyExport(hist.scope === 'all' ? 'all' : 'project') },
-              { key: 'an-forget', label: hist.scope === 'all' ? 'Delete everything…' : 'Delete this project’s…', onPress: () => k.actions.historyConfirm(hist.scope === 'all' ? 'all' : 'project') },
+              { key: 'an-forget', label: hist.scope === 'all' ? 'Delete everything…' : 'Delete this project’s…', isDanger: true, onPress: () => k.actions.historyConfirm(hist.scope === 'all' ? 'all' : 'project') },
             ],
             'an-actions',
           )

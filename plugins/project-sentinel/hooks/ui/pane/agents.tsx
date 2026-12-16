@@ -33,36 +33,54 @@ export const AGENT_LOOK: Record<string, { glyph: string; tone: Tone; word: strin
   gone: { glyph: G.ring, tone: 'muted', word: 'No longer listed' },
 }
 
-const look = (status: string) => AGENT_LOOK[status] ?? { glyph: G.ring, tone: 'muted' as Tone, word: status }
+export const look = (status: string) => AGENT_LOOK[status] ?? { glyph: G.ring, tone: 'muted' as Tone, word: status }
 
-const isAliveRow = (a: AgentRowView): boolean => a.status === 'running' || a.status === 'starting' || a.status === 'pending' || a.status === 'waiting' || a.status === 'idle'
+export const isAliveRow = (a: AgentRowView): boolean => a.status === 'running' || a.status === 'starting' || a.status === 'pending' || a.status === 'waiting' || a.status === 'idle'
 
 const isOpen = (ops: OpsView, id: string): boolean => ops.ui.expanded.includes(id)
 
 /** "12s ago", "3m ago": when an agent last made a call or a request. */
-const agoText = (at: number | null, now: number): string | null => (at === null ? null : now - at < 5_000 ? 'just now' : `${fmt.countdown(Math.max(0, now - at)).replace('<1m', `${Math.round((now - at) / 1000)}s`)} ago`)
+export const agoText = (at: number | null, now: number): string | null => (at === null ? null : now - at < 5_000 ? 'just now' : `${fmt.countdown(Math.max(0, now - at)).replace('<1m', `${Math.round((now - at) / 1000)}s`)} ago`)
+
+/** What an agent's lines say: observed, never estimated. */
+export function agentWords(k: Kit, a: AgentRowView): { name: string; about: string | null; right: string; now: string | null; compacted: string | null; facts: string; origin: string } {
+  const elapsed = a.startedAt === null ? null : fmt.duration((a.endedAt ?? k.now) - a.startedAt)
+  const name = a.name ?? (a.description || a.type)
+  const ago = agoText(a.activeAt, k.now)
+  return {
+    name,
+    about: a.name !== null && a.description !== '' ? a.description : a.type !== name ? a.type : null,
+    right: spaced(k, [look(a.status).word, elapsed]),
+    // What it is doing now, when it last did anything, and how much.
+    now: isAliveRow(a) ? spaced(k, [a.activity ?? (a.calls === 0 ? 'No calls yet' : null), ago === null ? null : `last call ${ago}`, fmt.plural(a.calls, 'call')]) : (a.result ?? null),
+    // Its own context compacts natively when its window fills.
+    compacted: a.compactions === 0 ? null : `Compacted its own context ${a.compactions === 1 ? 'once' : `${a.compactions}×`}${a.compactedAt === null ? '' : `, last ${agoText(a.compactedAt, k.now) ?? ''}`}${a.compactedTo === null ? '' : ` (to ${fmt.tokens(a.compactedTo)} tokens)`}`,
+    facts: spaced(k, [a.type, a.model === null ? 'model not known' : a.model, a.effort === null ? null : `${a.effort} effort`, a.tokens === null ? null : `context ${fmt.tokens(a.tokens)} after ${fmt.plural(a.requests, 'request')}`, a.isBackground === null ? null : a.isBackground ? 'background' : 'foreground', a.isFork ? 'fork' : null, a.isTeammate ? 'teammate' : null]),
+    origin: spaced(k, [
+      a.workflow !== null ? `workflow ${a.workflow.runId}, agent ${a.workflow.index}` : a.parentId === null ? 'started by the main conversation' : `started by ${a.parentId}`,
+      a.startedAt === null ? 'started before a reload' : `started ${fmt.clock(a.startedAt)}`,
+      a.isListed ? 'listed by Claude Code' : a.workflow !== null ? "a workflow's agents are not in Claude Code's list" : null,
+      a.source === 'hook' ? 'known from Claude Code’s SubagentStart (its spawn was not seen here)' : null,
+    ]),
+  }
+}
 
 /** One agent: its line, what it is doing, its own plan, its details, Stop and Message. */
 function agentBlock(k: Kit, ops: OpsView, a: AgentRowView, depth: number): RenderElement {
   const { Box, Input, Text } = k.ui
   const l = look(a.status)
   const alive = isAliveRow(a)
-  const elapsed = a.startedAt === null ? null : fmt.duration((a.endedAt ?? k.now) - a.startedAt)
-  const name = a.name ?? (a.description || a.type)
   const isMessaging = ops.ui.messaging === a.id
   const gap = isNative(k) ? 1 : 0
-  // What it is doing now, when it last did anything, and how much: observed, never estimated.
-  const now = alive ? spaced(k, [a.activity ?? (a.calls === 0 ? 'No calls yet' : null), agoText(a.activeAt, k.now) === null ? null : `last call ${agoText(a.activeAt, k.now)}`, fmt.plural(a.calls, 'call')]) : (a.result ?? null)
-  // Its own context compacts natively when its window fills.
-  const compacted = a.compactions === 0 ? null : `Compacted its own context ${a.compactions === 1 ? 'once' : `${a.compactions}×`}${a.compactedAt === null ? '' : `, last ${agoText(a.compactedAt, k.now) ?? ''}`}${a.compactedTo === null ? '' : ` (to ${fmt.tokens(a.compactedTo)} tokens)`}`
+  const { name, about, right, now, compacted, facts, origin } = agentWords(k, a)
   return (
     <Box key={`agent-${a.id}`} flexDirection="column" rowGap={gap} marginLeft={Math.min(3, depth) * 2}>
       {listItem(k, {
         key: `agent-${a.id}-line`,
         glyph: l.glyph,
         tone: l.tone,
-        text: spaced(k, [name, a.name !== null && a.description !== '' ? a.description : a.type !== name ? a.type : null]),
-        right: spaced(k, [l.word, elapsed]),
+        text: spaced(k, [name, about]),
+        right,
         rightTone: a.isFailed ? 'bad' : l.tone === 'info' ? 'info' : 'muted',
         detail: now,
         isDim: !alive,
@@ -88,14 +106,9 @@ function agentBlock(k: Kit, ops: OpsView, a: AgentRowView, depth: number): Rende
       )}
       {isOpen(ops, a.id) ? (
         <Box key={`agent-${a.id}-details`} marginLeft={3} flexDirection="column">
-          <Text dimColor wrap="wrap">{spaced(k, [a.type, a.model === null ? 'model not known' : a.model, a.effort === null ? null : `${a.effort} effort`, a.tokens === null ? null : `context ${fmt.tokens(a.tokens)} after ${fmt.plural(a.requests, 'request')}`, a.isBackground === null ? null : a.isBackground ? 'background' : 'foreground', a.isFork ? 'fork' : null, a.isTeammate ? 'teammate' : null])}</Text>
+          <Text dimColor wrap="wrap">{facts}</Text>
           <Text dimColor wrap="wrap">
-            {spaced(k, [
-              a.workflow !== null ? `workflow ${a.workflow.runId}, agent ${a.workflow.index}` : a.parentId === null ? 'started by the main conversation' : `started by ${a.parentId}`,
-              a.startedAt === null ? 'started before a reload' : `started ${fmt.clock(a.startedAt)}`,
-              a.isListed ? 'listed by Claude Code' : a.workflow !== null ? "a workflow's agents are not in Claude Code's list" : null,
-              a.source === 'hook' ? 'known from Claude Code’s SubagentStart (its spawn was not seen here)' : null,
-            ])}
+            {origin}
           </Text>
           {a.result === null ? null : <Text wrap="wrap">{a.result}</Text>}
           {a.recent.map((c, i) => listItem(k, { key: `agent-${a.id}-call-${i}`, glyph: c.status === 'running' ? G.run : c.status === 'ok' ? G.ok : G.fail, tone: c.status === 'running' ? 'info' : c.status === 'ok' ? 'muted' : 'bad', text: c.label, isDim: c.status === 'ok' }))}
@@ -173,6 +186,8 @@ export function hierarchyOf(rows: readonly AgentRowView[]): Entry[] {
   return out
 }
 
+export const WORKFLOW_NOTE = "Its agents, from their spawns and their own calls (Claude Code does not list a workflow's agents)"
+
 function entries(k: Kit, ops: OpsView, list: readonly Entry[]): RenderElement[] {
   const out: RenderElement[] = []
   for (const e of list) {
@@ -188,13 +203,17 @@ function entries(k: Kit, ops: OpsView, list: readonly Entry[]): RenderElement[] 
         tone: done === e.rows.length ? 'muted' : 'info',
         text: `Workflow ${e.runId}`,
         right: `${done} of ${fmt.plural(e.rows.length, 'agent')} ended`,
-        detail: "Its agents, from their spawns and their own calls (Claude Code does not list a workflow's agents)",
+        detail: WORKFLOW_NOTE,
       }),
     )
     for (const r of e.rows) out.push(agentBlock(k, ops, r, 1))
   }
   return out
 }
+
+/** What the page rests on, and what it leaves out. */
+export const ABOUT_AGENTS =
+  'As Claude Code reports them: status from its agent list and its SubagentStart/Stop hooks, activity from each agent’s own calls. Stop, Message and Resume are its TaskStop and SendMessage, offered where it takes them. Each subagent has its own context and compacts it itself; Autopilot never clears or compacts one. No progress is estimated, and Claude Code reports no cost per agent.'
 
 export function agentsPage(kit: Kit, ops: OpsView | undefined): RenderElement {
   const { Box } = kit.ui
@@ -222,7 +241,7 @@ export function agentsPage(kit: Kit, ops: OpsView | undefined): RenderElement {
             aside: 'last 10 minutes',
             rows: k => entries(k, ops, hierarchyOf(ended)),
           })}
-      {note(kit, 'As Claude Code reports them: status from its agent list and its SubagentStart/Stop hooks, activity from each agent’s own calls. Stop, Message and Resume are its TaskStop and SendMessage, offered where it takes them. Each subagent has its own context and compacts it itself; Autopilot never clears or compacts one. No progress is estimated, and Claude Code reports no cost per agent.', 'agents-footer')}
+      {note(kit, ABOUT_AGENTS, 'agents-footer')}
     </Box>
   )
 }

@@ -20,9 +20,9 @@ import { G, clockGlyph } from '../theme'
 /** The idle limits Keep warm offers, in minutes. */
 const IDLE_STEPS = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 420, 480] as const
 
-const LIFETIME: Record<string, string> = { '5m': '5-minute', '1h': '1-hour' }
+export const LIFETIME: Record<string, string> = { '5m': '5-minute', '1h': '1-hour' }
 
-const SOURCE: Record<string, string> = { engine: 'as Claude Code reports it', config: 'as Claude Code is configured', observed: 'observed', probe: 'learned by Keep warm', stored: 'learned earlier', plan: 'the plan’s default' }
+export const SOURCE: Record<string, string> = { engine: 'as Claude Code reports it', config: 'as Claude Code is configured', observed: 'observed', probe: 'learned by Keep warm', stored: 'learned earlier', plan: 'the plan’s default' }
 
 /** The cache's state in one line, with the tone it needs. */
 export function cacheState(cache: CacheView, now: number): { glyph: string; text: string; tone: Tone; fraction: number | null } {
@@ -132,7 +132,7 @@ function keepWarmRows(k: Kit, cache: CacheView): RenderElement[] {
  * (wrapping, under it) how sure the cause is and what would avoid it. A cause is stated only as far
  * as the evidence goes: proven, likely, or unknown; nothing is put on the server without evidence.
  */
-function missItem(kit: Kit, m: CacheMissView, i: number): RenderElement {
+export function missItem(kit: Kit, m: CacheMissView, i: number): RenderElement {
   const { Box } = kit.ui
   const size = m.isPartial ? `partial · re-sent ${fmt.tokens(m.recached)}, read ${fmt.tokens(m.read)}` : `full · re-sent ${fmt.tokens(m.recached)}`
   return (
@@ -173,86 +173,102 @@ export function missWords(m: Pick<CacheMissView, 'label' | 'detail' | 'certainty
   return [sentence(`${lead}${bare}`), m.verdict?.advice ?? m.advice].filter(s => s !== '').join(' ')
 }
 
-export function cacheCards(kit: Kit, cache: CacheView, settings: { keepWarm: boolean; maxIdleMinutes: number; guardModelSwitch: boolean; stablePolicies: boolean }): RenderElement[] {
-  const u = kit.actions.update
-  const state = cacheState(cache, kit.now)
+type CacheSettings = { keepWarm: boolean; maxIdleMinutes: number; guardModelSwitch: boolean; stablePolicies: boolean }
+
+/** Keep warm's switch, with what it is doing; how long it goes on; and the two protections: each a row. */
+export function cacheRows(k: Kit, cache: CacheView, settings: CacheSettings): { keep: RenderElement; idle: RenderElement; guard: RenderElement; stable: RenderElement } {
+  const u = k.actions.update
   const kw = keepWarmStatus(cache)
   const idle = settings.maxIdleMinutes
   const lower = [...IDLE_STEPS].reverse().find(m => m < idle)
   const higher = IDLE_STEPS.find(m => m > idle)
-  const lifetime = cache.ttl === null ? 'Lifetime not known yet' : `${LIFETIME[cache.ttl]} cache · ${SOURCE[cache.ttlSource ?? 'observed'] ?? 'observed'}`
-  const hit = cache.hitRatio === null ? null : `${Math.round(cache.hitRatio * 100)}% read from cache`
-  const preventable = cache.misses.filter(m => m.kind === 'preventable').length
+  const isCapped = cache.ttl === '5m' && idle > 45
+  return {
+    keep: row(k, {
+      key: 'cache-keep',
+      label: 'Keep warm while you are away',
+      subtitle: kw.text,
+      subtitleTone: kw.tone,
+      control: switchControl(k, { key: 'cache-keep', isOn: settings.keepWarm, onPress: () => u(d => void (d.cache.keepWarm = !d.cache.keepWarm)) }),
+    }),
+    idle: row(k, {
+      key: 'cache-idle',
+      label: 'Stop after',
+      subtitle: isCapped ? 'The 5-minute cache stops at 45 min: refreshing longer costs more' : 'Of idle time, if you have not come back',
+      isGuide: !isCapped,
+      control: stepper(k, {
+        key: 'cache-idle',
+        display: fmt.minutes(idle),
+        onDecrease: lower === undefined ? undefined : () => u(d => void (d.cache.maxIdleMinutes = lower)),
+        onIncrease: higher === undefined ? undefined : () => u(d => void (d.cache.maxIdleMinutes = higher)),
+      }),
+    }),
+    guard: row(k, {
+      key: 'cache-guard',
+      label: 'Ask before a model switch',
+      subtitle: 'When it would re-send 100k+ cached tokens',
+      control: switchControl(k, { key: 'cache-guard', isOn: settings.guardModelSwitch, onPress: () => u(d => void (d.cache.guardModelSwitch = !d.cache.guardModelSwitch)) }),
+    }),
+    stable: row(k, {
+      key: 'cache-stable',
+      label: 'Keep policies stable',
+      subtitle: cache.policies.isHolding && settings.stablePolicies ? 'Holding: setting changes reach Claude as notes' : 'While the cache is warm, setting changes reach Claude as notes',
+      control: switchControl(k, { key: 'cache-stable', isOn: settings.stablePolicies, onPress: () => u(d => void (d.cache.stablePolicies = !d.cache.stablePolicies)) }),
+    }),
+  }
+}
 
-  const out: RenderElement[] = [
+/** The lifetime in words, and how it is known. */
+export const lifetimeWords = (cache: CacheView): string => (cache.ttl === null ? 'Lifetime not known yet' : `${LIFETIME[cache.ttl]} cache · ${SOURCE[cache.ttlSource ?? 'observed'] ?? 'observed'}`)
+
+/** The recent rebuilds, each with its cause; null with none. */
+export function healthCard(kit: Kit, cache: CacheView): RenderElement | null {
+  if (cache.misses.length === 0) return null
+  const preventable = cache.misses.filter(m => m.kind === 'preventable').length
+  return card(kit, {
+    key: 'cache-health',
+    title: 'Cache health',
+    aside: preventable > 0 ? `${fmt.plural(cache.misses.length, 'rebuild')} · ${preventable} preventable` : fmt.plural(cache.misses.length, 'rebuild'),
+    rows: k => cache.misses.slice(0, 4).map((m, i) => missItem(k, m, i)),
+  })
+}
+
+export function cacheCards(kit: Kit, cache: CacheView, settings: CacheSettings): RenderElement[] {
+  const state = cacheState(cache, kit.now)
+  const hit = cache.hitRatio === null ? null : `${Math.round(cache.hitRatio * 100)}% read from cache`
+  const health = healthCard(kit, cache)
+  return [
     card(kit, {
       key: 'cache',
       title: 'Cache',
-      aside: cache.warmth === 'none' ? 'Nothing cached yet' : lifetime,
-      footer: cache.warmth === 'none' ? undefined : 'The expiry, the hit ratio and the causes are derived from the tokens Claude Code reports.',
-      rows: k => [
-        cache.warmth === 'none'
-          ? null
-          : textRuns(k, 'cache-state', [
-              { text: `${state.glyph} `, tone: state.tone === 'normal' ? 'info' : state.tone },
-              { text: state.text, isBold: cache.warmth === 'warm', tone: cache.warmth === 'warm' ? 'normal' : 'muted' },
-            ]),
-        cache.warmth === 'none'
-          ? null
-          : meterBar(k, { key: 'cache-left', fraction: state.fraction ?? 0, tone: cache.warmth === 'warm' ? 'info' : 'muted', width: k.columns, alt: state.text }),
-        cache.warmth === 'none' ? null : pair(k, { key: 'cache-under', left: `${fmt.tokens(cache.cachedTokens)} tokens cached · ${fmt.plural(cache.requests, 'request')}`, right: hit ?? undefined }),
-        cache.native === null ? null : note(k, nativeLine(cache.native, kit.now), 'cache-native', cache.native.agrees === false ? 'warn' : 'muted'),
-        (cache.warmth === 'none' ? (_k: Kit, _key: string, el: RenderElement) => el : apart)(
-          k,
-          'cache-keep',
-          row(k, {
-            key: 'cache-keep',
-            label: 'Keep warm while you are away',
-            subtitle: kw.text,
-            subtitleTone: kw.tone,
-            control: switchControl(k, { key: 'cache-keep', isOn: settings.keepWarm, onPress: () => u(d => void (d.cache.keepWarm = !d.cache.keepWarm)) }),
-          }),
-        ),
-        ...(settings.keepWarm ? keepWarmRows(k, cache) : []),
-        settings.keepWarm &&
-          row(k, {
-            key: 'cache-idle',
-            label: 'Stop after',
-            subtitle: cache.ttl === '5m' && idle > 45 ? 'The 5-minute cache stops at 45 min: refreshing longer costs more' : 'Of idle time, if you have not come back',
-            control: stepper(k, {
-              key: 'cache-idle',
-              display: fmt.minutes(idle),
-              onDecrease: lower === undefined ? undefined : () => u(d => void (d.cache.maxIdleMinutes = lower)),
-              onIncrease: higher === undefined ? undefined : () => u(d => void (d.cache.maxIdleMinutes = higher)),
-            }),
-          }),
-        row(k, {
-          key: 'cache-guard',
-          label: 'Ask before a model switch',
-          subtitle: 'When it would re-send 100k+ cached tokens',
-          control: switchControl(k, { key: 'cache-guard', isOn: settings.guardModelSwitch, onPress: () => u(d => void (d.cache.guardModelSwitch = !d.cache.guardModelSwitch)) }),
-        }),
-        row(k, {
-          key: 'cache-stable',
-          label: 'Keep policies stable',
-          subtitle: cache.policies.isHolding && settings.stablePolicies ? 'Holding: setting changes reach Claude as notes' : 'While the cache is warm, setting changes reach Claude as notes',
-          control: switchControl(k, { key: 'cache-stable', isOn: settings.stablePolicies, onPress: () => u(d => void (d.cache.stablePolicies = !d.cache.stablePolicies)) }),
-        }),
-      ],
+      aside: cache.warmth === 'none' ? 'Nothing cached yet' : lifetimeWords(cache),
+      footer: cache.warmth === 'none' ? undefined : DERIVED,
+      rows: k => {
+        const r = cacheRows(k, cache, settings)
+        return [
+          cache.warmth === 'none'
+            ? null
+            : textRuns(k, 'cache-state', [
+                { text: `${state.glyph} `, tone: state.tone === 'normal' ? 'info' : state.tone },
+                { text: state.text, isBold: cache.warmth === 'warm', tone: cache.warmth === 'warm' ? 'normal' : 'muted' },
+              ]),
+          cache.warmth === 'none' ? null : meterBar(k, { key: 'cache-left', fraction: state.fraction ?? 0, tone: cache.warmth === 'warm' ? 'info' : 'muted', width: k.columns, alt: state.text }),
+          cache.warmth === 'none' ? null : pair(k, { key: 'cache-under', left: `${fmt.tokens(cache.cachedTokens)} tokens cached · ${fmt.plural(cache.requests, 'request')}`, right: hit ?? undefined }),
+          cache.native === null ? null : note(k, nativeLine(cache.native, kit.now), 'cache-native', cache.native.agrees === false ? 'warn' : 'muted'),
+          cache.warmth === 'none' ? r.keep : apart(k, 'cache-keep', r.keep),
+          ...(settings.keepWarm ? keepWarmRows(k, cache) : []),
+          settings.keepWarm && r.idle,
+          r.guard,
+          r.stable,
+        ]
+      },
     }),
+    ...(health === null ? [] : [health]),
   ]
-  if (cache.misses.length > 0) {
-    out.push(
-      card(kit, {
-        key: 'cache-health',
-        title: 'Cache health',
-          aside: preventable > 0 ? `${fmt.plural(cache.misses.length, 'rebuild')} · ${preventable} preventable` : fmt.plural(cache.misses.length, 'rebuild'),
-        rows: k => cache.misses.slice(0, 4).map((m, i) => missItem(k, m, i)),
-      }),
-    )
-  }
-  return out
 }
+
+/** What the cache's figures rest on. */
+export const DERIVED = 'The expiry, the hit ratio and the causes are derived from the tokens Claude Code reports.'
 
 /** The sizes the Cold Resume Guard's threshold steps through, in tokens. */
 const COLD_STEPS = [20_000, 50_000, 100_000, 150_000, 200_000, 300_000, 400_000, 500_000, 750_000, 1_000_000, 1_500_000, 2_000_000] as const
@@ -282,6 +298,7 @@ export function coldResumeCard(kit: Kit, cold: ColdResumeView, cache: CacheView,
     key: 'cold-resume',
     title: 'Cold Resume Guard',
     aside: settings.coldResume ? `Asks above ${fmt.tokens(at)}` : 'Off',
+    asideTone: cold.isArmed && settings.coldResume ? 'warn' : 'muted',
     footer: 'Asks in Claude Code’s own dialog before the message goes: Continue, Start fresh (only when Ready to resume is ready), Compact first (it reads the context once), or Cancel (your message comes back). Never while Claude works.',
     rows: k => [
       row(k, {
@@ -296,6 +313,7 @@ export function coldResumeCard(kit: Kit, cold: ColdResumeView, cache: CacheView,
           key: 'cold-at',
           label: 'Warn above',
           subtitle: 'Tokens of earlier context a message would re-read',
+          isGuide: true,
           control: stepper(k, {
             key: 'cold-at',
             display: fmt.tokens(at),

@@ -10,10 +10,10 @@ import type { ActivityItemView, ActivityView, AttentionView, ChangeGroupView, Fi
 import * as fmt from '../../core/format'
 import { JOURNAL_FILTERS } from '../../features/journal'
 import type { Kit } from '../kit'
-import { buttons, card, clip, diffSquares, emptyState, isNative, legend, listItem, note, picker, row, segmented, timelineStrip, twoUp } from '../primitives'
+import { type Control, buttons, card, clip, diffSquares, emptyState, isNative, legend, listItem, note, picker, row, segmented, timelineStrip, twoUp } from '../primitives'
 import { G, SVG_COLOR, TIMELINE } from '../theme'
 
-const CALL_STATUS: Record<string, { glyph: string; tone: Tone }> = {
+export const CALL_STATUS: Record<string, { glyph: string; tone: Tone }> = {
   running: { glyph: G.run, tone: 'info' },
   ok: { glyph: G.ok, tone: 'good' },
   error: { glyph: G.fail, tone: 'bad' },
@@ -27,7 +27,7 @@ const elapsed = (kit: Kit, since: number): string => fmt.duration(Math.max(0, ki
 // This turn
 
 /** The legend under a turn's time strip: the kinds of work that appear in it. */
-function timelineLegend(kit: Kit, timeline: TurnTimelineView): RenderElement {
+export function timelineLegend(kit: Kit, timeline: TurnTimelineView): RenderElement {
   const kinds = (['read', 'edit', 'run', 'check', 'web', 'agent', 'other'] as const).filter(kind => timeline.spans.some(s => s.kind === kind))
   // Two kinds drawn alike are one entry.
   const items = kinds.map(kind => ({ label: TIMELINE[kind].label, color: TIMELINE[kind].key, svg: TIMELINE[kind].svg })).filter((x, i, all) => all.findIndex(y => y.label === x.label) === i)
@@ -69,56 +69,64 @@ function turnCard(kit: Kit, view: ActivityView): RenderElement {
 // ---------------------------------------------------------------------------
 // The journal
 
-const TYPE_GLYPH: Record<JournalEntryView['type'], string> = { work: G.arrow, check: G.ok, problem: G.fail, agent: G.ring, task: G.wait, service: G.dot, milestone: G.square, handoff: G.chevron, cache: G.warn, decision: G.ring, security: G.warn, settings: G.mid }
-const OUTCOME_TONE: Record<JournalEntryView['outcome'], Tone> = { good: 'good', bad: 'bad', warn: 'warn', none: 'muted' }
+export const TYPE_GLYPH: Record<JournalEntryView['type'], string> = { work: G.arrow, check: G.ok, problem: G.fail, agent: G.ring, task: G.wait, service: G.dot, milestone: G.square, handoff: G.chevron, cache: G.warn, decision: G.ring, security: G.warn, settings: G.mid }
+export const OUTCOME_TONE: Record<JournalEntryView['outcome'], Tone> = { good: 'good', bad: 'bad', warn: 'warn', none: 'muted' }
+
+/** What an entry of the journal says: its mark, its title, the words under it. */
+export function entryWords(e: JournalEntryView): { glyph: string; tone: Tone; title: string; detail: string } {
+  const files = e.type === 'work' && (e.files?.length ?? 0) > 1 ? e.files!.map(f => f.split('/').pop() ?? f).join(', ') : null
+  return {
+    glyph: e.outcome === 'bad' ? G.fail : e.outcome === 'warn' ? G.warn : e.outcome === 'good' && e.type !== 'milestone' ? G.ok : TYPE_GLYPH[e.type],
+    tone: OUTCOME_TONE[e.outcome],
+    title: `${e.title}${e.n > 1 && e.type !== 'work' ? ` ${e.n} times` : ''}`,
+    detail: [e.agent, files, e.detail, e.type === 'milestone' || e.milestone === null ? null : `for “${e.milestone}”`].filter((x): x is string => x !== null).join(' · '),
+  }
+}
 
 function entryRow(kit: Kit, e: JournalEntryView): RenderElement {
-  const glyph = e.outcome === 'bad' ? G.fail : e.outcome === 'warn' ? G.warn : e.outcome === 'good' && e.type !== 'milestone' ? G.ok : TYPE_GLYPH[e.type]
-  const files = e.type === 'work' && (e.files?.length ?? 0) > 1 ? e.files!.map(f => f.split('/').pop() ?? f).join(', ') : null
-  return listItem(kit, {
-    key: `entry-${e.id}`,
-    glyph,
-    tone: OUTCOME_TONE[e.outcome],
-    text: `${e.title}${e.n > 1 && e.type !== 'work' ? ` ${e.n} times` : ''}`,
-    detail: [e.agent, files, e.detail, e.type === 'milestone' || e.milestone === null ? null : `for “${e.milestone}”`].filter((x): x is string => x !== null).join(' · '),
-    right: fmt.clock(e.until),
-    isDim: e.outcome === 'none' && e.type !== 'work',
-  })
+  const w = entryWords(e)
+  return listItem(kit, { key: `entry-${e.id}`, glyph: w.glyph, tone: w.tone, text: w.title, detail: w.detail, right: fmt.clock(e.until), isDim: e.outcome === 'none' && e.type !== 'work' })
+}
+
+type Journal = RuntimeView['journal']
+/** The journal's choices, as many as make a difference: what is shown, from which contexts, by whom, for which milestone. */
+export function journalChoices(k: Kit, j: Journal): { key: string; label: string; control: Control }[] {
+  const q = j.query
+  const set = k.actions.journalQuery
+  if (j.total === 0) return []
+  return [
+    { key: 'journal-filter', label: 'Show', control: picker(k, { key: 'journal-filter', value: q.filter, options: JOURNAL_FILTERS.map(f => ({ value: f.id, label: f.label })), onSelect: v => set({ filter: v as JournalFilter }) }) },
+    ...(j.session > 1 ? [{ key: 'journal-scope', label: 'From', control: segmented(k, { key: 'journal-scope', value: q.scope, options: [{ value: 'run', label: 'The whole run' }, { value: 'context', label: 'This context' }], onSelect: v => set({ scope: v === 'context' ? 'context' : 'run' }) }) }] : []),
+    ...(j.agents.length > 0
+      ? [{ key: 'journal-who', label: 'By', control: picker(k, { key: 'journal-who', value: q.agent ?? '*', options: [{ value: '*', label: 'Everyone' }, { value: 'main', label: 'Claude itself' }, ...j.agents.map(a => ({ value: a, label: a }))], onSelect: v => set({ agent: v === '*' ? null : v }) }) }]
+      : []),
+    ...(j.milestones.length > 1
+      ? [{ key: 'journal-for', label: 'For', control: picker(k, { key: 'journal-for', value: q.milestone ?? '*', options: [{ value: '*', label: 'Every milestone' }, ...j.milestones.map(m => ({ value: m, label: m }))], onSelect: v => set({ milestone: v === '*' ? null : v }) }) }]
+      : []),
+  ]
+}
+
+export const ABOUT_JOURNAL = 'Grouped by rules from what Claude Code reported, kept with the run. Every single call is in the tool log.'
+
+/** With nothing to list: why, and the way back to all of it where a choice hides it. */
+export function journalEmpty(k: Kit, j: Journal): RenderElement[] {
+  const q = j.query
+  const isNarrowed = j.total > 0 && (q.filter !== 'all' || q.agent !== null || q.milestone !== null || q.scope !== 'run')
+  const all = isNarrowed ? buttons(k, [{ key: 'journal-all', label: 'Show everything', onPress: () => k.actions.journalQuery({ filter: 'all', scope: 'run', agent: null, milestone: null }) }], 'journal-actions') : null
+  return [emptyState(k, isNarrowed ? 'Nothing of that kind in this run.' : 'Nothing yet. Work, checks and handoffs show here as they happen.', 'journal-empty'), ...(all === null ? [] : [all])]
 }
 
 function journalCard(kit: Kit, view: RuntimeView): RenderElement {
   const { Text } = kit.ui
   const j = view.journal
-  const q = j.query
-  const set = kit.actions.journalQuery
-  const isNarrowed = q.filter !== 'all' || q.agent !== null || q.milestone !== null || q.scope !== 'run'
   return card(kit, {
     key: 'journal',
     title: 'What happened',
     aside: j.total === 0 ? undefined : fmt.plural(j.entries.length + j.more, 'entry', 'entries'),
-    footer: 'Grouped by rules from what Claude Code reported, kept with the run. Every single call is in the tool log.',
+    footer: ABOUT_JOURNAL,
     rows: k => {
-      const out: (RenderElement | null)[] = []
-      if (j.total > 0) {
-        out.push(row(k, { key: 'journal-filter', label: 'Show', control: picker(k, { key: 'journal-filter', value: q.filter, options: JOURNAL_FILTERS.map(f => ({ value: f.id, label: f.label })), onSelect: v => set({ filter: v as JournalFilter }) }) }))
-        if (j.session > 1)
-          out.push(
-            row(k, {
-              key: 'journal-scope',
-              label: 'From',
-              control: segmented(k, { key: 'journal-scope', value: q.scope, options: [{ value: 'run', label: 'The whole run' }, { value: 'context', label: 'This context' }], onSelect: v => set({ scope: v === 'context' ? 'context' : 'run' }) }),
-            }),
-          )
-        if (j.agents.length > 0)
-          out.push(row(k, { key: 'journal-who', label: 'By', control: picker(k, { key: 'journal-who', value: q.agent ?? '*', options: [{ value: '*', label: 'Everyone' }, { value: 'main', label: 'Claude itself' }, ...j.agents.map(a => ({ value: a, label: a }))], onSelect: v => set({ agent: v === '*' ? null : v }) }) }))
-        if (j.milestones.length > 1)
-          out.push(row(k, { key: 'journal-for', label: 'For', control: picker(k, { key: 'journal-for', value: q.milestone ?? '*', options: [{ value: '*', label: 'Every milestone' }, ...j.milestones.map(m => ({ value: m, label: m }))], onSelect: v => set({ milestone: v === '*' ? null : v }) }) }))
-      }
-      if (j.entries.length === 0) {
-        out.push(emptyState(k, isNarrowed && j.total > 0 ? 'Nothing of that kind in this run.' : 'Nothing yet. Work, checks and handoffs show here as they happen.', 'journal-empty'))
-        if (isNarrowed && j.total > 0) out.push(buttons(k, [{ key: 'journal-all', label: 'Show everything', onPress: () => set({ filter: 'all', scope: 'run', agent: null, milestone: null }) }], 'journal-actions'))
-        return out
-      }
+      const out: RenderElement[] = journalChoices(k, j).map(c => row(k, c))
+      if (j.entries.length === 0) return [...out, ...journalEmpty(k, j)]
       let session = -1
       for (const e of j.entries) {
         if (e.session !== session && j.session > 1) {
@@ -140,7 +148,7 @@ function journalCard(kit: Kit, view: RuntimeView): RenderElement {
 // ---------------------------------------------------------------------------
 // Attention
 
-function attentionRow(kit: Kit, a: AttentionView): RenderElement {
+export function attentionRow(kit: Kit, a: AttentionView): RenderElement {
   const tried = a.attempts > 1 ? `tried ${a.attempts}×` : null
   const detail = [a.reason, tried].filter((x): x is string => x !== null && x !== '').join(' · ')
   switch (a.kind) {
@@ -162,14 +170,18 @@ function attentionRow(kit: Kit, a: AttentionView): RenderElement {
   }
 }
 
-function attentionCard(kit: Kit, view: ActivityView): RenderElement | null {
+/** How many of them still ask for a look. */
+export const openAttention = (view: ActivityView): number => view.attention.filter(a => (a.kind === 'failed' && a.state === 'unresolved') || a.kind === 'blocked' || a.kind === 'held' || a.kind === 'stale').length
+
+export function attentionCard(kit: Kit, view: ActivityView): RenderElement | null {
   if (view.attention.length === 0) return null
-  const open = view.attention.filter(a => (a.kind === 'failed' && a.state === 'unresolved') || a.kind === 'blocked' || a.kind === 'held' || a.kind === 'stale').length
+  const open = openAttention(view)
   const running = view.attention.filter(a => a.kind === 'running').length
   return card(kit, {
     key: 'attention',
     title: 'Attention',
     aside: open > 0 ? `${open} open` : running > 0 ? `${running} still running` : 'all clear',
+    asideTone: open > 0 ? 'warn' : running > 0 ? 'info' : 'good',
     rows: k => [
       ...view.attention.map(a => attentionRow(k, a)),
       // Stale verification is accepted where the milestones are.
@@ -183,7 +195,7 @@ function attentionCard(kit: Kit, view: ActivityView): RenderElement | null {
 // ---------------------------------------------------------------------------
 // Changes
 
-function changeNote(f: FileChangeView): { text: string; tone: Tone }[] {
+export function changeNote(f: FileChangeView): { text: string; tone: Tone }[] {
   if (f.isDeleted) return [{ text: 'deleted', tone: 'muted' }]
   if (!f.hasDiff) return [{ text: f.isCreated ? 'new · diff unavailable' : 'diff unavailable', tone: 'muted' }]
   const counts: { text: string; tone: Tone }[] = [{ text: `+${f.added}`, tone: 'good' }]
@@ -296,7 +308,7 @@ function callItem(kit: Kit, item: ActivityItemView): RenderElement {
   })
 }
 
-const LOG_FILTERS: readonly { value: ActivityView['log']['status']; label: string }[] = [
+export const LOG_FILTERS: readonly { value: ActivityView['log']['status']; label: string }[] = [
   { value: 'all', label: 'All' },
   { value: 'trouble', label: 'Failed' },
   { value: 'shell', label: 'Commands' },
