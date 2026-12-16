@@ -29,10 +29,22 @@ public declarations only. macOS, Linux and remote sessions were not run: see eac
 | `mcp.connect` (holding a server back) | before 2.1.289 | Documented | Documented | Seen (the event) | Holding MCP servers for a pack | n/a |
 | `settings.read` (answering a read) | before 2.1.289 | Documented | Documented | Documented | Skill visibility for a project, without writing settings files | n/a |
 | `$.agent.limits()` | after 2.1.289 | Seen | Documented | Seen | The limits shown in Agents | Not shown |
-| `$.ui.notify()` / `cancelNotify()` | `notify` before 2.1.289 | Documented | Documented | Seen: `no-surface` | Notifications for a few important events | A toast in the session |
+| `$.ui.notify()` / `cancelNotify()` | `notify` 2.1.295 (not in the 2.1.289 declarations) | Documented | Documented | Seen: `no-surface` | Notifications for a few important events | A toast in the session |
 | `$.session.redact()` | 2.1.333 | Seen | Documented | Seen | A second mask over evidence that is kept | Sentinel's own masking alone |
 | `session.load` | 2.1.33x | Documented | Rejects outside the terminal (documented) | Rejects from a command (seen) | Not used: see below | `/clear` |
 | `$.agent.call()` | after 2.1.289 | Documented | Documented | Documented | Not used: nothing needs a tool run as an agent | n/a |
+
+## Drawing: what each version accepts
+
+Seen with `claude plugin test` on both versions (terminal and Desktop trees; the app itself was not opened).
+
+- **2.1.289 refuses the whole drawing for one prop it does not know**, and Claude Code draws its own instead. A newer prop
+  is used only where the running version is known to take it.
+- `Text` `size`, `weight`, `mono`, `tabular`, and named spacing (`gap="md"`): from 2.1.299.
+- `Box` `overflowY="scroll"` (a header that stays while the rest scrolls): from 2.1.337, in the terminal. Desktop drops it.
+- A `Button` holding elements instead of a label: refused on 2.1.289.
+- `Progress`: not in the 2.1.289 element table.
+- `backgroundColor` (a theme key or `#rrggbb`), `hover` on a keyed `Box` and rounded borders: both versions.
 
 ## Decisions that follow
 

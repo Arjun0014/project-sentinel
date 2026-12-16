@@ -44,9 +44,10 @@ Tested in `foundation.test.ts`; the Runtime does not call them, so they do nothi
 
 Reference files kept for development (git-ignored, `.build/dev2`): `docs` (the public mod declarations, the engine
 interface read in full, the caching docs, the changelog), `evidence/store.json` (the plugin's store right after the
-incident), `patchlib.py` (exact-text patches), `probes` (two scratch plugins that try engine calls and event patterns), and
+incident), `patchlib.py` (exact-text patches), `probes` (scratch plugins that try engine calls, event patterns and, in `ui`, drawing props),
+`asar.py` and `slice.py` (search the Desktop app's bundle, print a stretch of one file; both only read),
 `aitc` (AI Traffic Control at `bf619053`: licence, file tree, masking, entropy, Luhn and ReDoS helpers). `.build/types348`
-holds the 2.1.348 declarations; the ones laid beside the plugin are the floor's. gstack's `/browse` does not start on this
+holds the 2.1.348 declarations; the ones laid beside the plugin are 2.1.325's. gstack's `/browse` does not start on this
 machine (and adds a `.gstack/` line to `.gitignore`: undo it). `gh` is not installed. The docs are served as Markdown: fetch
 `https://code.claude.com/docs/en/<page>.md`.
 
