@@ -2,7 +2,7 @@
 
 D-1 was answered on 16 December 2026, after the owner looked at 2.0 in the Desktop app. **The visual design there was not
 approved**; the information architecture and the functionality were. A pilot of the new look (the frame, the Dashboard, Run → Operations)
-is built on the branch `sentinel-2.0-desktop`. **The owner has not seen it.** The app's own
+is built on the branch `sentinel-2.0-desktop`, merged into `sentinel-2.0` on 17 December for the owner to try. **Not approved yet.** The app's own
 pane code has drawn it, in a lab; the app's window has not.
 
 ## The owner's words
@@ -90,9 +90,10 @@ the glass as first built, 45 ms now; the Dashboard 11, 30 and 27 ms. The scrolli
 ## What is left, in order
 
 1. **The owner sees the pilot.** No session can be given control of the Claude app's window (refused for good, by design), so the look in the
-   app and the wheel there are the owner's to try. They were shown the pictures of 17 December and asked whether the pilot should be
-   merged into `sentinel-2.0` in the main checkout, which is what their app loads: a new conversation draws it then, one already open keeps
-   the version it started with. Merge only on their yes.
+   app and the wheel there are the owner's to try. They were shown the pictures of 17 December and said yes to a merge: the pilot is in
+   `sentinel-2.0` in the main checkout since then, local only. The app's own Claude Code (2.1.345) reads the plugin from that folder
+   (`claude plugin list`), so a new conversation draws the pilot; one already open keeps the version it started with. Their verdict is what
+   is waited for. The merge is no approval of the look.
 2. **The scroll fault.** [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only) has all
    that was tried. What is needed is `/cr diagnostics`, typed right after the wheel misbehaved, in that conversation. It is fixed only when
    it was reproduced and then no longer happens.

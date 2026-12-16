@@ -130,7 +130,8 @@ remembers where it stood on Desktop (`features/scrollTrace.ts`: what the app sen
 `/cr diagnostics` shows it. How to read a trace: rows that go back in small steps between the wheel's are a pull, *by itself* is our own
 scroll, a fall to one same row is a control held in view, a fall near the end is the page grown shorter.
 
-Next: the owner's trace, taken right after it happened, and which version that conversation runs (the first line of the same answer).
+Next: the owner's trace, taken right after it happened. The version in the answer's first line tells nothing (both manifests say 1.8.0 until
+the release); *Panel scrolled* is there only where the pilot's code runs, so its absence says the conversation is an older one.
 
 ## What the panel may draw on each engine (probed with `claude plugin test` on both)
 
