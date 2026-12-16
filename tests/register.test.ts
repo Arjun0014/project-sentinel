@@ -221,13 +221,13 @@ describe('register', () => {
     expect(refused.deny).toContain('did not approve')
   })
 
-  test('Frontier Max: policy section and maximum effort; none invented for models without effort', { timeoutMs: 30_000 }, async ($, on) => {
-    // Fresh installs run Frontier Max at Extra High (1.7.0); Maximum is one pick away.
-    world(on, { settings: withSettings(s => { s.frontier.enabled = true; s.frontier.effort = 'max' }) })
+  test('Frontier Max is its policy alone: every request, the main conversation’s and an agent’s, goes on exactly as Claude Code made it, under every profile and an older store that still names an effort', { timeoutMs: 30_000 }, async ($, on) => {
+    const stored = withSettings(s => void (s.frontier.enabled = true)) as unknown as Record<string, unknown>
+    world(on, { settings: { ...stored, defaults: 3, frontier: { enabled: true, effort: 'max', subagentEffort: true } } as never })
     on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'You are Claude Code.', scope: 'shared' as const }] }))
     const sent: unknown[] = []
     on('turn.step', async function* ($, e) {
-      sent.push(e.effort)
+      sent.push({ ...e })
       return { turnId: e.turnId, index: e.index, answer: 'ok', toolUses: [], stopReason: 'end_turn' as const, usage: null }
     })
     await $.session.start(SESSION)
@@ -235,13 +235,21 @@ describe('register', () => {
     const policy = composed.sections.find(s => s.id === 'project-sentinel:policies')
     expect(policy?.scope).toBe('session')
     expect(policy?.text).toContain('frontier-level autonomous capability')
-    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', effort: 'medium', messageCount: 2 })) void _
-    for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude-haiku-4-5', messageCount: 3 })) void _
-    expect(sent).toEqual(['max', undefined])
+    expect(policy?.text).not.toContain('effort')
+    const requests = [
+      { turnId: 't1', index: 0, model: 'claude-opus-5-5', effort: 'medium' as const, messageCount: 2 },
+      { turnId: 't1', index: 1, model: 'claude-haiku-4-5', messageCount: 3 },
+      { turnId: 'a1', index: 0, model: 'claude-sonnet-5-5', effort: 'low' as const, messageCount: 1, agentId: 'agent-1' },
+    ]
+    for (const profile of ['frontier', 'release-qa', 'low-resource', 'normal']) {
+      await $.command.run(cmd('cr', `profile ${profile}`))
+      for (const r of requests) for await (const _ of $.turn.step(r)) void _
+      expect(sent.splice(0), profile).toEqual(requests)
+    }
   })
 
   test('the very first composition waits for the saved settings: Frontier Max is in the system prompt even when the prompt is composed before the session start settles', { timeoutMs: 30_000 }, async ($, on) => {
-    world(on, { settings: withSettings(s => { s.frontier.enabled = true; s.frontier.effort = 'xhigh' }) })
+    world(on, { settings: withSettings(s => { s.frontier.enabled = true }) })
     on('prompt.compose', () => ({ sections: [{ id: 'intro', text: 'You are Claude Code.', scope: 'shared' as const }] }))
     const sent: unknown[] = []
     on('turn.step', async function* ($, e) {
@@ -252,16 +260,15 @@ describe('register', () => {
     const composed = await $.prompt.compose(COMPOSE)
     const policy = composed.sections.find(s => s.id === 'project-sentinel:policies')
     expect(policy?.text).toContain('## Frontier Max')
-    expect(policy?.text).toContain('set to xhigh')
     for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', effort: 'medium', messageCount: 1 })) void _
-    expect(sent).toEqual(['xhigh'])
-    // /cr diagnostics shows the evidence: the first request, how the policies travelled, the effort sent.
+    expect(sent).toEqual(['medium'])
+    // /cr diagnostics shows the evidence: the first request, how the policies travelled, Claude Code's effort.
     await $.session.start(SESSION)
     const diag = (await $.command.run(cmd('cr', 'diagnostics'))).text
     expect(diag).toContain('Frontier Max     on · delivered via system')
     expect(diag).toContain('request 1 · turn t1 step 0 · section ')
     expect(diag).toContain('Frontier Max delivered')
-    expect(diag).toContain('effort xhigh')
+    expect(diag).toContain('effort medium')
     expect(diag).not.toContain('SETTINGS NOT LOADED')
   })
 

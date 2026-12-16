@@ -29,7 +29,8 @@ import type { PermissionLogEntry, QueueTarget, TabId, WatchStrategy } from '../.
 import { COMMAND, LIMITS, MIN_ENGINE, PANE_ID, PANE_TITLE, SHORT_COMMAND, STORE_ENTRIES } from '../constants'
 import { type Effective, POLICY_SECTION_ID, effective, policySections, policyText } from '../core/policy'
 import { applyProfile, findProfile, profileLabel } from '../core/profiles'
-import { DEFAULTS_GENERATION, LEGACY_PERMISSIONS, NATIVE_PERMISSIONS, PERMISSION_LABEL, type Settings, classicSettings, clone, deepEqual, defaultSettings, normalizeSettings } from '../core/settings'
+import { bringForward } from '../core/migrations'
+import { PERMISSION_LABEL, type Settings, classicSettings, clone, defaultSettings, normalizeSettings } from '../core/settings'
 import { fingerprint } from '../core/hash'
 import { clean } from '../core/text'
 import { versionAtLeast } from '../core/version'
@@ -228,7 +229,8 @@ export class Runtime {
   permissionLog: PermissionLogEntry[] = []
   permissionCounts = { denied: 0, asked: 0 }
   resourceStats = { refused: 0, noticesSent: 0, lastNoticeLevel: 'ok' as string }
-  frontier = { lastEffort: null as string | null, isEffortSupported: null as boolean | null }
+  /** The effort Claude Code sent the main conversation's latest request with; never set here. */
+  nativeEffort: string | null = null
   compose = { isReached: false, deliveredFallback: false, isLikelyBypassed: false }
   /** Notes for Claude, waiting for the next batch of tool results or the next prompt (app/notes.ts). */
   readonly notesBox = new NoteBox()
@@ -560,7 +562,7 @@ export class Runtime {
         await this.carryAtLoad()
         const loaded = await loadSettings(host)
         this.settings = loaded.settings
-        await this.settleDefaults(loaded.isFresh)
+        await this.settleDefaults(loaded.isFresh, loaded.raw)
         this.quest = Quest.questOf(await host.storeGet(STORE_ENTRIES.quest).catch(() => undefined))
         if (loaded.wasRepaired) this.note('Some saved Control Room settings were invalid and were reset to safe defaults.')
         if (loaded.allowRemoved.length > 0) {
@@ -584,11 +586,10 @@ export class Runtime {
   /**
    * Fresh-install defaults (1.7.0) without touching an existing install. No saved settings and no sign of
    * earlier use: the new defaults (Normal) are saved and the first-run card shows. No saved settings but
-   * earlier use (it never changed a setting): Classic is saved, so nothing changes for it. Saved settings
-   * from before 1.7.0: a Normal is relabelled Classic (the values are untouched, so it does not read
-   * "edited" against the new Normal).
+   * earlier use (it never changed a setting): Classic is saved, so nothing changes for it. Settings saved by an
+   * older version are brought forward once (core/migrations.ts).
    */
-  private async settleDefaults(isFresh: boolean): Promise<void> {
+  private async settleDefaults(isFresh: boolean, raw: unknown): Promise<void> {
     const host = this.host
     if (host === null) return
     if (isFresh) {
@@ -601,29 +602,17 @@ export class Runtime {
         this.onboarding = { at: Date.now(), dismissedAt: null }
         await host.storeSet(STORE_ENTRIES.onboarding, this.onboarding).catch(() => undefined)
         // Once, for whoever never opens the panel: what is on, and where it lives.
-        this.announce('Project Sentinel is on: Autopilot protects the context at 70%, Frontier Max at Extra High. /cr opens Control Room.')
+        this.announce('Project Sentinel is on: Autopilot protects the context at 70%, and Frontier Max asks Claude to finish and verify. /cr opens Control Room.')
       }
-      this.trace(`settings: ${isUsed ? 'none saved, earlier use found: Classic kept' : 'a fresh install: the defaults (Autopilot at 70%, Frontier Max at Extra High, Guardrails left to Claude Code)'}`)
+      this.trace(`settings: ${isUsed ? 'none saved, earlier use found: Classic kept' : 'a fresh install: the defaults (Autopilot at 70%, Frontier Max on, permissions and effort left to Claude Code)'}`)
       return
     }
     this.onboarding = onboardingOf(await host.storeGet(STORE_ENTRIES.onboarding).catch(() => undefined))
-    const from = this.settings.defaults
-    if (from >= DEFAULTS_GENERATION) return
-    if (from < 2) {
-      const wasNormal = this.settings.profile === 'normal'
-      this.settings = { ...this.settings, profile: wasNormal ? 'classic' : this.settings.profile }
-      this.trace(`settings: saved before 1.7${wasNormal ? ': Normal is now called Classic (values unchanged)' : ''}`)
-    }
-    // 1.8.0: Guardrails default to Claude Code's own permissions. Only an install still exactly on the old
-    // built-in Ask/Deny set, under the profile whose defaults those were (Normal, Classic), moves; anything the
-    // person changed is kept as it is, and the stricter built-ins (Frontier Max, Low Resource, Release / QA) keep theirs.
-    const isUntouched = (this.settings.profile === 'normal' || this.settings.profile === 'classic') && deepEqual(this.settings.permissions, LEGACY_PERMISSIONS)
-    if (isUntouched) {
-      this.settings = { ...this.settings, permissions: { ...NATIVE_PERMISSIONS } }
-      this.announce('Guardrails now leave every action to Claude Code’s own permissions (Default). Your earlier built-in Ask/Deny set is the Guarded profile (Setup), if you want it back.')
-    }
-    this.trace(`settings: defaults generation ${from} → ${DEFAULTS_GENERATION}; permissions ${isUntouched ? 'were the untouched built-in set: now Claude Code’s own (Default)' : 'kept as they were (changed by the person, or a stricter profile)'}`)
-    this.settings = { ...this.settings, defaults: DEFAULTS_GENERATION }
+    const moved = bringForward(this.settings, raw)
+    if (moved.steps.length === 0) return
+    this.settings = moved.settings
+    for (const step of moved.steps) if (step.announce !== null) this.announce(step.announce)
+    this.trace(`settings: defaults generation ${moved.from} → ${moved.settings.defaults}: ${moved.steps.map(s => s.trace).join('; ')}`)
     await host.storeSet(STORE_ENTRIES.settings, this.settings).catch(() => undefined)
   }
 
@@ -2896,55 +2885,30 @@ export class Runtime {
     }
   }
 
-  /** turn.step, before the request: the model and effort to send. */
-  stepRequest(e: TurnStepInput): { model?: string; effort?: TurnStepInput['effort'] } {
+  /**
+   * turn.step, before the request: what Claude Code is about to send, noted. Nothing is changed: the model and the
+   * effort are the person's, in the main conversation and in every agent's (an agent's model is set at its spawn).
+   */
+  stepRequest(e: TurnStepInput): void {
     this.composeObserved = true
-    if (e.agentId === undefined) this.noteActivity()
-    // The main conversation's model is never set here: it is Claude Code's (and the person's) to choose.
-    const out: { model?: string; effort?: TurnStepInput['effort'] } = {}
-    const eff = this.effective()
-    const isMain = e.agentId === undefined
-    const wantsEffort = eff.frontier.effort !== null && (isMain || this.settings.frontier.subagentEffort)
-    if (wantsEffort) {
-      if (e.effort === undefined) {
-        if (isMain) this.frontier.isEffortSupported = false
-      } else if (typeof e.effort === 'string') {
-        out.effort = eff.frontier.effort ?? e.effort
-        if (isMain) {
-          this.frontier.isEffortSupported = true
-          this.frontier.lastEffort = out.effort ?? null
-        }
-      }
-    } else if (isMain && typeof e.effort === 'string') {
-      this.frontier.lastEffort = e.effort
-    }
-    if (isMain) {
+    const effort = typeof e.effort === 'string' ? e.effort : typeof e.effort === 'number' ? String(e.effort) : null
+    if (e.agentId === undefined) {
+      this.noteActivity()
+      this.nativeEffort = effort
       // The context this request is made in: its answer counts for this context only.
       this.stepEpochs.set(`${e.turnId}:${e.index}`, this.ctx.id)
       if (this.stepEpochs.size > 64) this.stepEpochs.delete(this.stepEpochs.keys().next().value as string)
-      const effort = out.effort ?? e.effort
-      const effortWord = typeof effort === 'string' ? effort : typeof effort === 'number' ? String(effort) : null
-      this.observeMainRequest(e.model, effortWord)
-      this.cache.stepStarted(`${e.turnId}:${e.index}`, effortWord)
-      this.ledger.stepStarted({
-        key: `${e.turnId}:${e.index}`,
-        at: this.clock(),
-        turnId: e.turnId,
-        step: e.index,
-        model: out.model ?? e.model,
-        effort: effortWord,
-        effortAsked: eff.frontier.effort,
-      })
-    } else if (e.agentId !== undefined) {
-      // An agent's own request: its model and the effort it goes with (Activity → Agents shows both).
-      const effort = out.effort ?? e.effort
-      this.ops.noteAgentStep(e.agentId, e.model, typeof effort === 'string' ? effort : typeof effort === 'number' ? String(effort) : null)
+      this.observeMainRequest(e.model, effort)
+      this.cache.stepStarted(`${e.turnId}:${e.index}`, effort)
+      this.ledger.stepStarted({ key: `${e.turnId}:${e.index}`, at: this.clock(), turnId: e.turnId, step: e.index, model: e.model, effort })
+    } else {
+      // An agent's own request: its model and the effort it goes with (Agents shows both).
+      this.ops.noteAgentStep(e.agentId, e.model, effort)
     }
-    return out
   }
 
   /** turn.step, after the response: live context, model learning, mid-turn autopilot. */
-  stepResponse(e: TurnStepInput, _sent: { model?: string }, result: TurnStepResult): void {
+  stepResponse(e: TurnStepInput, result: TurnStepResult): void {
     // The advisor at work: the API ran its tool inside this request (read through a cast: an older engine has no field).
     const server = (result as { serverToolUses?: readonly { name: string }[] }).serverToolUses
     const advised = server?.filter(u => u.name === 'advisor').length ?? 0
@@ -3686,17 +3650,6 @@ export class Runtime {
     }
     // Keep warm turned on again tries afresh, whatever it concluded about itself before.
     if (!before.cache.keepWarm && this.settings.cache.keepWarm) this.cache.resetVerdict()
-    // A change of effort where it is known to rebuild the cache: say so while there is a large warm cache to lose.
-    const effortOf = (s: Settings) => (s.frontier.enabled && s.frontier.effort !== 'keep' ? s.frontier.effort : null)
-    const cacheModel = this.cache.state.model
-    const rebuilds = cacheModel === null ? 'no' : ModelGuard.effortRebuilds(cacheModel, this.cache.isEffortRebuilding(null))
-    if (effortOf(before) !== effortOf(this.settings) && this.settings.ui.toasts && rebuilds !== 'no') {
-      const cached = this.cache.state.lastPrefix
-      if (CacheModel.warmthOf(this.cache.state, this.clock()) === 'warm' && cached >= this.settings.cache.minTokens) {
-        const how = rebuilds === 'yes' ? 'rebuild' : 'may rebuild'
-        host.toast(`Effort changes ${how} the prompt cache on ${CacheModel.shortModel(cacheModel ?? '')}: the next request may re-send ${fmt.tokens(cached)} tokens`, 6000)
-      }
-    }
   }
 
   subagentLabel(): string {

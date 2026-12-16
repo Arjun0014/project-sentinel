@@ -129,8 +129,8 @@ function firstRunCard(kit: Kit, data: PaneData): RenderElement | null {
       }),
       row(k, {
         key: 'first-frontier',
-        label: f.frontier === null ? 'Frontier Max is off' : `Frontier Max at ${f.frontier}`,
-        subtitle: f.frontier === null ? undefined : 'A finish-and-verify policy; never changes the model',
+        label: f.frontier === null ? 'Frontier Max is off' : `Frontier Max: ${f.frontier}`,
+        subtitle: f.frontier === null ? undefined : 'Finish the job and verify it; never changes the model or the effort',
         control: go('behavior', 'Behavior'),
       }),
       row(k, { key: 'first-guardrails', label: 'Guardrails: what Claude may do', subtitle: f.guardrails, control: go('guardrails', 'Guardrails') }),

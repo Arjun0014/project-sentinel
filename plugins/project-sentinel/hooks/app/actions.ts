@@ -66,7 +66,7 @@ export function actionsOf(rt: Runtime): Actions {
       }),
     resetSettings: () => {
       rt.update(s => ({ ...defaultSettings(), customProfiles: s.customProfiles }))
-      rt.host?.toast('Settings reset to Normal (Autopilot at 70%, Frontier Max at Extra High)', 3000)
+      rt.host?.toast('Settings reset to Normal (Autopilot at 70%, Frontier Max’s policy)', 3000)
     },
     copy: (text, surface) => void rt.host?.copy(text, surface),
     dismissOnboarding: () => rt.dismissOnboarding(),

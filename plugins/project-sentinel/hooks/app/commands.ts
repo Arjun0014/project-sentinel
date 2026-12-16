@@ -162,7 +162,7 @@ export function diagnosticsText(rt: Runtime): string {
   const first = rt.ledger.first
   return [
     `◆ Diagnostics · session ${rt.sessionId ?? '?'} · Project Sentinel ${VERSION}`,
-    `Frontier Max     ${rt.settings.frontier.enabled ? 'on' : 'off'} · ${f.state}${f.method === null ? '' : ` via ${f.method}`}${f.effort === null ? '' : ` · last effort ${f.effort}`}${f.effortAsked === null ? '' : ` (asked ${f.effortAsked})`}`,
+    `Frontier Max     ${rt.settings.frontier.enabled ? 'on' : 'off'} · ${f.state}${f.method === null ? '' : ` via ${f.method}`}${f.effort === null ? '' : ` · Claude Code's effort ${f.effort}`}`,
     `First request    ${first === null ? 'none yet in this context' : recordLine(first)}`,
     `Settings         ${rt.isLoaded ? 'loaded from the store' : 'NOT LOADED (defaults)'} · system prompt hook ${rt.compose.isReached ? 'reached' : rt.composeObserved ? 'NOT reached (policies ride the prompt)' : 'not yet called'}`,
     'Requests (newest first)',

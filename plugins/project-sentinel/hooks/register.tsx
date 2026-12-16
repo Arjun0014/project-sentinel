@@ -321,10 +321,10 @@ export const register: Register = on => {
     if (rt.isStandby) return yield* next(e)
     if (rt.host === null) rt.bind(hostOf($))
     await rt.ensureLoaded()
-    const want = rt.stepRequest(e)
-    const request = want.model === undefined && want.effort === undefined ? e : { ...e, ...want }
-    const answer = yield* next(request)
-    rt.stepResponse(e, want, answer)
+    rt.stepRequest(e)
+    // The request goes on exactly as Claude Code made it.
+    const answer = yield* next(e)
+    rt.stepResponse(e, answer)
     return answer
   })
 

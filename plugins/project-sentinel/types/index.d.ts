@@ -31,7 +31,6 @@ export type ResourceEnforcement = 'inform' | 'limit' | 'strict'
 export type SubagentMode = 'unrestricted' | 'block' | 'ask' | 'limit'
 export type GuardStrictness = 'lenient' | 'standard' | 'strict'
 export type ContinuationMethod = 'clear' | 'compact' | 'manual'
-export type FrontierEffort = 'max' | 'xhigh' | 'high' | 'keep'
 export type HudPlacement = 'band' | 'status' | 'both' | 'off'
 /**
  * How Claude writes to the person: Claude Code's own way, bottom line first,
@@ -43,9 +42,8 @@ export type AnswerStyle = 'standard' | 'brief' | 'ste' | 'mission' | 'quest'
 export type ControlRoomSettings = {
   version: 1
   /**
-   * Which defaults these settings were written under: 2 from 1.7.0, where Normal is the opinionated
-   * fresh-install set (Autopilot at 70%, Frontier Max at Extra High); 1 (or absent) before, where Normal
-   * meant what is now Classic. Read once at load to relabel an existing Normal as Classic, values untouched.
+   * Which version's defaults these settings were written under: 1 (or absent) before 1.7.0, 2 from 1.7.0, 3 from
+   * 1.8.0, 4 from 2.0. An older one is brought forward once, at its load (core/migrations.ts).
    */
   defaults: number
   profile: string
@@ -55,6 +53,7 @@ export type ControlRoomSettings = {
     thresholdTokens: number
     thresholdPercent: number
     continuation: ContinuationMethod
+    /** A clear that fails compacts instead. Off unless the person turns it on: the handoff then waits for them. */
     fallbackToCompact: boolean
     handoffFile: string
     autoContinue: boolean
@@ -65,7 +64,8 @@ export type ControlRoomSettings = {
      */
     waitMinutes: number
   }
-  frontier: { enabled: boolean; effort: FrontierEffort; subagentEffort: boolean }
+  /** Frontier Max: its engineering policy, nothing else. The model and the effort are the person's, in Claude Code. */
+  frontier: { enabled: boolean }
   qa: { enabled: boolean }
   guard: { enabled: boolean; strictness: GuardStrictness; maxPerTurn: number; maxPerSession: number; modelCheck: boolean }
   /**
@@ -184,7 +184,7 @@ export type HudModel = {
   cost: { usd: number | null; runUsd: number | null; isRunPartial: boolean }
   /** The applied profile; `isModified` when settings changed since it was applied. */
   profile: { id: string; name: string; isModified: boolean }
-  frontier: { isOn: boolean; effort: string | null }
+  frontier: { isOn: boolean }
   /** `text` is the plain-language state ("Hands off at 70%", "Writing the handoff"). */
   autopilot: { isOn: boolean; state: string; text: string; tone: Tone }
   /** Live machine-wide readings while the sampler runs (status bar, governor); null otherwise. */
@@ -616,7 +616,8 @@ export type PaneModel = {
     }
   }
   guard: { turn: number; session: number; last: { verdict: string; score: number; reasons: string[]; at: number } | null; isActive: boolean; reason: string | null }
-  frontier: { lastEffort: string | null; isEffortSupported: boolean | null; isComposeReached: boolean | null; delivery: FrontierDeliveryView }
+  /** `effort`: the one Claude Code sent the latest request with (read only); null before one, or on a model that takes none. */
+  frontier: { effort: string | null; isComposeReached: boolean | null; delivery: FrontierDeliveryView }
   notes: string[]
   /** Categories whose saved Allow now reads as Default (Allow was removed in 1.4.0): Guardrails says so in this session. */
   allowRemoved: string[]
@@ -648,9 +649,8 @@ export type FrontierDeliveryView = {
   /** Whether this context's first request carried it; null before the first request. */
   isFirstRequest: boolean | null
   lastAt: number | null
-  /** The effort the latest request was sent with, and what Frontier Max asked for. */
+  /** The effort Claude Code sent the latest request with. */
   effort: string | null
-  effortAsked: string | null
   requests: number
 }
 

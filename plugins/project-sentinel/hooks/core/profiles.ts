@@ -44,12 +44,12 @@ const guarded = (): SystemSettings => {
 /** Classic: Normal as it was before 1.7.0, Autopilot and Frontier Max off. */
 const classic = (): SystemSettings => classicSystems()
 
-// The other built-ins are what they always were (built on Classic, with the stricter Guardrails they always had),
-// so a person who applied one before 1.8.0 does not find it "edited" after the update.
+// The other built-ins are built on Classic, with the stricter Guardrails they always had. None names an effort or a
+// model: those are Claude Code's, and applying a profile never changes them.
 const frontier = (): SystemSettings => {
   const s = classicSystems()
   s.permissions = { ...LEGACY_PERMISSIONS }
-  s.frontier = { enabled: true, effort: 'max', subagentEffort: false }
+  s.frontier = { enabled: true }
   s.guard = { ...s.guard, enabled: true, strictness: 'standard' }
   s.autopilot = { ...s.autopilot, enabled: true, thresholdMode: 'percent', thresholdPercent: 70 }
   s.resources = { ...s.resources, level: 'medium', cpu: 70, ram: 85, enforcement: 'limit' }
@@ -87,12 +87,12 @@ const releaseQa = (): SystemSettings => {
 }
 
 export const BUILTIN_PROFILES: readonly Omit<ProfileInfo, 'systems'>[] = [
-  { id: 'normal', name: 'Normal', tagline: 'Autopilot at 70%, Frontier Max at Extra High, Claude Code’s own permissions', isBuiltin: true },
+  { id: 'normal', name: 'Normal', tagline: 'Autopilot at 70%, Frontier Max’s policy, Claude Code’s own permissions', isBuiltin: true },
   { id: 'guarded', name: 'Guarded', tagline: 'Normal, with Project Sentinel’s Ask/Deny Guardrails on top', isBuiltin: true },
   {
     id: 'frontier',
     name: 'Frontier Max',
-    tagline: 'Maximum effort, finishes the job',
+    tagline: 'Senior-engineer policy, the lazy-exit guard and machine ceilings',
     isBuiltin: true,
   },
   {
@@ -170,8 +170,6 @@ const LABELS: Record<string, string> = {
   'autopilot.autoContinue': 'Carry on by itself',
   'autopilot.waitMinutes': 'Wait for background work',
   'frontier.enabled': 'Frontier Max',
-  'frontier.effort': 'Effort',
-  'frontier.subagentEffort': 'Effort for subagents',
   'qa.enabled': 'Release check',
   'guard.enabled': 'Lazy-exit guard',
   'guard.strictness': 'Guard strictness',
@@ -221,7 +219,6 @@ for (const category of PERMISSION_CATEGORIES) {
 /** The panel's word for a stored value, where it is not just the value capitalised. */
 const VALUE_LABELS: Record<string, Record<string, string>> = {
   'autopilot.continuation': { clear: 'Start fresh', compact: 'Compact', manual: 'Wait for me' },
-  'frontier.effort': { max: 'Maximum', xhigh: 'Extra high', high: 'High', keep: 'Leave as is' },
   'subagents.mode': { unrestricted: 'No limit', limit: 'Up to a number', ask: 'Ask each time', block: 'None' },
   'focus.tools': { compact: 'One line', hidden: 'Hidden' },
   'resources.enforcement': { inform: 'Just tell Claude', limit: 'Hold extra heavy jobs', strict: 'Hold all heavy jobs' },

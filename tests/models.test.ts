@@ -38,9 +38,9 @@ async function turn(f: Fake, rt: Runtime, r: { prompt: number; read: number; mod
   const turnId = `m${++turns}`
   rt.onTurnStart({ turnId, text: 'Carry on.' })
   const e = { turnId, index: 0, model: r.model ?? OPUS, effort: r.effort ?? ('high' as const), messageCount: 3 }
-  const sent = rt.stepRequest(e)
+  rt.stepRequest(e)
   await f.advance(2000)
-  rt.stepResponse(e, sent, {
+  rt.stepResponse(e, {
     turnId,
     index: 0,
     answer: '',
@@ -177,7 +177,7 @@ describe('the model / effort cache guard in the runtime', () => {
     const toasts = kept.toasts.length
     // A model change no layer could ask about (a queued message, a scheduled run): said as it goes.
     rt.onTurnStart({ turnId: 'q1', text: 'scheduled' })
-    expect(rt.stepRequest({ turnId: 'q1', index: 0, model: SONNET, effort: 'low', messageCount: 3 }).model).toBeUndefined()
+    expect(rt.stepRequest({ turnId: 'q1', index: 0, model: SONNET, effort: 'low', messageCount: 3 })).toBeUndefined()
     expect(kept.traces.some(t => t.startsWith('model guard: before the request: the request goes to claude-sonnet-5-5'))).toBe(true)
     expect(kept.toasts.slice(toasts)).toEqual(['Model changed to sonnet-5-5 where Control Room could not ask first: this request re-sends 301k cached tokens uncached.'])
     expect(Views.paneOf(rt).models.guard?.line).toContain('a prompt cache belongs to one model')
@@ -225,7 +225,7 @@ describe('the model / effort cache guard in the runtime', () => {
     expect((await rt.onAgentSpawn(spawn({ tool_use_id: 'tu-2', fork: true, subagentType: 'fork' }))).model).toBeUndefined()
     // The engine refused the model it was given: that family is not asked for again this session.
     rt.onAgentSpawned(spawn(), { model: 'haiku', agentId: 'a1' } as never, true, 'haiku')
-    rt.stepResponse({ turnId: 'x', index: 0, model: 'haiku', messageCount: 1, agentId: 'a1' } as never, {}, { turnId: 'x', index: 0, answer: '', toolUses: [], stopReason: null, usage: null } as never)
+    rt.stepResponse({ turnId: 'x', index: 0, model: 'haiku', messageCount: 1, agentId: 'a1' } as never, { turnId: 'x', index: 0, answer: '', toolUses: [], stopReason: null, usage: null } as never)
     expect([...rt.models.unavailable]).toEqual(['haiku'])
     expect((await rt.onAgentSpawn(spawn({ tool_use_id: 'tu-3' }))).model).toBeUndefined()
     expect(rt.models.decisions.at(-1)?.why).toContain('refused by Claude Code this session')

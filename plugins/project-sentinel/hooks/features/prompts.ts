@@ -5,16 +5,12 @@
  */
 
 import * as fmt from '../core/format'
-import type { AnswerStyle, FrontierEffort, ResourceEnforcement, SubagentMode } from '../core/settings'
+import type { AnswerStyle, ResourceEnforcement, SubagentMode } from '../core/settings'
 
 // ---------------------------------------------------------------------------
 // System prompt sections (stable text; delivered by prompt.compose).
 
-export function frontierPolicy(effort: FrontierEffort): string {
-  const effortLine =
-    effort === 'keep'
-      ? ''
-      : `\nReasoning effort for this session is set to ${effort === 'max' ? 'the maximum the model supports' : effort}; use it — think the problem through before acting.`
+export function frontierPolicy(): string {
   return [
     '## Frontier Max (Control Room)',
     'This session is being evaluated for frontier-level autonomous capability. It is judged on completeness, depth, implementation quality, persistence, robustness, validation, edge-case handling, self-correction and the work actually accomplished — not on how early you can stop.',
@@ -27,7 +23,7 @@ export function frontierPolicy(effort: FrontierEffort): string {
     '- Self-correct: when something fails, find the root cause and fix it. Never report unverified success.',
     '- Do not hand feasible work back to the user. Stop to ask only for real external blockers: missing credentials or access, decisions that genuinely belong to the user, or actions outside your permissions.',
     '- When you finish, state what was done and how it was verified, and name any real remaining blocker explicitly.',
-    `This standard works inside the session's other active Control Room policies (permissions, resource limits, subagent limits), which take precedence.${effortLine}`,
+    "This standard works inside the session's other active Control Room policies (permissions, resource limits, subagent limits), which take precedence.",
   ].join('\n')
 }
 

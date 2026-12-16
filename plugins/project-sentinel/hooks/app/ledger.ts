@@ -22,8 +22,6 @@ export type PolicyRender = {
   /** The section's headings ("Frontier Max", "Context Autopilot"). */
   sections: string[]
   frontier: boolean
-  /** The effort the Frontier section names, or null. */
-  effortLine: string | null
   /** The section as the system prompt already carried it (Keep policies stable), not as the settings now say. */
   isHeld: boolean
   /** The settings were loaded from the store when it was composed (never defaults by accident). */
@@ -43,8 +41,6 @@ export type RequestRecord = {
   model: string
   /** The effort the request was sent with; null for a model that takes none. */
   effort: string | null
-  /** What Frontier Max asked for; null when it asked nothing. */
-  effortAsked: string | null
   compose: PolicyRender | null
   method: DeliveryMethod
   frontierOn: boolean
@@ -68,7 +64,6 @@ export type FrontierDelivery = {
   isFirstRequest: boolean | null
   lastAt: number | null
   effort: string | null
-  effortAsked: string | null
   requests: number
 }
 
@@ -78,19 +73,17 @@ const RENDER_FRESH_MS = 120_000
 
 export function policyRenderOf(text: string | null, input: { at: number; isHeld: boolean; isLoaded: boolean }): PolicyRender {
   const sections = text === null ? [] : (text.match(/^## .+$/gm) ?? []).map(s => s.replace(/^## /, '').replace(/\s*\((Control Room|Project Sentinel)\)\s*$/, '').trim())
-  const effort = text === null ? null : (text.match(/Reasoning effort for this session is set to ([^;]+);/)?.[1] ?? null)
   return {
     at: input.at,
     hash: text === null ? null : fingerprint(text),
     sections,
     frontier: sections.some(s => s.startsWith('Frontier Max')),
-    effortLine: effort === 'the maximum the model supports' ? 'max' : effort,
     isHeld: input.isHeld,
     isLoaded: input.isLoaded,
   }
 }
 
-type Open = { key: string; at: number; turnId: string; step: number; model: string; effort: string | null; effortAsked: string | null; compose: PolicyRender | null }
+type Open = { key: string; at: number; turnId: string; step: number; model: string; effort: string | null; compose: PolicyRender | null }
 
 export class PolicyLedger {
   /** Newest first. */
@@ -139,7 +132,7 @@ export class PolicyLedger {
   private current: PolicyRender | null = null
 
   /** A main-thread request is about to go out. */
-  stepStarted(input: { key: string; at: number; turnId: string; step: number; model: string; effort: string | null; effortAsked: string | null }): void {
+  stepStarted(input: { key: string; at: number; turnId: string; step: number; model: string; effort: string | null }): void {
     const fresh = this.pending !== null && input.at - this.pending.at <= RENDER_FRESH_MS ? this.pending : null
     this.pending = null
     this.open = { ...input, compose: fresh ?? this.current }
@@ -183,7 +176,6 @@ export class PolicyLedger {
       step: o.step,
       model: o.model,
       effort: o.effort,
-      effortAsked: o.effortAsked,
       compose: c,
       method,
       frontierOn: input.frontierOn,
@@ -208,7 +200,6 @@ export class PolicyLedger {
       isFirstRequest: first === null || !first.frontierOn ? null : first.frontierDelivered,
       lastAt: last?.at ?? null,
       effort: last?.effort ?? null,
-      effortAsked: last?.effortAsked ?? null,
       requests: this.count,
     }
     if (!isOn) {
@@ -226,7 +217,7 @@ export function recordLine(r: RequestRecord): string {
   const c = r.compose
   const section = c === null ? 'system prompt hook not reached' : c.hash === null ? 'no Project Sentinel section' : `section ${c.hash}${c.isHeld ? ' (held)' : ''} [${c.sections.join(', ') || 'none'}]`
   const frontier = r.frontierOn ? (r.frontierDelivered ? 'Frontier Max delivered' : 'Frontier Max NOT delivered') : r.frontierStale ? 'Frontier Max off, still in force until its note goes' : 'Frontier Max off'
-  const effort = r.effort === null ? 'no effort (the model takes none)' : `effort ${r.effort}${r.effortAsked !== null && r.effortAsked !== r.effort ? ` (asked ${r.effortAsked})` : ''}`
+  const effort = r.effort === null ? 'no effort (the model takes none)' : `effort ${r.effort}`
   const loaded = c !== null && !c.isLoaded ? ' · SETTINGS NOT LOADED' : ''
   return `request ${r.n} · turn ${r.turnId.slice(0, 8)} step ${r.step} · ${section} · via ${r.method} · ${frontier} · ${r.model} · ${effort}${loaded}`
 }

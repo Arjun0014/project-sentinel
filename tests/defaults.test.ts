@@ -4,12 +4,12 @@ import { Runtime } from '../hooks/app/runtime'
 import * as Views from '../hooks/app/views'
 import { handleCommand } from '../hooks/app/commands'
 import { applyProfile, findProfile, isModified, profileLabel } from '../hooks/core/profiles'
-import { LEGACY_PERMISSIONS, NATIVE_PERMISSIONS, type Settings, classicSettings, classicSystems, defaultSettings, systemsOf } from '../hooks/core/settings'
+import { DEFAULTS_GENERATION, LEGACY_PERMISSIONS, NATIVE_PERMISSIONS, type Settings, classicSettings, classicSystems, defaultSettings, systemsOf } from '../hooks/core/settings'
 import { fakeHost } from './fixtures/fake-host'
 import { SESSION, world } from './fixtures/world'
 
-// Fresh-install defaults (1.7.0): a new install is opinionated out of the box (Autopilot at 70% into a fresh
-// context, Frontier Max at Extra High, Decisions, Watchers and milestones on) and says so once; an existing
+// Fresh-install defaults: a new install is opinionated out of the box (Autopilot at 70% into a fresh context,
+// Frontier Max's policy, Decisions, Watchers and milestones on) and says so once; an existing
 // install keeps exactly what it had. Settings are saved only when one changes, so an install that used
 // Sentinel but never changed a setting has no settings in its store: its runs, cache memory or Quest log
 // show it is not new.
@@ -34,18 +34,18 @@ async function loaded(store: Record<string, unknown>) {
 }
 
 describe('fresh-install defaults and the update', () => {
-  test('a fresh store: the 1.7 defaults, saved at once (no "Normal · edited"), and the first-run card until Got it', async () => {
+  test('a fresh store: the defaults, saved at once (no "Normal · edited"), and the first-run card until Got it', async () => {
     const f = await loaded({})
     expect(f.rt.settings).toEqual(defaultSettings())
     expect(f.kept.store['settings.v1']).toEqual(defaultSettings())
     expect(profileLabel(f.rt.settings)).toBe('Normal')
     expect(Views.hudOf(f.rt).profile).toEqual({ id: 'normal', name: 'Normal', isModified: false })
-    expect(Views.paneOf(f.rt).firstRun).toEqual({ autopilot: '70%', frontier: 'Extra High effort', guardrails: 'Claude Code’s own permissions decide; Project Sentinel adds nothing on top' })
+    expect(Views.paneOf(f.rt).firstRun).toEqual({ autopilot: '70%', frontier: 'its engineering policy, at the effort you choose in Claude Code', guardrails: 'Claude Code’s own permissions decide; Project Sentinel adds nothing on top' })
     expect(f.rt.settings.permissions).toEqual(NATIVE_PERMISSIONS)
     expect(f.kept.store['onboarding.v1']).toMatchObject({ dismissedAt: null })
-    expect(f.kept.traces).toContain('settings: a fresh install: the defaults (Autopilot at 70%, Frontier Max at Extra High, Guardrails left to Claude Code)')
+    expect(f.kept.traces).toContain('settings: a fresh install: the defaults (Autopilot at 70%, Frontier Max on, permissions and effort left to Claude Code)')
     await f.advance(5000)
-    expect(f.kept.toasts).toContain('Project Sentinel is on: Autopilot protects the context at 70%, Frontier Max at Extra High. /cr opens Control Room.')
+    expect(f.kept.toasts).toContain('Project Sentinel is on: Autopilot protects the context at 70%, and Frontier Max asks Claude to finish and verify. /cr opens Control Room.')
     // The card follows the live settings.
     f.rt.update(s => {
       s.frontier.enabled = false
@@ -92,16 +92,16 @@ describe('fresh-install defaults and the update', () => {
     })
     const f = await loaded({ 'settings.v1': stored })
     expect(f.rt.settings.profile).toBe('classic')
-    expect(f.rt.settings.defaults).toBe(3)
+    expect(f.rt.settings.defaults).toBe(DEFAULTS_GENERATION)
     expect(f.rt.settings.permissions).toEqual(NATIVE_PERMISSIONS)
     expect(f.rt.settings.autopilot).toMatchObject({ enabled: true, thresholdPercent: 80 })
     expect(f.rt.settings.frontier.enabled).toBe(false)
     expect(systemsOf(f.rt.settings)).toEqual({ ...classicSystems(), autopilot: { ...classicSystems().autopilot, enabled: true, thresholdPercent: 80 } })
     // Edited against Classic, exactly as it was "edited" against the old Normal.
     expect(profileLabel(f.rt.settings)).toBe('Classic*')
-    expect(f.kept.store['settings.v1']).toMatchObject({ profile: 'classic', defaults: 3 })
+    expect(f.kept.store['settings.v1']).toMatchObject({ profile: 'classic', defaults: DEFAULTS_GENERATION })
     expect(Views.paneOf(f.rt).firstRun).toBeNull()
-    expect(f.kept.traces).toContain('settings: saved before 1.7: Normal is now called Classic (values unchanged)')
+    expect(f.kept.traces.some(t => t.startsWith(`settings: defaults generation 1 → ${DEFAULTS_GENERATION}: saved before 1.7: Normal is now called Classic (values unchanged); `))).toBe(true)
     // Untouched old Normal: Classic, not edited.
     const g = await loaded({ 'settings.v1': before17() })
     expect(profileLabel(g.rt.settings)).toBe('Classic')
@@ -129,12 +129,12 @@ describe('fresh-install defaults and the update', () => {
     const untouched = { ...defaultSettings(), defaults: 2, permissions: { ...LEGACY_PERMISSIONS } }
     const f = await loaded({ 'settings.v1': untouched })
     expect(f.rt.settings.permissions).toEqual(NATIVE_PERMISSIONS)
-    expect(f.rt.settings.defaults).toBe(3)
+    expect(f.rt.settings.defaults).toBe(DEFAULTS_GENERATION)
     expect(profileLabel(f.rt.settings)).toBe('Normal')
-    expect(f.kept.traces).toContain('settings: defaults generation 2 → 3; permissions were the untouched built-in set: now Claude Code’s own (Default)')
+    expect(f.kept.traces.some(t => t.startsWith(`settings: defaults generation 2 → ${DEFAULTS_GENERATION}: permissions were the untouched built-in set: now Claude Code’s own (Default)`))).toBe(true)
     await f.advance(5000)
     expect(f.kept.toasts.filter(t => t.startsWith('Guardrails now leave every action to Claude Code’s own permissions'))).toHaveLength(1)
-    // Loaded again: generation 3, nothing more to do, nothing said again.
+    // Loaded again: the current generation, nothing more to do, nothing said again.
     f.rt.stopTimers()
     const again = new Runtime()
     again.bind(f.host)
@@ -145,7 +145,7 @@ describe('fresh-install defaults and the update', () => {
     const changed = { ...untouched, permissions: { ...LEGACY_PERMISSIONS, push: 'deny' as const } }
     const g = await loaded({ 'settings.v1': changed })
     expect(g.rt.settings.permissions).toEqual(changed.permissions)
-    expect(g.kept.traces).toContain('settings: defaults generation 2 → 3; permissions kept as they were (changed by the person, or a stricter profile)')
+    expect(g.kept.traces.some(t => t.includes('permissions kept as they were (changed by the person, or a stricter profile)'))).toBe(true)
     // A stricter built-in keeps its set, and is not edited; nor is a custom profile touched.
     const frontier = applyProfile(classicSettings(), findProfile(classicSettings(), 'frontier')!)
     const h = await loaded({ 'settings.v1': { ...frontier, defaults: 2 } })
@@ -157,6 +157,45 @@ describe('fresh-install defaults and the update', () => {
     expect(k.rt.settings.customProfiles[0]?.systems.permissions).toEqual(LEGACY_PERMISSIONS)
   })
 
+  test('2.0: the effort override and the inherited compact fallback go, once, and are said; what the person chose stays', async () => {
+    // As 1.8 stored the Frontier Max profile: an effort on every request, the stock compact fallback, a threshold of the person's own.
+    const stored = (fallbackToCompact: boolean, profile: string, effort = 'xhigh') => {
+      const s = applyProfile(classicSettings(), findProfile(classicSettings(), 'frontier')!)
+      return { ...s, profile, defaults: 3, autopilot: { ...s.autopilot, thresholdPercent: 80, fallbackToCompact }, frontier: { enabled: true, effort, subagentEffort: true } }
+    }
+    const f = await loaded({ 'settings.v1': stored(true, 'frontier') })
+    expect(f.rt.settings.frontier).toEqual({ enabled: true })
+    expect(f.rt.settings.autopilot).toMatchObject({ enabled: true, thresholdPercent: 80, continuation: 'clear', fallbackToCompact: false })
+    expect(f.kept.store['settings.v1']).toEqual(f.rt.settings)
+    expect(JSON.stringify(f.kept.store['settings.v1'])).not.toContain('ffort')
+    await f.advance(5000)
+    expect(f.kept.toasts.filter(t => t.startsWith('Frontier Max no longer sets the reasoning effort'))).toHaveLength(1)
+    expect(f.kept.toasts.filter(t => t.startsWith('If a handoff cannot start a fresh context'))).toHaveLength(1)
+    // Dropped fields are no repair of the person's settings.
+    expect(f.rt.notes.join(' ')).not.toContain('reset to safe defaults')
+    // The person turns the fallback on now: it stays on at the next load, with nothing said again.
+    f.rt.update(s => void (s.autopilot.fallbackToCompact = true))
+    await f.advance(3000)
+    f.rt.stopTimers()
+    const again = new Runtime()
+    again.bind(f.host)
+    await again.onSessionStart({ cwd: '/work', surface: 'terminal', isInteractive: true })
+    await f.advance(5000)
+    expect(again.settings.autopilot.fallbackToCompact).toBe(true)
+    expect(f.kept.toasts.filter(t => t.startsWith('If a handoff cannot start'))).toHaveLength(1)
+    // Off before: off after, and nothing to say about it. "Leave as is" overrode nothing, so nothing is said of it either.
+    const g = await loaded({ 'settings.v1': stored(false, 'frontier', 'keep') })
+    await g.advance(5000)
+    expect(g.rt.settings.autopilot.fallbackToCompact).toBe(false)
+    expect(g.kept.toasts.filter(t => t.startsWith('If a handoff') || t.startsWith('Frontier Max no longer'))).toEqual([])
+    // The person's own saved profile keeps the fallback they saved; its effort fields go with every other.
+    const own = stored(true, 'custom:night')
+    const h = await loaded({ 'settings.v1': { ...own, customProfiles: [{ id: 'night', name: 'Night', createdAt: 1, systems: systemsOf(own as never) }] } })
+    expect(h.rt.settings.autopilot.fallbackToCompact).toBe(true)
+    expect(h.rt.settings.customProfiles[0]?.systems.frontier).toEqual({ enabled: true })
+    expect(isModified(h.rt.settings)).toBe(false)
+  })
+
   test('Frontier Max no longer turns the lazy-exit guard on by itself', async () => {
     const f = await loaded({ 'settings.v1': classicSettings() })
     expect((await handleCommand(f.rt, 'frontier on')).text).toBe('Frontier Max on.')
@@ -166,7 +205,7 @@ describe('fresh-install defaults and the update', () => {
 })
 
 describe('first-run clarity on the surfaces', () => {
-  test('Overview shows the first-run card on terminal and Desktop: Autopilot at 70%, Frontier Max at Extra High, where Guardrails and Activity live, Work vs Context; Got it closes it', { timeoutMs: 30_000 }, async ($, on) => {
+  test('Overview shows the first-run card on terminal and Desktop: Autopilot at 70%, Frontier Max’s policy, where Guardrails and Activity live, Work vs Context; Got it closes it', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on, { tokens: 120_000 })
     await $.session.start(SESSION)
     await w.clock.advance(300)
@@ -174,7 +213,7 @@ describe('first-run clarity on the surfaces', () => {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: 66, placement: 'dock', scroll: { offset: 0, bodyRows: 60 }, view: {} } })
       await w.clock.advance(300)
       const text = JSON.stringify(await ui.find({ key: 'card-first-run' }))
-      for (const words of ['SENTINEL IS ON', 'Autopilot protects the context at 70%', 'Frontier Max at Extra High effort', 'never changes the model', 'Guardrails: what Claude may do', 'Claude Code’s own permissions decide; Project Sentinel adds nothing on top', 'Activity has views', 'Summary · Operations · Agents · Tool calls', 'Work carries on; Context starts over']) {
+      for (const words of ['SENTINEL IS ON', 'Autopilot protects the context at 70%', 'Frontier Max: its engineering policy', 'never changes the model or the effort', 'Guardrails: what Claude may do', 'Claude Code’s own permissions decide; Project Sentinel adds nothing on top', 'Activity has views', 'Summary · Operations · Agents · Tool calls', 'Work carries on; Context starts over']) {
         expect(text, `${surface}: ${words}`).toContain(words)
       }
       // The header's profile reads plain Normal, never "edited", on a fresh install.

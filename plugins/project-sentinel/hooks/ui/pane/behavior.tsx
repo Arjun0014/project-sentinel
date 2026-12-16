@@ -66,7 +66,7 @@ export function modelName(id: string): string {
 }
 
 
-const EFFORT_WORD: Record<string, string> = { max: 'Maximum', xhigh: 'Extra high', high: 'High', medium: 'Medium', low: 'Low' }
+export const EFFORT_WORD: Record<string, string> = { max: 'Maximum', xhigh: 'Extra High', high: 'High', medium: 'Medium', low: 'Low' }
 
 /**
  * Whether Frontier Max reached Claude in this context, from the requests themselves (app/ledger.ts):
@@ -74,7 +74,7 @@ const EFFORT_WORD: Record<string, string> = { max: 'Maximum', xhigh: 'Extra high
  * a request went out without it, or when it is off but a held section still says it is on.
  */
 export function frontierDeliveryText(d: PaneModel['frontier']['delivery']): { text: string; tone: 'normal' | 'muted' | 'warn' } {
-  const effort = d.effort === null ? '' : ` · sent with ${EFFORT_WORD[d.effort] ?? d.effort} effort`
+  const effort = d.effort === null ? '' : ` · at your ${EFFORT_WORD[d.effort] ?? d.effort} effort`
   const how: Record<string, string> = {
     system: 'in the system prompt',
     'held+note': 'as a note (the cached system prompt keeps its earlier section)',
@@ -153,40 +153,15 @@ export function behaviorPage(kit: Kit, pane: PaneModel): RenderElement {
         title: 'Frontier Max',
         accent,
         aside: s.frontier.enabled ? st.frontier.text : undefined,
-        // What it is, plainly: a policy in Claude's instructions and an effort request. Never the model.
-        footer: s.frontier.enabled
-          ? 'Frontier Max gives Claude Sentinel’s strongest engineering policy (investigate before acting, finish the job, verify before calling it done); requests the effort above on each request where the model takes an effort setting; and never switches the main model. “This context” is read from the requests themselves, not from what Claude says.'
-          : 'Gives Claude a finish-and-verify engineering policy and requests more reasoning effort where the model supports it. It never switches the main model.',
+        // What it is, plainly: a policy in Claude's instructions. Never the model, never the effort.
+        footer:
+          'Gives Claude an engineering policy: investigate before acting, finish the job, verify before calling it done. The model and the effort stay yours, in Claude Code (/model, /effort). “This context” is read from the requests themselves, not from what Claude says.',
         rows: k => [
           row(k, {
             key: 'fr-on',
             label: 'Hold Claude to senior-engineer standards',
             control: switchControl(k, { key: 'fr-on', isOn: s.frontier.enabled, onPress: () => u(d => void (d.frontier.enabled = !d.frontier.enabled)) }),
           }),
-          s.frontier.enabled &&
-            row(k, {
-              key: 'fr-effort',
-              label: 'Effort',
-              subtitle: s.frontier.effort === 'keep' ? 'Policy only: the effort is left as it is' : pane.frontier.isEffortSupported === false ? 'This model takes no effort setting: the policy alone applies' : 'Requested on each request where the model supports it',
-              control: picker(k, {
-                key: 'fr-effort',
-                value: s.frontier.effort,
-                options: [
-                  { value: 'max', label: 'Maximum', hint: "the model's highest" },
-                  { value: 'xhigh', label: 'Extra high', hint: 'one step below' },
-                  { value: 'high', label: 'High', hint: 'quicker, still careful' },
-                  { value: 'keep', label: 'Leave as is', hint: 'policy only' },
-                ],
-                onSelect: v => u(d => void (d.frontier.effort = (['max', 'xhigh', 'high', 'keep'].includes(v) ? v : 'max') as typeof d.frontier.effort)),
-              }),
-            }),
-          s.frontier.enabled &&
-            row(k, {
-              key: 'fr-sub',
-              label: 'Subagents too',
-              subtitle: 'Raises their effort as well; costs more',
-              control: switchControl(k, { key: 'fr-sub', isOn: s.frontier.subagentEffort, onPress: () => u(d => void (d.frontier.subagentEffort = !d.frontier.subagentEffort)) }),
-            }),
           (s.frontier.enabled || pane.frontier.delivery.state === 'stale') && frontierDeliveryRow(k, pane.frontier.delivery),
         ],
       })}

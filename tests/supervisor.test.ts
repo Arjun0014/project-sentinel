@@ -37,7 +37,7 @@ const usageOf = (tokens: number) => ({ input_tokens: 0, output_tokens: 0, cache_
 function stepAt(rt: Runtime, turnId: string, index: number, tokens: number, stop: 'tool_use' | 'end_turn'): void {
   const e = { turnId, index, model: 'claude-opus-5-5', messageCount: 3 }
   rt.stepRequest(e)
-  rt.stepResponse(e, {}, { turnId, index, answer: '', toolUses: [], stopReason: stop, usage: usageOf(tokens) })
+  rt.stepResponse(e, { turnId, index, answer: '', toolUses: [], stopReason: stop, usage: usageOf(tokens) })
 }
 
 function writesNotes(rt: Runtime, id: string): void {

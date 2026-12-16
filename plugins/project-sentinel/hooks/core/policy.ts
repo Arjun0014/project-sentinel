@@ -9,13 +9,11 @@
  *   4. Context Autopilot handoff                               — suspends the guard
  *   5. Resource Governor                                       — how, not whether
  *   6. Subagent Control                                        — hard spawn limits
- *   7. Frontier Max                                            — policy and effort; never the model
+ *   7. Frontier Max                                            — its policy; never the model or the effort
  *   8. No-Lazy-Exit Guard
  *   9. Agent Model Policy                                      — subagents only, never the main conversation
  *  10. Focus View                                              — presentation only
  */
-
-import type { ModelEffort } from 'claude-code'
 
 import { type AutopilotState, isHandoffActive } from '../features/autopilot'
 import * as prompts from '../features/prompts'
@@ -30,7 +28,7 @@ export type Live = {
 }
 
 export type Effective = {
-  frontier: { isActive: boolean; effort: ModelEffort | null }
+  frontier: { isActive: boolean }
   qa: { isActive: boolean }
   guard: { isActive: boolean; reason: string | null }
   /** The Agent Model Policy: subagents' models by kind of work. The main conversation is never routed (1.8.0). */
@@ -39,8 +37,6 @@ export type Effective = {
   resources: { ceilings: Ceilings | null }
   autopilot: { isActive: boolean; isHandoff: boolean }
 }
-
-const EFFORT: Record<Settings['frontier']['effort'], ModelEffort | null> = { max: 'max', xhigh: 'xhigh', high: 'high', keep: null }
 
 export function effective(settings: Settings, live: Live): Effective {
   const isHandoff = settings.autopilot.enabled && isHandoffActive(live.autopilot)
@@ -52,7 +48,7 @@ export function effective(settings: Settings, live: Live): Effective {
   else if (isPlan) guardReason = 'Paused in plan mode'
 
   return {
-    frontier: { isActive: settings.frontier.enabled, effort: settings.frontier.enabled ? EFFORT[settings.frontier.effort] : null },
+    frontier: { isActive: settings.frontier.enabled },
     qa: { isActive: settings.qa.enabled },
     guard: { isActive: guardReason === null, reason: guardReason },
     agentModels: { isActive: settings.agentModels.enabled },
@@ -79,7 +75,7 @@ export function policySections(
   if (settings.progress.milestones && live.milestonesTool !== undefined && live.milestonesTool !== null) {
     sections.push({ name: 'Run progress', text: prompts.milestonesPolicy(live.milestonesTool) })
   }
-  if (settings.frontier.enabled) sections.push({ name: 'Frontier Max', text: prompts.frontierPolicy(settings.frontier.effort) })
+  if (settings.frontier.enabled) sections.push({ name: 'Frontier Max', text: prompts.frontierPolicy() })
   if (settings.qa.enabled) sections.push({ name: 'Release/QA', text: prompts.qaPolicy() })
   const ceilings = ceilingsOf(settings.resources)
   if (ceilings !== null) {

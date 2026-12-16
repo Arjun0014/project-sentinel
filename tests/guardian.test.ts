@@ -36,15 +36,15 @@ async function turn(f: Fake, rt: Runtime, requests: readonly { prompt: number; r
   rt.onTurnStart({ turnId, text: 'Carry on with the parser.' })
   for (const [index, r] of requests.entries()) {
     const e = { turnId, index, model: OPUS, effort: 'high' as const, messageCount: 3 + index }
-    const sent = rt.stepRequest(e)
+    rt.stepRequest(e)
     await f.advance(2000)
-    rt.stepResponse(e, sent, {
+    rt.stepResponse(e, {
       turnId,
       index,
       answer: '',
       toolUses: [],
       stopReason: index === requests.length - 1 ? 'end_turn' : 'tool_use',
-      usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: r.read, cache_creation_input_tokens: Math.max(0, r.prompt - r.read - 100), model: r.model ?? sent.model ?? OPUS },
+      usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: r.read, cache_creation_input_tokens: Math.max(0, r.prompt - r.read - 100), model: r.model ?? OPUS },
     })
   }
   await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
@@ -325,7 +325,8 @@ describe('Cache Guardian', () => {
     for (const text of ['thanks', 'Where is the config read?', 'Investigate the race condition in the scheduler']) {
       rt.onPromptSubmit(text, { kind: 'composer' })
       rt.onTurnStart({ turnId: `r-${text.length}`, text })
-      expect(rt.stepRequest({ turnId: `r-${text.length}`, index: 0, model: OPUS, effort: 'high', messageCount: 3 }).model).toBeUndefined()
+      // Nothing comes back from it: the request is Claude Code's own (register.test.ts proves it passes unchanged).
+      expect(rt.stepRequest({ turnId: `r-${text.length}`, index: 0, model: OPUS, effort: 'high', messageCount: 3 })).toBeUndefined()
     }
     // The stored router became the subagent policy; nothing of it touches the main conversation.
     expect(rt.settings.agentModels).toMatchObject({ enabled: true, explore: 'haiku' })
@@ -351,9 +352,9 @@ describe('Cache Guardian', () => {
     // The next turn: one request, then a nine-minute command runs.
     rt.onTurnStart({ turnId: 'long', text: 'Run the full simulation.' })
     const e = { turnId: 'long', index: 0, model: OPUS, effort: 'high' as const, messageCount: 5 }
-    const sent = rt.stepRequest(e)
+    rt.stepRequest(e)
     await advance(1000)
-    rt.stepResponse(e, sent, { turnId: 'long', index: 0, answer: '', toolUses: [], stopReason: 'tool_use', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 344_000, cache_creation_input_tokens: 900, model: OPUS } })
+    rt.stepResponse(e, { turnId: 'long', index: 0, answer: '', toolUses: [], stopReason: 'tool_use', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 344_000, cache_creation_input_tokens: 900, model: OPUS } })
     await advance(9 * MIN + 22_000)
     expect(rt.cache.state.ttl).toBeNull()
     const hud = Views.hudOf(rt).cache

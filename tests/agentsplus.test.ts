@@ -210,8 +210,8 @@ describe('Advisor', () => {
     expect(rt.advisor.configured).toBe('opus')
     // Consulted: a request whose server tool calls include the advisor, in the main loop and in an agent's.
     const result = (n: number) => ({ turnId: 't', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: null, serverToolUses: Array.from({ length: n }, (_, i) => ({ id: `s${i}`, name: 'advisor', input: {} })) }) as never
-    rt.stepResponse({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 2 } as never, {}, result(2))
-    rt.stepResponse({ turnId: 't', index: 0, model: 'claude-sonnet-5-5', messageCount: 2, agentId: 'a1' } as never, {}, result(1))
+    rt.stepResponse({ turnId: 't', index: 0, model: 'claude-opus-5-5', messageCount: 2 } as never, result(2))
+    rt.stepResponse({ turnId: 't', index: 0, model: 'claude-sonnet-5-5', messageCount: 2, agentId: 'a1' } as never, result(1))
     expect(Views.paneOf(rt).models.advisor).toMatchObject({ uses: 2, agentUses: 1, line: 'opus · used 3× in this context' })
     // Where Claude Code does not take it, the setting says so, and the person is told to run it.
     f.live.advisorTakes = false

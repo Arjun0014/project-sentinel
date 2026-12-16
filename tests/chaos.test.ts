@@ -41,8 +41,8 @@ const usageOf = (tokens: number, model = OPUS) => ({ input_tokens: 0, output_tok
 
 function stepAt(rt: Runtime, turnId: string, index: number, tokens: number, stop: 'tool_use' | 'end_turn'): void {
   const e = { turnId, index, model: OPUS, effort: 'xhigh' as const, messageCount: 3 }
-  const sent = rt.stepRequest(e)
-  rt.stepResponse(e, sent, { turnId, index, answer: '', toolUses: [], stopReason: stop, usage: usageOf(tokens) })
+  rt.stepRequest(e)
+  rt.stepResponse(e, { turnId, index, answer: '', toolUses: [], stopReason: stop, usage: usageOf(tokens) })
 }
 
 let ids = 0

@@ -15,7 +15,6 @@ import type {
   ControlRoomCustomProfile,
   ControlRoomSettings,
   ControlRoomSystems,
-  FrontierEffort,
   GuardStrictness,
   ModelAlias,
   PermissionCategory,
@@ -31,7 +30,6 @@ export type {
   AgentModelChoice,
   AnswerStyle,
   ContinuationMethod,
-  FrontierEffort,
   GuardStrictness,
   ModelAlias,
   PermissionCategory,
@@ -177,12 +175,12 @@ export function classicSystems(): SystemSettings {
       thresholdTokens: 700_000,
       thresholdPercent: 70,
       continuation: 'clear',
-      fallbackToCompact: true,
+      fallbackToCompact: false,
       handoffFile: DEFAULT_HANDOFF_FILE,
       autoContinue: true,
       waitMinutes: 20,
     },
-    frontier: { enabled: false, effort: 'max', subagentEffort: false },
+    frontier: { enabled: false },
     qa: { enabled: false },
     guard: { enabled: false, strictness: 'standard', maxPerTurn: 2, maxPerSession: 12, modelCheck: true },
     agentModels: agentModelsOff(),
@@ -199,15 +197,16 @@ export function classicSystems(): SystemSettings {
 
 /**
  * The fresh-install defaults, Normal: opinionated where it protects a long run, native where Claude Code already
- * decides. Context Autopilot on, handing off at 70% to a fresh context (falling back to compacting) that carries
- * on by itself; Frontier Max on at Extra High effort; the Decision Inbox, Watchers and run milestones on; every
+ * decides. Context Autopilot on, handing off at 70% to a fresh context that carries on by itself (a clear that
+ * fails waits for the person: nothing compacts by itself); Frontier Max's policy on, at whatever effort the person
+ * chose in Claude Code; the Decision Inbox, Watchers and run milestones on; every
  * Guardrail category Default (1.8.0: Claude Code's own permission mode and rules decide). The lazy-exit guard and
  * the Agent Model Policy are off.
  */
 export function defaultSystems(): SystemSettings {
   const s = classicSystems()
-  s.autopilot = { ...s.autopilot, enabled: true, thresholdMode: 'percent', thresholdPercent: 70, continuation: 'clear', fallbackToCompact: true, autoContinue: true }
-  s.frontier = { enabled: true, effort: 'xhigh', subagentEffort: false }
+  s.autopilot = { ...s.autopilot, enabled: true, thresholdMode: 'percent', thresholdPercent: 70, continuation: 'clear', autoContinue: true }
+  s.frontier = { enabled: true }
   s.ops = { ...s.ops, decisions: true, watchers: true }
   s.progress = { milestones: true }
   return s
@@ -215,11 +214,12 @@ export function defaultSystems(): SystemSettings {
 
 /**
  * The marker of the defaults settings were written under (see ControlRoomSettings.defaults): 2 for 1.7.0's,
- * 3 for 1.8.0's (native permissions). An older store is brought forward once, at its load (Runtime.settleDefaults).
+ * 3 for 1.8.0's (native permissions), 4 for 2.0's (native effort, no compact fallback). An older store is brought
+ * forward once, at its load (core/migrations.ts).
  */
-export const DEFAULTS_GENERATION = 3
+export const DEFAULTS_GENERATION = 4
 
-/** A fresh install's settings: Normal, the 1.8.0 defaults. */
+/** A fresh install's settings: Normal. */
 export function defaultSettings(): Settings {
   return {
     version: 1,
@@ -299,11 +299,8 @@ function normalizeSystems(raw: unknown, base: SystemSettings): SystemSettings {
       autoContinue: bool(ap.autoContinue, base.autopilot.autoContinue),
       waitMinutes: num(ap.waitMinutes, base.autopilot.waitMinutes, 0, 240),
     },
-    frontier: {
-      enabled: bool(fr.enabled, base.frontier.enabled),
-      effort: pick(fr.effort, ['max', 'xhigh', 'high', 'keep'] as const, base.frontier.effort),
-      subagentEffort: bool(fr.subagentEffort, base.frontier.subagentEffort),
-    },
+    // The effort fields a store from before 2.0 holds are dropped here, in the settings and in custom profiles alike.
+    frontier: { enabled: bool(fr.enabled, base.frontier.enabled) },
     qa: { enabled: bool(qa.enabled, base.qa.enabled) },
     guard: {
       enabled: bool(gu.enabled, base.guard.enabled),

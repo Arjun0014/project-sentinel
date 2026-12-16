@@ -1,15 +1,21 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { applyProfile, deleteCustomProfile, diffSystems, findProfile, isModified, listProfiles, profileLabel, saveCustomProfile } from '../hooks/core/profiles'
-import { DEFAULT_PERMISSIONS, LEGACY_PERMISSIONS, NATIVE_PERMISSIONS, classicSettings, classicSystems, defaultSettings, normalizeSettings, safeRelativePath, systemsOf } from '../hooks/core/settings'
+import { applyProfile, BUILTIN_PROFILES, deleteCustomProfile, diffSystems, findProfile, isModified, listProfiles, profileLabel, saveCustomProfile } from '../hooks/core/profiles'
+import { classicSettings, classicSystems, DEFAULT_PERMISSIONS, DEFAULTS_GENERATION, defaultSettings, LEGACY_PERMISSIONS, NATIVE_PERMISSIONS, normalizeSettings, safeRelativePath, systemsOf } from '../hooks/core/settings'
 
 describe('settings', () => {
-  test('fresh-install defaults: Autopilot at 70% into a fresh context, Frontier Max at Extra High, Guardrails all Default (Claude Code decides)', () => {
+  test('fresh-install defaults: Autopilot at 70% into a fresh context with no compact fallback, Frontier Max’s policy with no effort of its own, Guardrails all Default (Claude Code decides)', () => {
     const s = defaultSettings()
     expect(s.profile).toBe('normal')
-    expect(s.defaults).toBe(3)
-    expect(s.autopilot).toMatchObject({ enabled: true, thresholdMode: 'percent', thresholdPercent: 70, continuation: 'clear', fallbackToCompact: true, autoContinue: true })
-    expect(s.frontier).toEqual({ enabled: true, effort: 'xhigh', subagentEffort: false })
+    expect(s.defaults).toBe(DEFAULTS_GENERATION)
+    expect(s.autopilot).toMatchObject({ enabled: true, thresholdMode: 'percent', thresholdPercent: 70, continuation: 'clear', fallbackToCompact: false, autoContinue: true })
+    expect(s.frontier).toEqual({ enabled: true })
+    // 2.0: no stock profile compacts by itself or names an effort.
+    for (const p of BUILTIN_PROFILES) {
+      const systems = findProfile(s, p.id)!.systems
+      expect(systems.autopilot.fallbackToCompact, p.id).toBe(false)
+      expect(Object.keys(systems.frontier), p.id).toEqual(['enabled'])
+    }
     expect(s.ops).toMatchObject({ decisions: true, watchers: true })
     expect(s.progress.milestones).toBe(true)
     // Not asked for: the lazy-exit guard stays off. 1.8.0: every Guardrail category is Default, so Claude Code's own
@@ -34,7 +40,7 @@ describe('settings', () => {
     const c = classicSettings()
     expect(c.profile).toBe('classic')
     expect(c.autopilot.enabled).toBe(false)
-    expect(c.frontier).toEqual({ enabled: false, effort: 'max', subagentEffort: false })
+    expect(c.frontier).toEqual({ enabled: false })
     expect(c.guard.enabled).toBe(false)
     expect(c.permissions).toEqual(NATIVE_PERMISSIONS)
   })
@@ -114,10 +120,10 @@ describe('profiles', () => {
     expect(findProfile(fresh, 'release-qa')!.systems.frontier.enabled).toBe(false)
   })
 
-  test('Frontier Max turns on max effort, the guard, the autopilot and medium resources', () => {
+  test('the Frontier Max profile turns on its policy, the guard, the autopilot and medium resources, and names no effort', () => {
     const s = applyProfile(defaultSettings(), findProfile(defaultSettings(), 'frontier')!)
     expect(s.profile).toBe('frontier')
-    expect(s.frontier).toEqual({ enabled: true, effort: 'max', subagentEffort: false })
+    expect(s.frontier).toEqual({ enabled: true })
     expect(s.guard.enabled).toBe(true)
     expect(s.autopilot.enabled).toBe(true)
     expect(s.resources.level).toBe('medium')
@@ -157,12 +163,11 @@ describe('profiles', () => {
     tuned.autopilot.thresholdPercent = 75
     tuned.autopilot.thresholdTokens = 1_500_000
     tuned.resources.intervalSec = 5
-    tuned.frontier.effort = 'xhigh'
     const units = diffSystems(systemsOf(base), tuned)
     expect(units.find(c => c.path === 'autopilot.thresholdPercent')).toMatchObject({ label: 'Hand off at', to: '75%' })
     expect(units.find(c => c.path === 'autopilot.thresholdTokens')?.to).toBe('1.5M')
     expect(units.find(c => c.path === 'resources.intervalSec')?.to).toBe('5 s')
-    expect(units.find(c => c.path === 'frontier.effort')).toMatchObject({ from: 'Maximum', to: 'Extra high' })
+    expect(units.some(c => c.path.startsWith('frontier.'))).toBe(false)
     const lowRes = diffSystems(systemsOf(base), findProfile(base, 'low-resource')!.systems)
     expect(lowRes.find(c => c.path === 'resources.enforcement')).toMatchObject({ label: 'When over', from: 'Hold extra heavy jobs', to: 'Hold all heavy jobs' })
     expect(lowRes.find(c => c.path === 'subagents.mode')).toMatchObject({ from: 'No limit', to: 'Up to a number' })

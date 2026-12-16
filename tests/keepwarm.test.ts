@@ -97,9 +97,9 @@ describe('Keep warm timing in the runtime', () => {
     rt.onTurnStart({ turnId: 'k1', text: 'Carry on.' })
     expect(Views.paneOf(rt).cache.keepWarm.timing.phase).toBe('ready')
     const e = { turnId: 'k1', index: 0, model: 'claude-opus-5-5', effort: 'high' as const, messageCount: 3 }
-    const sent = rt.stepRequest(e)
+    rt.stepRequest(e)
     await f.advance(2000)
-    rt.stepResponse(e, sent, { turnId: 'k1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 300_000, model: 'claude-opus-5-5' } })
+    rt.stepResponse(e, { turnId: 'k1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 300_000, model: 'claude-opus-5-5' } })
     await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
     const ended = rt.clock()
     const before = Views.paneOf(rt).cache.keepWarm.timing
@@ -130,9 +130,9 @@ describe('a context figure not yet proven in this context', () => {
     // A request made and answered in this context proves its size: drawn plain from then on.
     rt.onTurnStart({ turnId: 'p1', text: 'Carry on.' })
     const e = { turnId: 'p1', index: 0, model: 'claude-opus-5-5', effort: 'high' as const, messageCount: 3 }
-    const sent = rt.stepRequest(e)
+    rt.stepRequest(e)
     await f.advance(2000)
-    rt.stepResponse(e, sent, { turnId: 'p1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 310_000, model: 'claude-opus-5-5' } })
+    rt.stepResponse(e, { turnId: 'p1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 310_000, model: 'claude-opus-5-5' } })
     expect(Views.hudOf(rt).ctx).toMatchObject({ isProvisional: false, tokens: 310_150 })
   })
 })

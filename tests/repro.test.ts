@@ -51,7 +51,7 @@ const usageOf = (tokens: number) => ({ input_tokens: 0, output_tokens: 0, cache_
 function stepAt(rt: Runtime, turnId: string, index: number, tokens: number, stop: 'tool_use' | 'end_turn'): void {
   const e = { turnId, index, model: 'claude-opus-5-5', messageCount: 3 }
   rt.stepRequest(e)
-  rt.stepResponse(e, {}, { turnId, index, answer: '', toolUses: [], stopReason: stop, usage: usageOf(tokens) })
+  rt.stepResponse(e, { turnId, index, answer: '', toolUses: [], stopReason: stop, usage: usageOf(tokens) })
 }
 
 /** Claude's editing tool writes a file: the call, then its result. */
@@ -168,7 +168,7 @@ describe('the fresh context never inherits the old context usage', () => {
     f.live.sessionId = 'S2'
     await rt.onClassicSessionStart({ source: 'clear', sessionId: 'S2' })
     // ... and its answer comes back afterwards.
-    rt.stepResponse(late, {}, { turnId: 'w0', index: 0, answer: '', toolUses: [], stopReason: 'tool_use', usage: usageOf(701_000) })
+    rt.stepResponse(late, { turnId: 'w0', index: 0, answer: '', toolUses: [], stopReason: 'tool_use', usage: usageOf(701_000) })
     expect(Views.hudOf(rt).ctx.tokens).toBeNull()
     expect(rt.autopilot.state).toBe('armed')
   })
@@ -500,11 +500,11 @@ describe('models and agents', () => {
     rt.onTurnStart({ turnId: 'r0', text: 'Hi.' })
     const e0 = { turnId: 'r0', index: 0, model: 'claude-opus-5-5', messageCount: 3 }
     rt.stepRequest(e0)
-    rt.stepResponse(e0, {}, { turnId: 'r0', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { ...usageOf(10_000), model: 'claude-haiku-4-5-20251001' } })
+    rt.stepResponse(e0, { turnId: 'r0', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { ...usageOf(10_000), model: 'claude-haiku-4-5-20251001' } })
     await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'hi' })
     rt.onPromptSubmit('thanks', { kind: 'composer' })
     rt.onTurnStart({ turnId: 'r1', text: 'thanks' })
-    expect(rt.stepRequest({ turnId: 'r1', index: 0, model: 'claude-opus-5-5', messageCount: 4 }).model).toBeUndefined()
+    expect(rt.stepRequest({ turnId: 'r1', index: 0, model: 'claude-opus-5-5', messageCount: 4 })).toBeUndefined()
   })
 
   test('a model switch from Desktop’s picker (source sdk) over a warm 300k cache is asked about before the next message goes', async () => {

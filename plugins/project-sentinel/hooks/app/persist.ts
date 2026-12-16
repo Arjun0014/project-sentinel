@@ -13,12 +13,12 @@ import type { Host } from '../host'
 
 export async function loadSettings(
   host: Host,
-): Promise<{ settings: Settings; isFresh: boolean; wasRepaired: boolean; allowRemoved: string[] }> {
+): Promise<{ settings: Settings; raw: unknown; isFresh: boolean; wasRepaired: boolean; allowRemoved: string[] }> {
   const raw = await host.storeGet(STORE_ENTRIES.settings).catch(() => undefined)
-  if (raw === undefined || raw === null) return { settings: normalizeSettings(undefined), isFresh: true, wasRepaired: false, allowRemoved: [] }
+  if (raw === undefined || raw === null) return { settings: normalizeSettings(undefined), raw: undefined, isFresh: true, wasRepaired: false, allowRemoved: [] }
   const settings = normalizeSettings(raw)
   const { value, allowRemoved } = withAllowRemoved(raw)
-  return { settings, isFresh: false, wasRepaired: hasChangedValues(value, settings), allowRemoved }
+  return { settings, raw, isFresh: false, wasRepaired: hasChangedValues(value, settings), allowRemoved }
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)

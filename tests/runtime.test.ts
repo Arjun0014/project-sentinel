@@ -40,7 +40,7 @@ describe('runtime', () => {
     })
     rt.onTurnStart({ turnId: 't1', text: 'build it' })
     const e = { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 }
-    rt.stepResponse(e, {}, step(120_000, 'tool_use'))
+    rt.stepResponse(e, step(120_000, 'tool_use'))
     await flush()
     expect(rt.autopilot.state).toBe('pending')
     // It waits for the tool results the crossing step asked for, and goes once.
@@ -58,7 +58,7 @@ describe('runtime', () => {
       s.autopilot.thresholdTokens = 100_000
     })
     rt.onTurnStart({ turnId: 't1', text: 'build it' })
-    rt.stepResponse({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 }, {}, step(120_000, 'end_turn'))
+    rt.stepResponse({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 }, step(120_000, 'end_turn'))
     expect(rt.notesBox.count()).toBe(0)
     live.usage = { ...live.usage, context: { tokens: 120_000, window: 1_000_000, percent: 12 } }
     await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
@@ -211,9 +211,36 @@ describe('runtime', () => {
     expect(rt.run?.sessions.map(s => s.start)).toEqual(['startup', 'clear', 'handoff'])
   })
 
-  test('a /clear that never resets the session is a failed clear: compaction takes over', async () => {
+  test('2.0: a refused clear never compacts by default: the context, the run and the notes are kept, nothing is sent, and it waits for the person', async () => {
     const { rt, kept, advance } = await started(s => {
       s.autopilot.enabled = true
+    })
+    expect(rt.settings.autopilot.fallbackToCompact).toBe(false)
+    rt.autopilot = { ...rt.autopilot, state: 'awaiting', handoffSince: rt.clock() }
+    const run = rt.run?.id
+    const tokens = rt.usage.tokens
+    void rt.startFreshContext()
+    await advance(18_000)
+    expect(rt.autopilot).toMatchObject({ state: 'awaiting', lastError: 'the context was not cleared' })
+    const sent = kept.submitted.length
+    // However long it waits: no compaction, no second clear, no prompt.
+    await advance(6 * 60 * 60_000)
+    expect(kept.compacted).toBe(0)
+    expect(kept.commands.filter(c => c === 'clear')).toHaveLength(1)
+    expect(kept.commands.some(c => c.startsWith('compact'))).toBe(false)
+    expect(kept.submitted).toHaveLength(sent)
+    expect(rt.run?.id).toBe(run)
+    expect(rt.usage.tokens).toBe(tokens)
+    // The person presses Start fresh again: one more try, theirs.
+    void rt.startFreshContext()
+    await advance(2000)
+    expect(kept.commands.filter(c => c === 'clear')).toHaveLength(2)
+  })
+
+  test('with the compact fallback turned on, a /clear that never resets the session is a failed clear and compaction takes over', async () => {
+    const { rt, kept, advance } = await started(s => {
+      s.autopilot.enabled = true
+      s.autopilot.fallbackToCompact = true
     })
     // A handoff waiting for the person, its notes written (Start fresh checks them first).
     rt.autopilot = { ...rt.autopilot, state: 'awaiting', handoffSince: rt.clock() }
@@ -232,6 +259,7 @@ describe('runtime', () => {
   test('a session that compacts only inside a turn (headless, SDK: seen live): the handoff runs /compact as a command, and carries on once the engine has compacted', async () => {
     const { rt, kept, live, advance } = await started(s => {
       s.autopilot.enabled = true
+      s.autopilot.fallbackToCompact = true
     })
     live.isCompactTurnOnly = true
     // A handoff waiting for the person, its notes written (Start fresh checks them first).
@@ -257,6 +285,7 @@ describe('runtime', () => {
   test('a /compact that never compacts leaves the handoff waiting for the person, never hanging', async () => {
     const { rt, live, advance } = await started(s => {
       s.autopilot.enabled = true
+      s.autopilot.fallbackToCompact = true
     })
     live.isCompactTurnOnly = true
     // A handoff waiting for the person, its notes written (Start fresh checks them first).
@@ -316,19 +345,20 @@ describe('runtime', () => {
       s.autopilot.thresholdTokens = 50_000
     })
     rt.onTurnStart({ turnId: 't1', text: 'Implement the parser and tests' })
-    rt.stepResponse({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 }, {}, step(60_000, 'tool_use'))
+    rt.stepResponse({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 }, step(60_000, 'tool_use'))
     expect(rt.autopilot.state).toBe('pending')
     expect(await rt.onStop({ stopHookActive: false, lastMessage: "You'll need to finish it yourself. TODO.", background: [], wakeups: [], permissionMode: 'default' })).toBeNull()
   })
 
   test('settings survive a new Runtime (persistence) and invalid stored values are repaired', async () => {
     const f = fakeHost()
-    f.kept.store['settings.v1'] = { frontier: { enabled: true, effort: 'ludicrous' }, permissions: { dangerous: 'allow' } }
+    f.kept.store['settings.v1'] = { frontier: { enabled: true, effort: 'ludicrous' }, guard: { strictness: 'ludicrous' }, permissions: { dangerous: 'allow' } }
     const rt = new Runtime()
     rt.bind(f.host)
     await rt.onSessionStart({ cwd: '/work', surface: 'terminal', isInteractive: true })
     expect(rt.settings.frontier.enabled).toBe(true)
-    expect(rt.settings.frontier.effort).toBe('max')
+    // An effort an older version stored (valid or not) is dropped: nothing in the settings names one.
+    expect(rt.settings.frontier).toEqual({ enabled: true })
     // Allow was removed in 1.4.0: a saved one reads as Default (Claude Code decides), never Ask.
     expect(rt.settings.permissions.dangerous).toBe('default')
     expect(rt.notes.join(' ')).toContain('reset to safe defaults')
@@ -389,7 +419,7 @@ describe('runtime', () => {
     // As the engine raises it: the step's request, then its answer (the context's size, proven).
     const e1 = { turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 }
     rt.stepRequest(e1)
-    rt.stepResponse(e1, {}, step(120_000, 'end_turn'))
+    rt.stepResponse(e1, step(120_000, 'end_turn'))
     live.usage = { ...live.usage, context: { tokens: 120_000, window: 1_000_000, percent: 12 } }
     await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
     await advance(300)
@@ -507,7 +537,7 @@ describe('runtime', () => {
     const at = (turnId: string, index: number, tokens: number, stop: 'tool_use' | 'end_turn') => {
       const e = { turnId, index, model: 'claude-opus-5-5', messageCount: 3 }
       rt.stepRequest(e)
-      rt.stepResponse(e, {}, { ...step(tokens, stop), turnId, index })
+      rt.stepResponse(e, { ...step(tokens, stop), turnId, index })
     }
     rt.onTurnStart({ turnId: 't1', text: 'Work through the roadmap.' })
     at('t1', 0, 66_000, 'tool_use')

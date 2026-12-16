@@ -35,9 +35,9 @@ let turns = 0
 async function request(f: Fake, rt: Runtime, input: { turnId: string; index: number; prompt: number; read: number; effort?: 'high' | 'medium' }) {
   rt.composeSection(null, [])
   const e = { turnId: input.turnId, index: input.index, model: OPUS, effort: input.effort ?? ('high' as const), messageCount: 3 + input.index }
-  const sent = rt.stepRequest(e)
+  rt.stepRequest(e)
   await f.advance(1000)
-  rt.stepResponse(e, sent, {
+  rt.stepResponse(e, {
     turnId: input.turnId,
     index: input.index,
     answer: '',
@@ -45,33 +45,27 @@ async function request(f: Fake, rt: Runtime, input: { turnId: string; index: num
     stopReason: 'end_turn',
     usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: input.read, cache_creation_input_tokens: Math.max(0, input.prompt - input.read - 100), model: OPUS },
   })
-  return sent
 }
 
 async function turn(f: Fake, rt: Runtime, prompt: number, read: number) {
   const turnId = `d${++turns}`
   rt.onPromptSubmit('Carry on with the parser.', { kind: 'composer' })
   await rt.onTurnStart({ turnId, text: 'Carry on with the parser.' })
-  const sent = await request(f, rt, { turnId, index: 0, prompt, read })
+  await request(f, rt, { turnId, index: 0, prompt, read })
   await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
   await f.advance(10)
-  return sent
 }
 
 describe('policy delivery (the ledger)', () => {
-  test('a brand-new session with Frontier Max saved: its first request carries the section and goes out at the chosen effort', async () => {
-    const f = await started(s => {
-      s.frontier.enabled = true
-      s.frontier.effort = 'xhigh'
-    })
+  test('a brand-new session with Frontier Max saved: its first request carries the section, at the effort the person has in Claude Code', async () => {
+    const f = await started(s => void (s.frontier.enabled = true))
     const { rt } = f
-    const sent = await turn(f, rt, 40_000, 0)
-    expect(sent.effort).toBe('xhigh')
+    await turn(f, rt, 40_000, 0)
     const first = rt.ledger.first
-    expect(first).toMatchObject({ n: 1, method: 'system', effort: 'xhigh', effortAsked: 'xhigh', frontierOn: true, frontierDelivered: true, sessionId: 'S1' })
-    expect(first?.compose).toMatchObject({ frontier: true, effortLine: 'xhigh', isHeld: false, isLoaded: true })
+    expect(first).toMatchObject({ n: 1, method: 'system', effort: 'high', frontierOn: true, frontierDelivered: true, sessionId: 'S1' })
+    expect(first?.compose).toMatchObject({ frontier: true, isHeld: false, isLoaded: true })
     expect(first?.compose?.hash).toMatch(/^[0-9a-f]{8}$/)
-    expect(Views.paneOf(rt).frontier.delivery).toMatchObject({ state: 'delivered', method: 'system', isFirstRequest: true, effort: 'xhigh' })
+    expect(Views.paneOf(rt).frontier.delivery).toMatchObject({ state: 'delivered', method: 'system', isFirstRequest: true, effort: 'high' })
   })
 
   test("a turn's later requests carry the system prompt composed for it: Claude Code composes once per turn (seen live), and that is no missing delivery", async () => {
@@ -80,8 +74,8 @@ describe('policy delivery (the ledger)', () => {
     rt.composeSection(null, [])
     for (const index of [0, 1, 2]) {
       const e = { turnId: 'one', index, model: OPUS, effort: 'high' as const, messageCount: 2 + 2 * index }
-      const sent = rt.stepRequest(e)
-      rt.stepResponse(e, sent, { turnId: 'one', index, answer: '', toolUses: [], stopReason: 'tool_use', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 40_000 + index, cache_creation_input_tokens: 100, model: OPUS } })
+      rt.stepRequest(e)
+      rt.stepResponse(e, { turnId: 'one', index, answer: '', toolUses: [], stopReason: 'tool_use', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 40_000 + index, cache_creation_input_tokens: 100, model: OPUS } })
     }
     expect(rt.ledger.records.map(r => [r.n, r.method, r.frontierDelivered])).toEqual([
       [3, 'system', true],
@@ -109,15 +103,11 @@ describe('policy delivery (the ledger)', () => {
     expect(rt.ledger.records[0]).toMatchObject({ frontierOn: false, frontierDelivered: false, method: 'system' })
     // The person turns it on while Claude works.
     await rt.onTurnStart({ turnId: 'mid', text: 'Keep going.' })
-    rt.update(s => {
-      s.frontier.enabled = true
-      s.frontier.effort = 'max'
-    })
+    rt.update(s => void (s.frontier.enabled = true))
     await flush()
-    // Effort applies at the very next request; the held section has no Frontier Max yet, and the note is waiting.
-    const before = await request(f, rt, { turnId: 'mid', index: 0, prompt: 301_000, read: 300_000 })
-    expect(before.effort).toBe('max')
-    expect(rt.ledger.records[0]).toMatchObject({ method: 'held', frontierOn: true, frontierDelivered: false, effort: 'max' })
+    // The held section has no Frontier Max yet, and the note is waiting.
+    await request(f, rt, { turnId: 'mid', index: 0, prompt: 301_000, read: 300_000 })
+    expect(rt.ledger.records[0]).toMatchObject({ method: 'held', frontierOn: true, frontierDelivered: false, effort: 'high' })
     expect(rt.ledger.records[0]?.compose?.frontier).toBe(false)
     expect(Views.paneOf(rt).frontier.delivery.state).toBe('missing')
     // The batch of tool results carries the note; the next request reads it.
@@ -126,7 +116,7 @@ describe('policy delivery (the ledger)', () => {
     expect(notes.join(' ')).toContain('frontier-level autonomous capability')
     await request(f, rt, { turnId: 'mid', index: 1, prompt: 302_000, read: 301_000 })
     expect(rt.ledger.records[0]).toMatchObject({ method: 'held+note', frontierDelivered: true })
-    expect(Views.paneOf(rt).frontier.delivery).toMatchObject({ state: 'delivered', method: 'held+note', effort: 'max' })
+    expect(Views.paneOf(rt).frontier.delivery).toMatchObject({ state: 'delivered', method: 'held+note', effort: 'high' })
     // The cache was never rebuilt for it.
     expect(rt.cache.state.misses).toEqual([])
   })
@@ -162,8 +152,7 @@ describe('policy delivery (the ledger)', () => {
     await rt.onClassicSessionStart({ source: 'clear', sessionId: 'S2' })
     expect(rt.notesBox.count()).toBe(0)
     expect(rt.ledger.records).toEqual([])
-    const sent = await turn(f, rt, 40_000, 0)
-    expect(sent.effort).toBe('max')
+    await turn(f, rt, 40_000, 0)
     expect(rt.ledger.first).toMatchObject({ n: 1, method: 'system', frontierDelivered: true, sessionId: 'S2' })
     // The continuation's prompt carries nothing from the old context.
     expect(rt.onPromptSubmit('Context Autopilot continuation (session 2).', { kind: 'plugin', name: 'project-sentinel' })).toEqual([])
@@ -198,23 +187,17 @@ describe('policy delivery (the ledger)', () => {
   })
 
   test('a reload in the middle of a turn: its next request still carries the system prompt composed before it, and counts as delivered (seen live mid-handoff)', async () => {
-    const f = await started(s => {
-      s.frontier.enabled = true
-      s.frontier.effort = 'xhigh'
-    })
+    const f = await started(s => void (s.frontier.enabled = true))
     const { rt } = f
     await rt.onTurnStart({ turnId: 'long', text: 'Write the handoff.' })
     await request(f, rt, { turnId: 'long', index: 0, prompt: 90_000, read: 0 })
     const section = rt.ledger.records[0]?.compose?.hash
     expect(rt.ledger.records[0]).toMatchObject({ method: 'system', frontierDelivered: true })
     // The plugin reloads while the turn runs: Claude Code composed the turn's system prompt before, and composes no new one.
-    const g = await started(s => {
-      s.frontier.enabled = true
-      s.frontier.effort = 'xhigh'
-    }, { fake: f })
+    const g = await started(s => void (s.frontier.enabled = true), { fake: f })
     const e = { turnId: 'long', index: 1, model: OPUS, effort: 'xhigh' as const, messageCount: 6 }
-    const sent = g.rt.stepRequest(e)
-    g.rt.stepResponse(e, sent, { turnId: 'long', index: 1, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 90_000, cache_creation_input_tokens: 200, model: OPUS } })
+    g.rt.stepRequest(e)
+    g.rt.stepResponse(e, { turnId: 'long', index: 1, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 10, output_tokens: 5, cache_read_input_tokens: 90_000, cache_creation_input_tokens: 200, model: OPUS } })
     expect(g.rt.ledger.records[0]).toMatchObject({ method: 'system', frontierOn: true, frontierDelivered: true, effort: 'xhigh' })
     expect(g.rt.ledger.records[0]?.compose?.hash).toBe(section)
     expect(Views.paneOf(g.rt).frontier.delivery.state).toBe('delivered')

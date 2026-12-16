@@ -65,9 +65,9 @@ async function turn(f: Started, text: string, opts: { during?: () => Promise<voi
   const turnId = `t${++turns}`
   await rt.onTurnStart({ turnId, text })
   const e = { turnId, index: 0, model: OPUS, messageCount: 3 }
-  const sent = rt.stepRequest(e)
+  rt.stepRequest(e)
   await opts.during?.()
-  rt.stepResponse(e, sent, {
+  rt.stepResponse(e, {
     turnId,
     index: 0,
     answer: '',
@@ -1278,8 +1278,8 @@ describe('Run Budget', () => {
     await rt.onTurnStart({ turnId: 'tb', text: 'Work through the milestones.' })
     const step = (index: number) => {
       const e = { turnId: 'tb', index, model: OPUS, messageCount: 3 + index }
-      const sent = rt.stepRequest(e)
-      rt.stepResponse(e, sent, { turnId: 'tb', index, answer: '', toolUses: [], stopReason: 'tool_use', usage: { input_tokens: 10, output_tokens: 50, cache_read_input_tokens: 40_000, cache_creation_input_tokens: 500, model: OPUS } })
+      rt.stepRequest(e)
+      rt.stepResponse(e, { turnId: 'tb', index, answer: '', toolUses: [], stopReason: 'tool_use', usage: { input_tokens: 10, output_tokens: 50, cache_read_input_tokens: 40_000, cache_creation_input_tokens: 500, model: OPUS } })
     }
     step(0)
     await flush()

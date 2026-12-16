@@ -74,7 +74,6 @@ function contextTone(rt: Runtime): Tone {
 // ---------------------------------------------------------------------------
 // Plain-language status
 
-const EFFORT_NAME: Record<string, string> = { max: 'Maximum effort', xhigh: 'Extra-high effort', high: 'High effort', keep: 'Policy only' }
 const LEVEL_NAME: Record<string, string> = { off: 'Off', low: 'Low', medium: 'Medium', high: 'High', custom: 'Custom' }
 
 /**
@@ -115,10 +114,7 @@ export function autopilotStatus(rt: Runtime): StatusView {
 }
 
 export function frontierStatus(rt: Runtime): StatusView {
-  const f = rt.settings.frontier
-  if (!f.enabled) return { text: 'Off', tone: 'muted' }
-  if (f.effort !== 'keep' && rt.frontier.isEffortSupported === false) return { text: 'Policy on · this model has no effort setting', tone: 'normal' }
-  return { text: EFFORT_NAME[f.effort] ?? 'On', tone: 'normal' }
+  return rt.settings.frontier.enabled ? { text: 'Policy on', tone: 'normal' } : { text: 'Off', tone: 'muted' }
 }
 
 export function guardStatus(rt: Runtime): StatusView {
@@ -332,7 +328,7 @@ export function hudOf(rt: Runtime): HudModel {
     ctx: { tokens, window, pct, threshold: s.autopilot.enabled ? handoffPoint(rt.autopilot) : null, tone: contextTone(rt), isProvisional: rt.usageProvisional && tokens !== null },
     cost: { usd: rt.usage.costUsd ?? null, runUsd: totals?.costUsd ?? null, isRunPartial: totals?.isCostPartial ?? false },
     profile: profileOf(rt),
-    frontier: { isOn: s.frontier.enabled, effort: s.frontier.enabled ? (EFFORT_NAME[s.frontier.effort] ?? null) : null },
+    frontier: { isOn: s.frontier.enabled },
     autopilot: { isOn: s.autopilot.enabled, state: rt.autopilot.state, text: ap.text, tone: ap.tone },
     load,
     agents,
@@ -617,8 +613,7 @@ export function paneOf(rt: Runtime): PaneModel {
       reason: rt.effective().guard.reason,
     },
     frontier: {
-      lastEffort: rt.frontier.lastEffort,
-      isEffortSupported: rt.frontier.isEffortSupported,
+      effort: rt.nativeEffort,
       isComposeReached: rt.compose.isReached ? true : rt.composeObserved ? false : null,
       delivery: rt.ledger.frontier(rt.settings.frontier.enabled),
     },
@@ -658,12 +653,10 @@ function firstRunOf(rt: Runtime): PaneModel['firstRun'] {
   const denies = PERMISSION_CATEGORIES.filter(c => s.permissions[c] === 'deny').length
   return {
     autopilot: a.enabled ? at : null,
-    frontier: s.frontier.enabled ? (FIRST_RUN_EFFORT[s.frontier.effort] ?? 'its policy only') : null,
+    frontier: s.frontier.enabled ? 'its engineering policy, at the effort you choose in Claude Code' : null,
     guardrails: asks + denies === 0 ? 'Claude Code’s own permissions decide; Project Sentinel adds nothing on top' : `${asks} kinds of action ask you first, ${denies} are denied, on top of Claude Code’s own permissions`,
   }
 }
-
-const FIRST_RUN_EFFORT: Record<string, string> = { max: 'Maximum effort', xhigh: 'Extra High effort', high: 'High effort', keep: 'its policy only (effort left as is)' }
 
 /** The run's latest handoff, as Context shows it. */
 function handoffOf(rt: Runtime): PaneModel['handoff'] {
