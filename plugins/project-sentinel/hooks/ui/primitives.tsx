@@ -202,7 +202,7 @@ export const SHORT_VALUE = 20
  */
 export function row(
   kit: Kit,
-  input: { key: string; label: string; subtitle?: string; subtitleTone?: Tone; control?: Control; value?: string; valueTone?: Tone; isDim?: boolean; /** The words under it explain and tell no state: Claude Desktop's own look keeps them behind a mark. */ isGuide?: boolean },
+  input: { key: string; label: string; subtitle?: string; subtitleTone?: Tone; control?: Control; value?: string; valueTone?: Tone; isDim?: boolean; /** The words under it explain and tell no state: Claude Desktop's own look keeps them behind a mark. */ isGuide?: boolean; /** Words that look alone has room for, behind the row's mark. */ guide?: string },
 ): RenderElement {
   if (kit.glass !== undefined) return kit.glass.row(kit, input)
   const { Box, Text } = kit.ui

@@ -24,13 +24,13 @@ import { G } from '../theme'
 
 const loading = (kit: Kit): RenderElement => note(kit, 'Loading…', 'security-loading')
 
-const SEVERITY: Record<SecuritySeverity, { word: string; tone: Tone }> = {
+export const SEVERITY: Record<SecuritySeverity, { word: string; tone: Tone }> = {
   critical: { word: 'Critical', tone: 'bad' },
   high: { word: 'High', tone: 'warn' },
   medium: { word: 'Medium', tone: 'info' },
   low: { word: 'Low', tone: 'muted' },
 }
-const SEVERITIES: readonly SecuritySeverity[] = ['critical', 'high', 'medium', 'low']
+export const SEVERITIES: readonly SecuritySeverity[] = ['critical', 'high', 'medium', 'low']
 
 const ACTION_HINT: Record<SecurityAction, string> = {
   off: 'not looked for',
@@ -43,16 +43,59 @@ const ACTION_HINT: Record<SecurityAction, string> = {
 
 const optionsOf = (c: SecurityCategory) => SECURITY_ACTIONS[c].map(a => ({ value: a, label: ACTION_WORDS[a], hint: ACTION_HINT[a] }))
 
-const openOf = (v: SecurityView): number => SEVERITIES.reduce((n, s) => n + v.counts[s], 0)
+export const openOf = (v: SecurityView): number => SEVERITIES.reduce((n, s) => n + v.counts[s], 0)
 
 /** A line at the top of the pages that do nothing while Security is off. */
-function offNote(kit: Kit, v: SecurityView, text: string): RenderElement | null {
+export function offNote(kit: Kit, v: SecurityView, text: string): RenderElement | null {
   if (v.isOn) return null
   return callout(kit, { key: 'security-off', tone: 'info', title: 'Security is off', text, actions: [{ key: 'security-turn-on', label: 'Turn it on', onPress: () => kit.actions.update(d => void (d.security.enabled = true)) }] })
 }
 
 // ---------------------------------------------------------------------------
 // Overview
+
+/** What the checks are, and what they never do. */
+export const ABOUT_SECURITY = 'Rules on this machine over what Project Sentinel can see. No model is asked and nothing is sent anywhere. Claude Code’s own permissions stand beneath all of it.'
+
+/** What can be looked at, and what cannot. */
+export const SEES: readonly { key: string; isSeen: boolean; text: string; detail: string }[] = [
+  { key: 'sees-calls', isSeen: true, text: 'A call before it runs', detail: 'The command, the file Claude writes, the address, what goes to an MCP server' },
+  { key: 'sees-results', isSeen: true, text: 'What a tool gave, before Claude reads it', detail: 'Files, command output, web pages, MCP answers, up to about 240,000 characters each' },
+  { key: 'sees-prompts', isSeen: true, text: 'Your message, before it is sent', detail: 'For credentials and personal numbers' },
+  { key: 'sees-not', isSeen: false, text: 'Not what a program does once it runs', detail: 'A script’s own commands, a server’s inside, the network. It is pattern matching, not a sandbox, and a miss is possible' },
+]
+
+/** Each kind of finding, with what happens when one is found. */
+export const kindRows = (r: Kit, v: SecurityView): RenderElement[] =>
+  SECURITY_CATEGORIES.map(c =>
+    row(r, {
+      key: `sec-${c}`,
+      label: CATEGORY_WORDS[c].label,
+      subtitle: CATEGORY_WORDS[c].what,
+      isGuide: true,
+      isDim: !v.isOn || v.actions[c] === 'off',
+      // Each rule of one's own says what it does itself.
+      ...(c === 'custom'
+        ? { control: { element: buttons(r, [{ key: 'sec-own-rules', label: v.rules.length === 0 ? 'Add one' : fmt.plural(v.rules.length, 'rule'), onPress: () => r.actions.setTab('security', 'rules') }], 'sec-own-rules-wrap', true)!, width: 10 } }
+        : { control: picker(r, { key: `sec-${c}`, value: v.actions[c], options: optionsOf(c), onSelect: a => void (isActionOf(c, a) && r.actions.securityAct(c, a)) }) }),
+    }),
+  )
+
+/** What looking cost in this session; null while there is nothing to say of it. */
+export const costCard = (k: Kit, v: SecurityView): RenderElement | null =>
+  !v.isOn && v.cost.looks === 0 && v.other === null
+    ? null
+    : card(k, {
+        key: 'security-cost',
+        title: 'This session',
+        rows: r => [
+          v.cost.looks === 0
+            ? emptyState(r, 'Nothing looked at yet.', 'security-cost-none')
+            : row(r, { key: 'security-looks', label: 'Looks', subtitle: v.cost.worst < 1 ? 'Each took under a millisecond' : `The longest took ${v.cost.worst} ms`, value: `${v.cost.looks} in ${v.cost.ms} ms` }),
+          v.cost.partial === 0 ? null : note(r, `${fmt.plural(v.cost.partial, 'text')} too long to be read whole: the start and the end were.`, 'security-partial', 'warn'),
+          v.other === null ? null : note(r, `${v.other} looks at the same calls. Both may tell or ask you about one; turn one of them off if that is too much.`, 'security-other', 'warn'),
+        ],
+      })
 
 export function securityPage(kit: Kit, v: SecurityView | undefined): RenderElement {
   if (v === undefined) return loading(kit)
@@ -61,7 +104,7 @@ export function securityPage(kit: Kit, v: SecurityView | undefined): RenderEleme
     card(k, {
       key: 'security',
       title: 'Local checks',
-      footer: 'Rules on this machine over what Project Sentinel can see. No model is asked and nothing is sent anywhere. Claude Code’s own permissions stand beneath all of it.',
+      footer: ABOUT_SECURITY,
       rows: r => [
         row(r, {
           key: 'security-on',
@@ -85,58 +128,48 @@ export function securityPage(kit: Kit, v: SecurityView | undefined): RenderEleme
       key: 'security-kinds',
       title: 'What happens when it finds one',
       footer: 'Ask and Refuse act before a call runs. What a tool gave has happened already: there they mask it, so Claude does not read the value.',
-      rows: r =>
-        SECURITY_CATEGORIES.map(c =>
-          row(r, {
-            key: `sec-${c}`,
-            label: CATEGORY_WORDS[c].label,
-            subtitle: CATEGORY_WORDS[c].what,
-            isDim: !v.isOn || v.actions[c] === 'off',
-            // Each rule of one's own says what it does itself.
-            ...(c === 'custom'
-              ? { control: { element: buttons(r, [{ key: 'sec-own-rules', label: v.rules.length === 0 ? 'Add one' : fmt.plural(v.rules.length, 'rule'), onPress: () => r.actions.setTab('security', 'rules') }], 'sec-own-rules-wrap', true)!, width: 10 } }
-              : { control: picker(r, { key: `sec-${c}`, value: v.actions[c], options: optionsOf(c), onSelect: a => void (isActionOf(c, a) && r.actions.securityAct(c, a)) }) }),
-          }),
-        ),
+      rows: r => kindRows(r, v),
     })
   const sees = (k: Kit) =>
     card(k, {
       key: 'security-sees',
       title: 'What it can see',
-      rows: r => [
-        listItem(r, { key: 'sees-calls', glyph: G.ok, tone: 'good', text: 'A call before it runs', detail: 'The command, the file Claude writes, the address, what goes to an MCP server', isWrapped: true }),
-        listItem(r, { key: 'sees-results', glyph: G.ok, tone: 'good', text: 'What a tool gave, before Claude reads it', detail: 'Files, command output, web pages, MCP answers, up to about 240,000 characters each', isWrapped: true }),
-        listItem(r, { key: 'sees-prompts', glyph: G.ok, tone: 'good', text: 'Your message, before it is sent', detail: 'For credentials and personal numbers', isWrapped: true }),
-        listItem(r, { key: 'sees-not', glyph: G.minus, tone: 'muted', text: 'Not what a program does once it runs', detail: 'A script’s own commands, a server’s inside, the network. It is pattern matching, not a sandbox, and a miss is possible', isWrapped: true }),
-      ],
+      rows: r => SEES.map(x => listItem(r, { key: x.key, glyph: x.isSeen ? G.ok : G.minus, tone: x.isSeen ? 'good' : 'muted', text: x.text, detail: x.detail, isWrapped: true })),
     })
-  const cost = (k: Kit) =>
-    !v.isOn && v.cost.looks === 0 && v.other === null
-      ? null
-      : card(k, {
-          key: 'security-cost',
-          title: 'This session',
-          rows: r => [
-            v.cost.looks === 0
-              ? emptyState(r, 'Nothing looked at yet.', 'security-cost-none')
-              : row(r, { key: 'security-looks', label: 'Looks', subtitle: v.cost.worst < 1 ? 'Each took under a millisecond' : `The longest took ${v.cost.worst} ms`, value: `${v.cost.looks} in ${v.cost.ms} ms` }),
-            v.cost.partial === 0 ? null : note(r, `${fmt.plural(v.cost.partial, 'text')} too long to be read whole: the start and the end were.`, 'security-partial', 'warn'),
-            v.other === null ? null : note(r, `${v.other} looks at the same calls. Both may tell or ask you about one; turn one of them off if that is too much.`, 'security-other', 'warn'),
-          ],
-        })
   return twoUp(
     kit,
     'security-page',
-    k => [state(k), sees(k), cost(k)],
+    k => [state(k), sees(k), costCard(k, v)],
     k => [kinds(k)],
-    k => [state(k), kinds(k), sees(k), cost(k)],
+    k => [state(k), kinds(k), sees(k), costCard(k, v)],
   )
 }
 
 // ---------------------------------------------------------------------------
 // Findings
 
-const STATUS_WORD: Record<SecurityFindingView['status'], string | null> = { open: null, noted: 'written down', seen: 'seen', accepted: 'accepted' }
+export const STATUS_WORD: Record<SecurityFindingView['status'], string | null> = { open: null, noted: 'written down', seen: 'seen', accepted: 'accepted' }
+
+export const ABOUT_FINDINGS = 'Kept on this machine for 90 days, 240 at most, with the value masked. Seen: it stays in the list and is not counted. Accepted: it is not told again.'
+
+/** What can be done with a finding. */
+export const findingActions = (k: Kit, f: SecurityFindingView): { key: string; label: string; onPress: () => void; isPrimary?: boolean; isHidden?: boolean }[] => [
+  { key: `finding-${f.id}-seen`, label: 'Mark as seen', onPress: () => k.actions.securitySeen(f.id), isPrimary: true, isHidden: f.status !== 'open' },
+  { key: `finding-${f.id}-accept`, label: 'Accept this one', onPress: () => k.actions.securityAccept(f.id, 'value'), isHidden: f.status === 'accepted' || !f.isHere },
+  { key: `finding-${f.id}-rule`, label: 'Rule off in this project', onPress: () => k.actions.securityAccept(f.id, 'project'), isHidden: f.status === 'accepted' || !f.isHere },
+]
+
+/** Asked before every finding is deleted. */
+export const forgetCallout = (k: Kit, v: SecurityView): Parameters<typeof callout>[1] => ({
+  key: 'findings-forget',
+  tone: 'warn',
+  title: 'Delete every finding?',
+  text: `${fmt.plural(v.total, 'finding')} of every project. Your rules and exceptions stay. This cannot be undone.`,
+  actions: [
+    { key: 'findings-forget-yes', label: 'Delete them', onPress: k.actions.securityForget },
+    { key: 'findings-forget-no', label: 'Keep them', onPress: () => k.actions.securityConfirm(false), isPrimary: true },
+  ],
+})
 
 function findingBlock(k: Kit, f: SecurityFindingView, isOpen: boolean): RenderElement {
   const { Box, Text } = k.ui
@@ -175,11 +208,7 @@ function findingBlock(k: Kit, f: SecurityFindingView, isOpen: boolean): RenderEl
         <Box marginLeft={2}>
           {buttons(
             k,
-            [
-              { key: `finding-${f.id}-seen`, label: 'Mark as seen', onPress: () => k.actions.securitySeen(f.id), isPrimary: true, isHidden: f.status !== 'open' },
-              { key: `finding-${f.id}-accept`, label: 'Accept this one', onPress: () => k.actions.securityAccept(f.id, 'value'), isHidden: f.status === 'accepted' || !f.isHere },
-              { key: `finding-${f.id}-rule`, label: 'Rule off in this project', onPress: () => k.actions.securityAccept(f.id, 'project'), isHidden: f.status === 'accepted' || !f.isHere },
-            ],
+            findingActions(k, f),
             `finding-${f.id}-acts`,
           )}
         </Box>
@@ -201,7 +230,7 @@ export function findingsPage(kit: Kit, v: SecurityView | undefined): RenderEleme
         key: 'findings',
         title: 'Findings',
         aside: v.total === 0 ? undefined : `${open} open here`,
-        footer: 'Kept on this machine for 90 days, 240 at most, with the value masked. Seen: it stays in the list and is not counted. Accepted: it is not told again.',
+        footer: ABOUT_FINDINGS,
         rows: k => [
           v.total === 0 ? null : row(k, { key: 'finding-status', label: 'Show', control: segmented(k, { key: 'finding-status', value: q.status, options: [{ value: 'open', label: 'Open' }, { value: 'all', label: 'All' }], onSelect: s => k.actions.securityFilter({ status: s === 'all' ? 'all' : 'open' }) }) }),
           v.total < 4 && q.category === 'all'
@@ -218,21 +247,12 @@ export function findingsPage(kit: Kit, v: SecurityView | undefined): RenderEleme
           v.findings.length === 0 ? emptyState(k, v.total === 0 ? 'Nothing found yet.' : isNarrowed ? 'None of these.' : 'No open finding in this project.', 'findings-none') : null,
           v.more === 0 ? null : note(k, `${v.more} more: narrow the list by kind.`, 'findings-more'),
           v.isConfirming
-            ? callout(k, {
-                key: 'findings-forget',
-                tone: 'warn',
-                title: 'Delete every finding?',
-                text: `${fmt.plural(v.total, 'finding')} of every project. Your rules and exceptions stay. This cannot be undone.`,
-                actions: [
-                  { key: 'findings-forget-yes', label: 'Delete them', onPress: k.actions.securityForget },
-                  { key: 'findings-forget-no', label: 'Keep them', onPress: () => k.actions.securityConfirm(false), isPrimary: true },
-                ],
-              })
+            ? callout(k, forgetCallout(k, v))
             : buttons(
                 k,
                 [
                   { key: 'findings-seen', label: 'Mark all as seen', onPress: () => k.actions.securitySeen('all'), isHidden: open < 2 },
-                  { key: 'findings-forget-ask', label: 'Delete all…', onPress: () => k.actions.securityConfirm(true), isHidden: v.total === 0 },
+                  { key: 'findings-forget-ask', label: 'Delete all…', isDanger: true, onPress: () => k.actions.securityConfirm(true), isHidden: v.total === 0 },
                 ],
                 'findings-acts',
               ),
@@ -341,7 +361,7 @@ export function rulesPage(kit: Kit, v: SecurityView | undefined): RenderElement 
         }),
     })
   return (
-    <Box flexDirection="column">
+    <Box flexDirection="column" rowGap={kit.glass === undefined ? undefined : 1.2}>
       {offNote(kit, v, 'You can set the rules up now. Nothing is looked at until you turn it on.')}
       {twoUp(
         kit,
@@ -380,6 +400,8 @@ export function exceptionsPage(kit: Kit, v: SecurityView | undefined): RenderEle
 // ---------------------------------------------------------------------------
 // Scans
 
+export const ABOUT_SCANS = 'Only when you press it: no schedule, no sweep of the whole project. Up to 300 files of 600 KB, 8 MB in all; nothing leaves this machine. What it finds joins the findings, and the run’s journal says it ran.'
+
 export function scansPage(kit: Kit, v: SecurityView | undefined): RenderElement {
   const { Box } = kit.ui
   if (v === undefined) return loading(kit)
@@ -398,7 +420,7 @@ export function scansPage(kit: Kit, v: SecurityView | undefined): RenderElement 
       {card(kit, {
         key: 'scans',
         title: 'Look through files',
-        footer: 'Only when you press it: no schedule, no sweep of the whole project. Up to 300 files of 600 KB, 8 MB in all; nothing leaves this machine. What it finds joins the findings, and the run’s journal says it ran.',
+        footer: ABOUT_SCANS,
         rows: k => [
           scanRow(k, 'changed', 'The files that changed', 'What Git lists as changed or new, and what Claude edited in this session. Worth doing before a release'),
           scanRow(k, 'setup', 'What steers Claude here', 'CLAUDE.md, AGENTS.md, .mcp.json, Claude Code’s settings, Git’s configuration, .npmrc'),

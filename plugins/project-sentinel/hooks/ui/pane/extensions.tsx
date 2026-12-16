@@ -18,10 +18,10 @@ import type { ExtensionRowView, ExtensionsView, HistoryView, Tone } from '../../
 import * as fmt from '../../core/format'
 import { barList } from '../charts'
 import type { Kit } from '../kit'
-import { buttons, callout, card, clip, emptyState, isNative, listItem, metrics, note, picker, row, segmented, spaced, twoUp, withButton } from '../primitives'
+import { type Control, buttons, callout, card, clip, emptyState, isNative, listItem, metrics, note, picker, row, segmented, spaced, twoUp, withButton } from '../primitives'
 import { G, toneProps } from '../theme'
 
-const VISIBILITY = {
+export const VISIBILITY = {
   skill: [
     { value: 'auto', label: 'Auto', hint: 'Claude sees it and may use it' },
     { value: 'light', label: 'Light', hint: 'listed by its name, without its description' },
@@ -34,7 +34,7 @@ const VISIBILITY = {
   ],
 } as const
 
-const STATE_LOOK: Record<NonNullable<ExtensionRowView['state']>, { word: string; tone: Tone }> = {
+export const STATE_LOOK: Record<NonNullable<ExtensionRowView['state']>, { word: string; tone: Tone }> = {
   connected: { word: 'Connected', tone: 'good' },
   enabled: { word: 'On', tone: 'good' },
   pending: { word: 'Connecting', tone: 'info' },
@@ -48,7 +48,7 @@ const STATE_LOOK: Record<NonNullable<ExtensionRowView['state']>, { word: string;
 // What every view shows first: choices that wait
 
 /** The choices that wait for a fresh context, with what applying them now would cost; or what the last one did. */
-function pendingCard(kit: Kit, x: ExtensionsView): RenderElement | null {
+export function pendingCard(kit: Kit, x: ExtensionsView): RenderElement | null {
   const p = x.pending
   if (p.items.length === 0) return null
   return callout(kit, {
@@ -73,10 +73,10 @@ function searchRow(k: Kit, x: ExtensionsView): RenderElement | null {
   })
 }
 
-const readAside = (x: ExtensionsView, n: number): string | undefined => (x.isReading && x.at === null ? 'reading…' : n === 0 ? undefined : String(n))
+export const readAside = (x: ExtensionsView, n: number): string | undefined => (x.isReading && x.at === null ? 'reading…' : n === 0 ? undefined : String(n))
 
 /** "built-in · ~482 tokens · used 12×". Claude Code's own tools, all alike, say only what one has been used for or costs. */
-function factsOf(r: ExtensionRowView): string {
+export function factsOf(r: ExtensionRowView): string {
   const isOwnTool = r.kind === 'tool'
   return [
     isOwnTool ? null : r.origin,
@@ -88,14 +88,32 @@ function factsOf(r: ExtensionRowView): string {
     .join(' · ')
 }
 
+/** What a list offers about each of its extensions. */
+export type Offer = {
+  isOffered: boolean
+  options: readonly { value: string; label: string; hint: string }[]
+  /** One small button on the row itself. */
+  beside?: { key: string; label: string; onPress: () => void }
+  extra?: readonly { key: string; label: string; onPress: () => void; isHidden?: boolean }[]
+}
+
+/** The choice about an extension; null where there is none to make here. */
+export const offeredChoice = (k: Kit, r: ExtensionRowView, input: Offer): Control | null =>
+  input.isOffered && !r.isManaged && !(r.kind === 'skill' && r.isWholePlugin) && r.kind !== 'plugin' ? picker(k, { key: `ext-${r.id}`, value: r.visibility, options: input.options, onSelect: v => k.actions.extensionSet(r.id, v as ExtensionRowView['visibility']) }) : null
+
+/** What the state means is said beside it. */
+const isStated = (r: ExtensionRowView): boolean => r.kind === 'mcp' && (r.state === 'failed' || r.state === 'needs-auth' || r.state === 'held')
+
+/** How it stands, in words; null for a plugin, whose word stands in the choice's place, and for what has no state. */
+export const stateWords = (r: ExtensionRowView): string | null =>
+  r.kind === 'plugin' || r.state === null ? null : [STATE_LOOK[r.state].word, isStated(r) ? r.note : null, r.isHeldNext && r.state !== 'held' ? 'not connected from the next session on' : null].filter(Boolean).join(' · ')
+
 /** One extension: its name and how it stands, what is known of it, and the choice about it. */
-function extensionRow(k: Kit, r: ExtensionRowView, input: { isOffered: boolean; options: readonly { value: string; label: string; hint: string }[]; /** One small button on the row itself. */ beside?: { key: string; label: string; onPress: () => void }; extra?: readonly { key: string; label: string; onPress: () => void; isHidden?: boolean }[] }): RenderElement {
+function extensionRow(k: Kit, r: ExtensionRowView, input: Offer): RenderElement {
   const { Box, Text } = k.ui
   const look = r.state === null ? null : STATE_LOOK[r.state]
-  // What the state means is said beside it.
-  const isStated = r.kind === 'mcp' && (r.state === 'failed' || r.state === 'needs-auth' || r.state === 'held')
-  const isChoice = input.isOffered && !r.isManaged && !(r.kind === 'skill' && r.isWholePlugin) && r.kind !== 'plugin'
-  const choice = isChoice ? picker(k, { key: `ext-${r.id}`, value: r.visibility, options: input.options, onSelect: v => k.actions.extensionSet(r.id, v as ExtensionRowView['visibility']) }) : null
+  const choice = offeredChoice(k, r, input)
+  const said = stateWords(r)
   return (
     <Box key={`ext-${r.id}`} flexDirection="column">
       {row(k, {
@@ -106,15 +124,15 @@ function extensionRow(k: Kit, r: ExtensionRowView, input: { isOffered: boolean; 
           ? { control: input.beside === undefined ? choice : withButton(k, choice, input.beside) }
           : { value: r.isManaged ? 'Managed' : r.kind === 'plugin' ? (look?.word ?? '') : 'With its plugin', valueTone: r.kind === 'plugin' ? (look?.tone ?? 'muted') : 'muted' }),
       })}
-      {r.kind === 'plugin' || look === null ? null : (
+      {said === null || look === null ? null : (
         <Box flexShrink={1} {...clip(k)}>
           <Text {...toneProps(look.tone)} dimColor={look.tone === 'muted' ? true : undefined} wrap="truncate-end">
-            {[look.word, isStated ? r.note : null, r.isHeldNext && r.state !== 'held' ? 'not connected from the next session on' : null].filter(Boolean).join(' · ')}
+            {said}
           </Text>
         </Box>
       )}
-      {r.note === null || isStated ? null : note(k, r.note, `ext-${r.id}-note`, r.state === 'failed' ? 'warn' : 'muted')}
-      {isChoice && input.extra !== undefined ? buttons(k, input.extra, `ext-${r.id}-extra`, true) : null}
+      {r.note === null || isStated(r) ? null : note(k, r.note, `ext-${r.id}-note`, r.state === 'failed' ? 'warn' : 'muted')}
+      {choice !== null && input.extra !== undefined ? buttons(k, input.extra, `ext-${r.id}-extra`, true) : null}
     </Box>
   )
 }
@@ -129,17 +147,23 @@ const loading = (kit: Kit): RenderElement => note(kit, 'Loading…', 'extensions
 // ---------------------------------------------------------------------------
 // Overview
 
-const SMART = [
+export const SMART = [
   { value: 'manual', label: 'Manual' },
   { value: 'suggest', label: 'Suggest' },
   { value: 'auto', label: 'Automatic' },
 ] as const
 
-const SMART_WORDS = {
+export const SMART_WORDS = {
   manual: 'Nothing is suggested and nothing changes by itself',
   suggest: 'Suggests from what was used here; you decide',
   auto: 'Hides what was never used here, at a fresh context; pinned and chosen ones are left alone',
 } as const
+
+export const ABOUT_EXTENSIONS = 'As Claude Code lists them. Each request carries the skills’ descriptions and the tools already loaded, by its own estimate; a server’s tools usually stay out until Claude loads them.'
+
+/** Why nothing is suggested. */
+export const smartNone = (x: ExtensionsView): string =>
+  x.contexts.counted < x.contexts.enough ? `Nothing yet: “not used” means something after ${x.contexts.enough} contexts here, and ${x.contexts.counted === 0 ? 'none is' : `${x.contexts.counted} ${x.contexts.counted === 1 ? 'is' : 'are'}`} counted.` : 'Nothing to suggest: what is offered is used.'
 
 export function extensionsPage(kit: Kit, x: ExtensionsView | undefined, hist: HistoryView | undefined): RenderElement {
   const { Box } = kit.ui
@@ -149,7 +173,7 @@ export function extensionsPage(kit: Kit, x: ExtensionsView | undefined, hist: Hi
       key: 'ext-numbers',
       title: 'What Claude has',
       aside: x.isReading ? 'reading…' : x.at === null ? undefined : `as of ${fmt.clock(x.at)}`,
-      footer: 'As Claude Code lists them. Each request carries the skills’ descriptions and the tools already loaded, by its own estimate; a server’s tools usually stay out until Claude loads them.',
+      footer: ABOUT_EXTENSIONS,
       rows: r => [
         metrics(r, 'ext-figures', [
           { key: 'ext-servers', label: 'Servers', value: String(x.counts.mcp) },
@@ -170,7 +194,7 @@ export function extensionsPage(kit: Kit, x: ExtensionsView | undefined, hist: Hi
         row(r, { key: 'smart-mode', label: 'Suggestions', subtitle: SMART_WORDS[x.smart], control: segmented(r, { key: 'smart-mode', value: x.smart, options: SMART, onSelect: v => r.actions.update(d => void (d.extensions.smart = v === 'auto' ? 'auto' : v === 'manual' ? 'manual' : 'suggest')) }) }),
         ...x.recommendations.map(s => suggestion(r, s)),
         x.smart !== 'manual' && x.recommendations.length === 0
-          ? emptyState(r, x.contexts.counted < x.contexts.enough ? `Nothing yet: “not used” means something after ${x.contexts.enough} contexts here, and ${x.contexts.counted === 0 ? 'none is' : `${x.contexts.counted} ${x.contexts.counted === 1 ? 'is' : 'are'}`} counted.` : 'Nothing to suggest: what is offered is used.', 'smart-none')
+          ? emptyState(r, smartNone(x), 'smart-none')
           : null,
         x.undo === null ? null : row(r, { key: 'ext-undo', label: 'Last change', subtitle: x.undo.what, control: { element: buttons(r, [{ key: 'ext-undo', label: 'Take it back', onPress: r.actions.extensionsUndo }], 'ext-undo-wrap', true)!, width: 14 } }),
       ],
@@ -203,6 +227,12 @@ export function extensionsPage(kit: Kit, x: ExtensionsView | undefined, hist: Hi
   )
 }
 
+/** A suggestion's two answers. */
+export const suggestionActions = (k: Kit, s: ExtensionsView['recommendations'][number]): { key: string; label: string; onPress: () => void }[] => [
+  { key: `smart-take-${s.id}`, label: s.action === 'fix' ? 'Hold it' : s.action === 'pin' ? 'Pin it' : s.action === 'light' ? 'Light' : 'Hide it', onPress: () => k.actions.suggestionTake(s.id) },
+  { key: `smart-no-${s.id}`, label: 'Not this one', onPress: () => k.actions.suggestionDismiss(s.id) },
+]
+
 function suggestion(k: Kit, s: ExtensionsView['recommendations'][number]): RenderElement {
   const { Box } = k.ui
   return (
@@ -211,10 +241,7 @@ function suggestion(k: Kit, s: ExtensionsView['recommendations'][number]): Rende
       <Box marginLeft={3}>
         {buttons(
           k,
-          [
-            { key: `smart-take-${s.id}`, label: s.action === 'fix' ? 'Hold it' : s.action === 'pin' ? 'Pin it' : s.action === 'light' ? 'Light' : 'Hide it', onPress: () => k.actions.suggestionTake(s.id) },
-            { key: `smart-no-${s.id}`, label: 'Not this one', onPress: () => k.actions.suggestionDismiss(s.id) },
-          ],
+          suggestionActions(k, s),
           `smart-${s.id}-actions`,
           true,
         )}
@@ -226,7 +253,24 @@ function suggestion(k: Kit, s: ExtensionsView['recommendations'][number]): Rende
 // ---------------------------------------------------------------------------
 // The lists
 
-function listPage(kit: Kit, x: ExtensionsView, input: { key: string; title: string; footer: string; rows: readonly ExtensionRowView[]; total: number; more: number; empty: string; head?: (k: Kit) => readonly (RenderElement | null)[]; each: (k: Kit, r: ExtensionRowView) => RenderElement }): RenderElement {
+/** How a list is drawn where it is not drawn here: Claude Desktop's own look (ui/desk/extensions.tsx). */
+export type ListDraw = (kit: Kit, x: ExtensionsView, input: ListInput) => RenderElement
+
+/** A list of one kind: its words, its extensions, what it offers about each. */
+export type ListInput = {
+  key: string
+  title: string
+  footer: string
+  rows: readonly ExtensionRowView[]
+  total: number
+  more: number
+  empty: string
+  head?: (k: Kit) => readonly (RenderElement | null)[]
+  each: (k: Kit, r: ExtensionRowView) => Offer
+}
+
+function listPage(kit: Kit, x: ExtensionsView, input: ListInput, draw: ListDraw | undefined): RenderElement {
+  if (draw !== undefined) return draw(kit, x, input)
   const { Box } = kit.ui
   return (
     <Box flexDirection="column">
@@ -239,7 +283,7 @@ function listPage(kit: Kit, x: ExtensionsView, input: { key: string; title: stri
         rows: k => [
           ...(input.head?.(k) ?? []),
           input.total > 6 || x.search !== '' ? searchRow(k, x) : null,
-          ...input.rows.map(r => input.each(k, r)),
+          ...input.rows.map(r => extensionRow(k, r, input.each(k, r))),
           input.rows.length === 0 ? emptyState(k, x.at === null ? 'Reading what Claude Code lists…' : x.search !== '' ? `Nothing here is named “${x.search}”.` : input.empty, `${input.key}-none`) : null,
           input.more > 0 ? note(k, `${input.more} more: find one by its name.`, `${input.key}-more`) : null,
           x.search === '' ? null : buttons(k, [{ key: 'ext-search-clear', label: 'Show all', onPress: () => k.actions.extensionsSearch('') }], `${input.key}-clear`),
@@ -249,7 +293,7 @@ function listPage(kit: Kit, x: ExtensionsView, input: { key: string; title: stri
   )
 }
 
-export function skillsPage(kit: Kit, x: ExtensionsView | undefined): RenderElement {
+export function skillsPage(kit: Kit, x: ExtensionsView | undefined, draw?: ListDraw): RenderElement {
   if (x === undefined) return loading(kit)
   return listPage(kit, x, {
     key: 'skills',
@@ -259,11 +303,11 @@ export function skillsPage(kit: Kit, x: ExtensionsView | undefined): RenderEleme
     total: x.counts.skill,
     more: x.more.skill,
     empty: 'Claude Code lists no skills in this session.',
-    each: (k, r) => extensionRow(k, r, { isOffered: x.can.skills, options: VISIBILITY.skill, beside: pinButton(k, r) }),
-  })
+    each: (k, r) => ({ isOffered: x.can.skills, options: VISIBILITY.skill, beside: pinButton(k, r) }),
+  }, draw)
 }
 
-export function serversPage(kit: Kit, x: ExtensionsView | undefined): RenderElement {
+export function serversPage(kit: Kit, x: ExtensionsView | undefined, draw?: ListDraw): RenderElement {
   if (x === undefined) return loading(kit)
   return listPage(kit, x, {
     key: 'servers',
@@ -274,20 +318,19 @@ export function serversPage(kit: Kit, x: ExtensionsView | undefined): RenderElem
     more: x.more.mcp,
     empty: 'No MCP server in this session. Add one with Claude Code’s claude mcp add.',
     head: k => [x.can.tools ? null : tooOld(k, 'Hiding a server’s tools', x.since.tools), x.can.servers ? null : tooOld(k, 'Holding a server back', x.since.servers)],
-    each: (k, r) =>
-      extensionRow(k, r, {
-        isOffered: x.can.tools || x.can.servers,
-        options: x.can.tools ? VISIBILITY.other : VISIBILITY.other.slice(0, 1),
-        extra: [
-          pinButton(k, r),
-          { key: `hold-${r.id}`, label: r.isHeldNext ? 'Connect from the next session' : 'Hold', isHidden: !x.can.servers, onPress: () => k.actions.extensionHold(r.id, !r.isHeldNext) },
-          { key: `connect-${r.id}`, label: 'Connect now', isHidden: r.state !== 'held', onPress: () => k.actions.extensionConnect(r.id) },
-        ],
-      }),
-  })
+    each: (k, r) => ({
+      isOffered: x.can.tools || x.can.servers,
+      options: x.can.tools ? VISIBILITY.other : VISIBILITY.other.slice(0, 1),
+      extra: [
+        pinButton(k, r),
+        { key: `hold-${r.id}`, label: r.isHeldNext ? 'Connect from the next session' : 'Hold', isHidden: !x.can.servers, onPress: () => k.actions.extensionHold(r.id, !r.isHeldNext) },
+        { key: `connect-${r.id}`, label: 'Connect now', isHidden: r.state !== 'held', onPress: () => k.actions.extensionConnect(r.id) },
+      ],
+    }),
+  }, draw)
 }
 
-export function pluginsPage(kit: Kit, x: ExtensionsView | undefined): RenderElement {
+export function pluginsPage(kit: Kit, x: ExtensionsView | undefined, draw?: ListDraw): RenderElement {
   if (x === undefined) return loading(kit)
   return listPage(kit, x, {
     key: 'plugins',
@@ -297,11 +340,11 @@ export function pluginsPage(kit: Kit, x: ExtensionsView | undefined): RenderElem
     total: x.counts.plugin,
     more: x.more.plugin,
     empty: 'This Claude Code does not tell plugins which others are loaded (from 2.1.333).',
-    each: (k, r) => extensionRow(k, r, { isOffered: false, options: VISIBILITY.other }),
-  })
+    each: (k, r) => ({ isOffered: false, options: VISIBILITY.other }),
+  }, draw)
 }
 
-export function toolsPage(kit: Kit, x: ExtensionsView | undefined): RenderElement {
+export function toolsPage(kit: Kit, x: ExtensionsView | undefined, draw?: ListDraw): RenderElement {
   if (x === undefined) return loading(kit)
   return listPage(kit, x, {
     key: 'tools',
@@ -312,12 +355,14 @@ export function toolsPage(kit: Kit, x: ExtensionsView | undefined): RenderElemen
     more: x.more.tool,
     empty: 'Claude Code offers no optional tool here.',
     head: k => [x.can.tools ? null : tooOld(k, 'Hiding a tool', x.since.tools)],
-    each: (k, r) => extensionRow(k, r, { isOffered: x.can.tools, options: VISIBILITY.other }),
-  })
+    each: (k, r) => ({ isOffered: x.can.tools, options: VISIBILITY.other }),
+  }, draw)
 }
 
 // ---------------------------------------------------------------------------
 // Packs
+
+export const ABOUT_PACKS = 'A pack is what Claude has access to; a profile (Settings) is how it works. A pack keeps what fits it by name, and what you pinned; you can still call a skill it takes from Claude. It installs nothing.'
 
 export function packsPage(kit: Kit, x: ExtensionsView | undefined): RenderElement {
   const { Box, Input } = kit.ui
@@ -327,7 +372,7 @@ export function packsPage(kit: Kit, x: ExtensionsView | undefined): RenderElemen
     card(k, {
       key: 'packs',
       title: 'Capability packs',
-      footer: 'A pack is what Claude has access to; a profile (Settings) is how it works. A pack keeps what fits it by name, and what you pinned; you can still call a skill it takes from Claude. It installs nothing.',
+      footer: ABOUT_PACKS,
       rows: r => [
         !x.can.tools ? note(r, `On this Claude Code a pack covers skills alone; servers and tools need ${x.since.tools} or newer.`, 'pack-partly', 'warn') : null,
         ...x.packs.map(q =>

@@ -17,10 +17,12 @@ import { changeActions } from '../hud'
 import { glassAgentAccess, glassAgents } from '../desk/agents'
 import { glassAnalytics, glassAutopilot, glassContextCache, glassContextNow } from '../desk/context'
 import { glassDashboard } from '../desk/dashboard'
+import { glassExtensions, glassList, glassPacks } from '../desk/extensions'
 import { glassOperations } from '../desk/operations'
 import { isGlass, notice } from '../desk/parts'
 import { glassHandoffs, glassMission } from '../desk/run'
 import { glassActivity, glassLog, glassMachine, glassProcesses, glassServices } from '../desk/runtime'
+import { glassFindings, glassPermissions, glassScans, glassSecurity } from '../desk/security'
 import { glassPane } from '../desk/shell'
 import { activityPage, logPage } from './activity'
 import { agentAccessPage, agentPolicyPage } from './agentPolicy'
@@ -87,29 +89,29 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'runtime/log':
       return isGlass(kit) ? glassLog(kit, d.activity) : logPage(kit, d.activity)
     case 'security/overview':
-      return securityPage(kit, d.security)
+      return isGlass(kit) ? glassSecurity(kit, d.security) : securityPage(kit, d.security)
     case 'security/findings':
-      return findingsPage(kit, d.security)
+      return isGlass(kit) ? glassFindings(kit, d.security) : findingsPage(kit, d.security)
     case 'security/rules':
       return rulesPage(kit, d.security)
     case 'security/exceptions':
       return exceptionsPage(kit, d.security)
     case 'security/scans':
-      return scansPage(kit, d.security)
+      return isGlass(kit) ? glassScans(kit, d.security) : scansPage(kit, d.security)
     case 'security/permissions':
-      return permissionsPage(kit, pane, d.permissions)
+      return isGlass(kit) ? glassPermissions(kit, pane, d.permissions) : permissionsPage(kit, pane, d.permissions)
     case 'extensions/overview':
-      return extensionsPage(kit, d.extensions, d.history)
+      return isGlass(kit) ? glassExtensions(kit, d.extensions, d.history) : extensionsPage(kit, d.extensions, d.history)
     case 'extensions/skills':
-      return skillsPage(kit, d.extensions)
+      return skillsPage(kit, d.extensions, isGlass(kit) ? glassList : undefined)
     case 'extensions/servers':
-      return serversPage(kit, d.extensions)
+      return serversPage(kit, d.extensions, isGlass(kit) ? glassList : undefined)
     case 'extensions/plugins':
-      return pluginsPage(kit, d.extensions)
+      return pluginsPage(kit, d.extensions, isGlass(kit) ? glassList : undefined)
     case 'extensions/tools':
-      return toolsPage(kit, d.extensions)
+      return toolsPage(kit, d.extensions, isGlass(kit) ? glassList : undefined)
     case 'extensions/packs':
-      return packsPage(kit, d.extensions)
+      return isGlass(kit) ? glassPacks(kit, d.extensions) : packsPage(kit, d.extensions)
     case 'settings/behavior':
       return behaviorPage(kit, pane, d.live)
     case 'settings/profiles':

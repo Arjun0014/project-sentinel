@@ -56,7 +56,7 @@ export function lead(kit: Kit, input: Lead): RenderElement {
   const figured = hasFigure ? Math.ceil(input.figure!.px / PX) + 3 : 0
   const worded: Kit = { ...k, columns: Math.max(16, (isBeside ? Math.floor(k.columns * (1 - input.side!.width / 100)) : k.columns) - figured) }
   // The light is gone before the words begin; beside a chart it would cross it, so there it stays at the edge.
-  const clear = isBeside ? 0.72 : kit.columns >= SPREAD ? 0.5 : kit.columns >= 60 ? 0.42 : 0.55
+  const clear = isBeside ? 0.72 : kit.columns >= SPREAD ? 0.5 : 0.6
   return (
     <Box key={cardKey(input.key)} flexDirection="column">
       {layer(kit, figures.leadGlass(input.section, input.hue, clear, input.side !== undefined ? 0 : input.rows === undefined ? 1 : 0.72))}

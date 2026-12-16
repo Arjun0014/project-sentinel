@@ -109,7 +109,7 @@ const row: GlassParts['row'] = (kit, input) => {
   const { Box, Text } = glassUi(kit)
   const control = input.control
   const said = input.subtitle === undefined || input.subtitle === '' ? null : input.subtitle
-  const guide = input.isGuide === true ? said : null
+  const guide = input.guide ?? (input.isGuide === true ? said : null)
   const under = input.isGuide === true ? null : said
   // Under a name the words may take two lines; the name keeps to one where it can.
   const words = Math.max(input.label.length + (guide === null ? 0 : 3), Math.min(30, under?.length ?? 0))
@@ -264,6 +264,7 @@ const withButton: GlassParts['withButton'] = (kit, control, button) => {
 
 const link: GlassParts['link'] = (kit, input) => ({ element: more(kit, input), width: input.label.length + 2 })
 
+/** The likely one is lit in the card's hue, but never in red: that is what deletes. */
 const buttons: GlassParts['buttons'] = (kit, list, key = 'actions', isInline = false) =>
   actions(
     kit,
@@ -274,7 +275,7 @@ const buttons: GlassParts['buttons'] = (kit, list, key = 'actions', isInline = f
       onPress: b.onPress,
       isHidden: b.isHidden,
       ...(isInline ? { size: 'small' as const } : {}),
-      ...(b.isPrimary === true ? { kind: 'chosen' as const, hue: hueOf(kit) } : b.isDanger === true ? { kind: 'chosen' as const, hue: 'red' as const } : {}),
+      ...(b.isPrimary === true ? { kind: 'chosen' as const, hue: hueOf(kit) === 'red' ? ('sky' as const) : hueOf(kit) } : b.isDanger === true ? { kind: 'chosen' as const, hue: 'red' as const } : {}),
     })),
   )
 

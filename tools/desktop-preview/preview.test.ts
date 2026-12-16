@@ -289,7 +289,7 @@ describe('preview', () => {
     let next: (() => void) | null = null
     const samplerLines = Array.from({ length: 30 }, (_, i) => typeperfLine(Math.round(38 + 22 * Math.sin(i / 3) + (i % 4) * 3), 3400 - 60 * i))
     const samplerPause = () => new Promise<void>(done => void (next = done))
-    const w = worldWith(on, { now: T, tokens: 412_000, samplerLines, samplerPause, settings: { answers: { style: 'quest' }, ui: { liveLoad: true }, resources: { level: 'medium' }, autopilot: { enabled: true }, analytics: { enabled: true } } as never })
+    const w = worldWith(on, { now: T, tokens: 412_000, samplerLines, samplerPause, settings: { answers: { style: 'quest' }, ui: { liveLoad: true }, resources: { level: 'medium', intervalSec: 2 }, autopilot: { enabled: true }, analytics: { enabled: true } } as never })
     w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
     w.store['run.v1.r1'] = run
     w.store['runs.index.v1'] = ['r1']
