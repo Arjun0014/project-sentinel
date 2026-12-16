@@ -142,9 +142,6 @@ export const noticeGlass = once((hue: Hue) =>
   ),
 )
 
-/** A help text's own ground: nothing shows through it. */
-export const tipGlass = once(() => fill(edge(12, `fill="${shade(1, 0.3, 0.04)}" stroke="${line(0.16, 0.24)}"`)))
-
 /** A well sunk into a card: a form, a list. */
 export const well = once(() => fill(edge(12, `fill="${shade(0.97, 0.11, 0.025, 0.7, 0.42)}" stroke="${line(0.07, 0.08)}"`)))
 
@@ -299,15 +296,9 @@ export const toggle = once((isOn: boolean, hue: Hue) =>
   ),
 )
 
-/** A state's light: lit and haloed while it holds, hollow while it does not. */
-export const lamp = once((hue: Hue, isOn: boolean, isPulsing: boolean) =>
-  doc(
-    12,
-    20,
-    isOn
-      ? `<circle cx="6" cy="10" r="5.5" fill="${ink(hue, 0.22, 0.25)}">${isPulsing ? '<animate attributeName="opacity" values=".2;1;.2" dur="1.8s" repeatCount="indefinite"/>' : ''}</circle><circle cx="6" cy="10" r="3" fill="${ink(hue)}"/>`
-      : `<circle cx="6" cy="10" r="3" fill="none" stroke="${line(0.4, 0.42)}" stroke-width="1.4"/>`,
-  ),
+/** A state's light that breathes while the state lasts. One that holds still needs no drawing (`lamp` in parts.tsx). */
+export const breath = once((hue: Hue) =>
+  doc(12, 20, `<circle cx="6" cy="10" r="5.5" fill="${ink(hue, 0.22, 0.25)}"><animate attributeName="opacity" values=".2;1;.2" dur="1.8s" repeatCount="indefinite"/></circle><circle cx="6" cy="10" r="3" fill="${ink(hue)}"/>`),
 )
 
 // ---------------------------------------------------------------------------
@@ -359,6 +350,34 @@ export const icon = once((name: Icon, hue: Hue | 'text' | 'onPrimary', size: num
   ),
 )
 
+/** One icon of a drawing that holds several, its middle at `x`, `y` of it. */
+const placed = (name: Icon, paint: string, size: number, x: string, y: string): string =>
+  `<svg x="${x}" y="${y}" overflow="visible"><svg x="${-size / 2}" y="${-size / 2}" width="${size}" height="${size}" viewBox="0 0 24 24" stroke="${paint}">${ICONS[name]}</svg></svg>`
+
+const percent = (v: number): string => `${Math.round(v * 10_000) / 100}%`
+
+/**
+ * Icons side by side in equal parts, as one drawing under the buttons they belong to: the app reads every picture again at
+ * each redraw, whatever its size, so a row of five is one and not five. `icons`: `up:steel,down:steel`.
+ */
+export const strip = once((icons: string) => {
+  const list = icons.split(',').map(i => i.split(':') as [Icon, Hue])
+  return fill(`<g fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${list.map(([name, hue], i) => placed(name, ink(hue), 16, percent((i + 0.5) / list.length), '50%')).join('')}</g>`)
+})
+
+/**
+ * The sections' icons as one drawing under their buttons: beside the page one below another, above it in equal columns,
+ * over their names. `sections`: in their order, an empty place for one that draws its own (the current one, whose face would
+ * lie over it, and one with a count beside it). The shares are of the buttons' own measures (a line and its padding, a gap
+ * between two), so they hold where the app's spacing changes.
+ */
+export const sectionIcons = once((isWide: boolean, perRow: number, sections: string) => {
+  const ids = sections.split(',') as (TabId | '')[]
+  const rows = Math.ceil(ids.length / perRow)
+  const at = (i: number): [string, string] => (isWide ? ['21', percent((16 + 40 * i) / (40 * ids.length - 8))] : [percent(((i % perRow) + 0.5) / perRow), percent((Math.floor(i / perRow) + 0.32) / rows)])
+  return fill(`<g fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ids.map((id, i) => (id === '' ? '' : placed(id, ink(SECTION_HUE[id]), 18, ...at(i)))).join('')}</g>`)
+})
+
 /** An icon on a tile of its hue: a card's sign. */
 export const emblem = once((name: Icon, hue: Hue, size: number) =>
   doc(
@@ -367,15 +386,6 @@ export const emblem = once((name: Icon, hue: Hue, size: number) =>
     `<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.36))}${stop(ink(hue, 0.1, 0.12), 1)}</linearGradient></defs>` +
       `<rect x=".5" y=".5" width="${size - 1}" height="${size - 1}" rx="${n(size * 0.3)}" fill="url(#g)" stroke="${ink(hue, 0.4, 0.4)}"/>` +
       `<svg x="${size * 0.22}" y="${size * 0.22}" width="${size * 0.56}" height="${size * 0.56}" viewBox="0 0 24 24" fill="none" stroke="${ink(hue)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
-  ),
-)
-
-/** Guidance waits behind this: a small ringed i. */
-export const infoMark = once((isOpen: boolean) =>
-  doc(
-    18,
-    18,
-    `<circle cx="9" cy="9" r="7.5" fill="${isOpen ? ink('sky', 0.2, 0.28) : 'none'}" stroke="${isOpen ? ink('sky') : line(0.36, 0.4)}" stroke-width="1.2"/><path d="M9 8.2v4.2" stroke="${isOpen ? ink('sky') : line(0.62, 0.68)}" stroke-width="1.6" stroke-linecap="round"/><circle cx="9" cy="5.7" r="1" fill="${isOpen ? ink('sky') : line(0.62, 0.68)}"/>`,
   ),
 )
 

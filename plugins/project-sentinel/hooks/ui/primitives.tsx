@@ -97,6 +97,8 @@ export const clip = (kit: Kit): { minWidth?: number; overflow?: 'hidden' } => (k
  */
 /** The key a card is drawn under, the one `$.ui.scroll` finds it by: `card-ops-agents` for `ops-agents`. */
 export const cardKey = (key: string): string => `card-${key}`
+/** The information mark at a glass card's head: a button, so Claude Desktop finds it, as it does not find the card. */
+export const markKey = (key: string): string => `help-${key}`
 
 /** The lines `emptyState` drew: a card holding nothing else is a quiet line, not a box around it. */
 const EMPTY_LINES = new WeakSet<object>()

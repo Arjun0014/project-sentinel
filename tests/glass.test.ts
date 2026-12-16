@@ -8,6 +8,7 @@ import type { Settings } from '../hooks/core/settings'
 import * as draw from '../hooks/ui/desk/ink'
 import { SECTIONS } from '../hooks/ui/nav'
 import { ABOUT } from '../hooks/ui/pane/operations'
+import { cardKey, markKey } from '../hooks/ui/primitives'
 import { incidentList, projectRecord } from './fixtures/history'
 import { drawsGlass } from './fixtures/engine'
 import { go } from './fixtures/pane'
@@ -250,6 +251,51 @@ describe('glass', () => {
     expect(shown(await ui.drawn())).not.toContain(ABOUT.queue.slice(0, 40))
   }))
 
+  test('every card the panel can be opened at has its mark as a button at its head: the app scrolls to nothing else', drawn(async ($, on) => {
+    const w = scene(on, DESKTOP_ENGINE)
+    await busy($, w)
+    const pane = await mount($, 'desktop', 78)
+    await go(pane, w, 'run', 'ops')
+    const tree = await pane.drawn()
+    for (const card of ['ops-review', 'ops-queue', 'ops-watchers', 'ops-budget']) {
+      const inCard: string[] = []
+      each(tree, (n, above) => void (n.type === 'Button' && above.some(a => keyOf(a) === cardKey(card)) && inCard.push(keyOf(n))))
+      expect(inCard[0], card).toBe(markKey(card))
+    }
+    await pane.unmount()
+  }))
+
+  test('a button that is its icon alone holds something to show: the app puts the name in the place of nothing, white space too', drawn(async ($, on) => {
+    const w = scene(on, DESKTOP_ENGINE)
+    await busy($, w)
+    const pane = await mount($, 'desktop', 120)
+    for (const p of PILOT) {
+      await go(pane, w, p.tab, p.view)
+      const empty = all(await pane.drawn(), 'Button').filter(b => (b.children ?? []).length > 0 && textOf(b).trim() === '' && all(b, 'Svg').length === 0)
+      expect(empty.map(keyOf), p.tab).toEqual([])
+    }
+    await pane.unmount()
+  }))
+
+  test('few pictures, each for many things: the app reads every one again at every redraw', drawn(async ($, on) => {
+    const w = scene(on, DESKTOP_ENGINE)
+    await busy($, w)
+    const pane = await mount($, 'desktop', 78)
+    for (const p of PILOT) {
+      await go(pane, w, p.tab, p.view)
+      const tree = await pane.drawn()
+      expect(sources(tree).length, p.tab).toBeLessThanOrEqual(50)
+      // The sections' icons are one picture, but for the current one and those a count stands beside; a row's are one too.
+      const nav = all(tree, 'Box').find(n => keyOf(n) === 'nav')!
+      for (const b of all(nav, 'Button')) expect(all(b, 'Svg').length, keyOf(b)).toBe(keyOf(b) === `tab-${p.tab}` || String(b.props?.label).endsWith('to look at') ? 1 : 0)
+      for (const row of all(tree, 'Box').filter(n => /^[qw]-.*-buttons$/.test(keyOf(n)))) expect(sources(row), keyOf(row)).toHaveLength(1)
+      // What shows only on hover is drawn without any, but for the light over a tile.
+      const hidden = all(tree, 'Box').filter(n => n.props?.display === 'none').flatMap(sources)
+      expect(new Set(hidden).size, p.tab).toBeLessThanOrEqual(4)
+    }
+    await pane.unmount()
+  }))
+
   test('an incident, its cost and its ways on are in sight on the Dashboard', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
@@ -315,7 +361,7 @@ describe('glass', () => {
   }))
 
   test('its colors come from the text’s: no drawing is for one theme alone', () => {
-    const made = [draw.ground('sky'), draw.cardGlass('mint'), draw.heroArt('sky', 0.5), draw.dial(0.4, 0.8, '40%', '400k of 1M', 'normal', 176), draw.bar(0.5, 0.8, 'sky', 12), draw.milestones('done,now,open', false), draw.icon('run', 'coral', 18), draw.tipGlass(), draw.well()]
+    const made = [draw.ground('sky'), draw.cardGlass('mint'), draw.heroArt('sky', 0.5), draw.dial(0.4, 0.8, '40%', '400k of 1M', 'normal', 176), draw.bar(0.5, 0.8, 'sky', 12), draw.milestones('done,now,open', false), draw.icon('run', 'coral', 18), draw.strip('up:steel,trash:red'), draw.sectionIcons(false, 8, 'dashboard,,context'), draw.breath('sky'), draw.well()]
     for (const x of made) {
       // A plain color in one of these would be light on light, or dark on dark, under the other theme.
       const plain = [...x.matchAll(/(?:fill|stroke|stop-color)="([^"]+)"/g)].map(m => m[1]!).filter(c => !/^(none|currentColor|url\(|oklch\(from currentColor)/.test(c) && c !== '#fff')

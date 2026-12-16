@@ -99,7 +99,13 @@ approves the pilot.
 - *Information marks* open upward, inside their own card's width: what comes later in the tree paints over what came before, and the pane
   clips what leaves it.
 - *Wide fields.* The app draws a one-line field as wide as a browser's default, whatever its place; one of two lines or more takes the whole row.
-- A drawing's source is kept short (a card's under 1 KB): the app asks for the page again at each row scrolled.
+- *Few pictures.* The app asks for the page again at each row scrolled, and then reads every picture in it anew, whatever its size. So icons
+  that stand together are one drawing under their buttons (`strip`, `sectionIcons`), and what a `Box` can draw is no picture: a state's
+  light, a hover label (`TIP`, the app's own raised surface), a hairline. A source is kept short too (a card's under 1 KB). A test holds
+  both pages under 50. Measured in the app's own pane on 17 December: a redraw of Operations takes about 45 ms, 60 before this rule, 12 in
+  the plain look.
+- *A button that is its icon alone* holds something to show, a see-through dot: where a `Button` holds nothing, or white space, its label is
+  shown instead.
 
 ## Hierarchy and rhythm
 

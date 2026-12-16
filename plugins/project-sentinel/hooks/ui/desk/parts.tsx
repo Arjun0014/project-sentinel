@@ -10,7 +10,7 @@ import type { RenderElement } from 'claude-code'
 
 import type { Tone } from '../../../types'
 import type { Kit } from '../kit'
-import { cardKey, clip } from '../primitives'
+import { cardKey, clip, markKey } from '../primitives'
 import { G, toneProps } from '../theme'
 import * as draw from './ink'
 import type { Hue, Icon } from './ink'
@@ -76,36 +76,60 @@ export function span(kit: Kit, source: string, height: number, alt: string): Ren
 
 export const iconOf = (kit: Kit, name: Icon, hue: Hue | 'text' | 'onPrimary', size = 18): RenderElement | null => art(kit, draw.icon(name, hue, size), size, size)
 
+/** Round, and no wider than it says: the app pads a Box with a border unless it is told not to. */
+const RING = { borderStyle: 'round', paddingX: 0, paddingY: 0 } as const
+
+/** A state's light: lit and haloed while it holds, hollow while it does not; breathing where the state is under way. */
+export function lamp(kit: Kit, hue: Hue, isOn: boolean, isPulsing = false): RenderElement | null {
+  if (isOn && isPulsing) return art(kit, draw.breath(hue), 12, 20)
+  const { Box } = glassUi(kit)
+  return isOn ? (
+    <Box flexShrink={0} width={1.4} height={0.6} flexDirection="column" alignItems="center" justifyContent="center" {...RING} borderColor="#00000000" backgroundColor={draw.flat(hue, 0.28)}>
+      <Box width={0.8} height={0.32} {...RING} borderColor={draw.flat(hue, 1)} backgroundColor={draw.flat(hue, 1)} />
+    </Box>
+  ) : (
+    <Box flexShrink={0} width={1.4} flexDirection="column" alignItems="center">
+      <Box width={0.9} height={0.37} {...RING} borderColor={draw.flat('steel', 0.8)} />
+    </Box>
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Help: behind a mark, on hover and by a press
 
 const helpId = (key: string): string => `help:${key}`
 export const isHelpOpen = (kit: Kit, key: string): boolean => kit.openPicker === helpId(key)
 
+/**
+ * The ground of a text over the page: the app's own raised surface, which nothing shows through and which follows its theme.
+ * A page holds dozens of these, none of them showing: a picture each would cost the app a reading of it at every redraw.
+ */
+const TIP = { borderStyle: 'round', borderColor: draw.flat('steel', 0.45), backgroundColor: 'userMessageBackgroundHover' } as const
+
 /** A text over the page while the pointer is on the keyed Box it sits in, `up` lines above that one's foot: it opens upward, inside its card's width. */
 function tip(kit: Kit, text: string, side: 'left' | 'right', up = 1): RenderElement {
   const { Box, Text } = glassUi(kit)
   return (
-    <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={up} {...(side === 'right' ? { right: 0 } : { left: 0 })} width={Math.min(42, Math.max(24, kit.columns - 6))} marginBottom="xs">
-      {layer(kit, draw.tipGlass())}
-      <Box paddingX="md" paddingY="sm">
-        {lift(kit)}
-        <Text size="footnote" wrap="wrap">
-          {text}
-        </Text>
-      </Box>
+    <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={up} {...(side === 'right' ? { right: 0 } : { left: 0 })} width={Math.min(42, Math.max(24, kit.columns - 6))} marginBottom="xs" paddingX="md" paddingY="sm" {...TIP}>
+      <Text size="footnote" wrap="wrap">
+        {text}
+      </Text>
     </Box>
   )
 }
 
 /** The mark: its text shows while the pointer rests on it, and a press opens it in place (`helpText`). */
 export function helpMark(kit: Kit, key: string, about: string, text: string, side: 'left' | 'right' = 'right'): RenderElement {
-  const { Box, Button } = glassUi(kit)
+  const { Box, Text, Button } = glassUi(kit)
   const isOpen = isHelpOpen(kit, key)
   return (
     <Box key={`help-at-${key}`} flexShrink={0}>
-      <Button key={`help-${key}`} label={`${isOpen ? 'Close the help on' : 'About'} ${about}`} plain onPress={() => kit.actions.togglePicker(helpId(key))}>
-        <Box>{art(kit, draw.infoMark(isOpen), 18, 18)}</Box>
+      <Button key={markKey(key)} label={`${isOpen ? 'Close the help on' : 'About'} ${about}`} plain onPress={() => kit.actions.togglePicker(helpId(key))}>
+        <Box>
+          <Text size="heading" {...(isOpen ? { color: draw.flat('sky', 1) } : { dimColor: true })}>
+            ⓘ
+          </Text>
+        </Box>
       </Button>
       {isOpen ? null : tip(kit, text, side)}
     </Box>
@@ -303,36 +327,36 @@ export function actions(kit: Kit, key: string, list: readonly Action[]): RenderE
   )
 }
 
-/** A small button that is its icon alone: its name shows while the pointer is on it, and a reader is told it. */
-export function iconAction(kit: Kit, a: { key: string; label: string; icon: Icon; onPress: () => void; hue?: Hue; isHidden?: boolean }): RenderElement | null {
-  if (a.isHidden === true) return null
+type IconAction = { key: string; label: string; icon: Icon; onPress: () => void; hue?: Hue; isHidden?: boolean }
+
+/** A small button that is its icon alone, the icon under it (`iconActions`): its name shows while the pointer is on it, and a reader is told it. */
+function iconAction(kit: Kit, a: IconAction): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
   return (
     <Box key={`act-${a.key}`} flexShrink={0}>
       <Button key={a.key} label={a.label} plain onPress={a.onPress}>
-        <Box paddingX="xs" paddingY="xs">
-          {iconOf(kit, a.icon, a.hue ?? 'steel', 16)}
+        {/* Something must be in it, and white space is nothing: a Button that holds nothing shows its label instead. */}
+        <Box width={3.4} height={1.4}>
+          <Text color="#00000000">·</Text>
         </Box>
       </Button>
-      <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={1} right={0} marginBottom="sm">
-        {layer(kit, draw.tipGlass())}
-        <Box paddingX="sm">
-          {lift(kit)}
-          <Text size="footnote" wrap="truncate-end">
-            {a.label}
-          </Text>
-        </Box>
+      <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={1} right={0} marginBottom="sm" paddingX="sm" paddingY={0} {...TIP}>
+        <Text size="footnote" wrap="truncate-end">
+          {a.label}
+        </Text>
       </Box>
     </Box>
   )
 }
 
-export function iconActions(kit: Kit, key: string, list: readonly Parameters<typeof iconAction>[1][]): RenderElement | null {
+/** Small buttons side by side, their icons one drawing under them all. */
+export function iconActions(kit: Kit, key: string, list: readonly IconAction[]): RenderElement | null {
   const { Box } = glassUi(kit)
-  const shown = present(list.map(a => iconAction(kit, a)))
+  const shown = list.filter(a => a.isHidden !== true)
   return shown.length === 0 ? null : (
     <Box key={key} flexDirection="row" alignItems="center" flexShrink={0}>
-      {shown}
+      {layer(kit, draw.strip(shown.map(a => `${a.icon}:${a.hue ?? 'steel'}`).join(',')))}
+      {shown.map(a => iconAction(kit, a))}
     </Box>
   )
 }
@@ -363,7 +387,7 @@ export function leadRow(kit: Kit, input: { key: string; label: string; value: st
     <Box key={`row-${input.key}`} flexDirection="column">
       <Button key={input.key} label={`${input.label}: ${input.value}${input.detail === undefined ? '' : `. ${input.detail}`}`} plain onPress={input.onPress}>
         <Box flexDirection="row" alignItems="center" columnGap={1} paddingY="xs">
-          {input.lamp === undefined ? null : art(kit, draw.lamp(input.lamp.hue, input.lamp.isOn, false), 12, 20)}
+          {input.lamp === undefined ? null : lamp(kit, input.lamp.hue, input.lamp.isOn)}
           {input.icon === undefined ? null : iconOf(kit, input.icon.name, input.icon.hue)}
           {/* The name stays whole beside a long value; with a line under it, it may be cut as that line is. */}
           <Box flexDirection="column" flexGrow={1} flexShrink={input.detail === undefined && input.label.length <= 20 ? 0 : 1} {...(input.detail === undefined && input.label.length <= 20 ? {} : clip(kit))}>
@@ -442,11 +466,11 @@ export function choice(kit: Kit, input: { key: string; label: string; value: str
 // Figures
 
 /** A state in a pill: its light, and its word. */
-export function pill(kit: Kit, text: string, hue: Hue, lamp?: { isOn: boolean; isPulsing: boolean }): RenderElement {
+export function pill(kit: Kit, text: string, hue: Hue, light?: { isOn: boolean; isPulsing: boolean }): RenderElement {
   const { Box, Text } = glassUi(kit)
   return (
     <Box flexShrink={0} flexDirection="row" alignItems="center" columnGap={1} paddingX="sm" paddingY={0} {...face(hue, 0.2, 0.5)}>
-      {lamp === undefined ? null : art(kit, draw.lamp(hue, lamp.isOn, lamp.isPulsing), 12, 20)}
+      {light === undefined ? null : lamp(kit, hue, light.isOn, light.isPulsing)}
       <Text size="footnote" weight="medium">
         {text}
       </Text>

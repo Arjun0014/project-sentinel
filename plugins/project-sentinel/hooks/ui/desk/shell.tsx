@@ -23,20 +23,25 @@ const ONE_ROW = 62
 /** The widest the page gets: three columns of cards at their best width. */
 const MAX_PAGE = 160
 
+const drawsOwn = (t: NavItem, isCurrent: boolean): boolean => isCurrent || (t.badge !== undefined && t.badge > 0)
+
 function navItem(kit: Kit, t: NavItem, isCurrent: boolean, isWide: boolean, onSelect: (id: TabId) => void): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
   const hue = draw.SECTION_HUE[t.id]
   const count = t.badge === undefined || t.badge === 0 ? null : String(t.badge)
   const label = count === null ? t.label : `${t.label}, ${count} to look at`
+  // Its icon is in the one drawing under all the sections, unless it draws its own (`sectionIcons`).
+  const mark = drawsOwn(t, isCurrent) ? iconOf(kit, t.id, hue, 18) : <Box width={2.2} height={0.9} flexShrink={0} />
   return (
     <Box key={`nav-at-${t.id}`} flexDirection="column" {...(isWide ? {} : kit.columns >= ONE_ROW ? { width: '0%', flexGrow: 1, minWidth: 0 } : { width: '25%', flexShrink: 1, minWidth: 0 })}>
-      {isCurrent ? layer(kit, draw.placeFace(hue)) : null}
+      {/* Over the sections' icons as a whole, and where it is lit over its own light too. */}
+      {isCurrent ? layer(kit, draw.placeFace(hue)) : lift(kit)}
       <Box flexDirection="column">
-        {lift(kit)}
+        {isCurrent ? lift(kit) : null}
         <Button key={`tab-${t.id}`} label={label} plain onPress={() => onSelect(t.id)}>
           {isWide ? (
             <Box flexDirection="row" alignItems="center" columnGap={1} paddingX="md" paddingY="xs">
-              {iconOf(kit, t.id, hue, 18)}
+              {mark}
               <Box flexGrow={1} flexShrink={1} {...clip(kit)}>
                 <Text dimColor={isCurrent ? undefined : true} weight={isCurrent ? 'semibold' : 'regular'} wrap="truncate-end">
                   {t.label}
@@ -51,7 +56,7 @@ function navItem(kit: Kit, t: NavItem, isCurrent: boolean, isWide: boolean, onSe
           ) : (
             <Box flexDirection="column" alignItems="center" paddingY="xs">
               <Box flexDirection="row" alignItems="center" columnGap={1}>
-                {iconOf(kit, t.id, hue, 18)}
+                {mark}
                 {count === null ? null : (
                   <Text color="warning" size="caption" weight="semibold">
                     {count}
@@ -147,6 +152,7 @@ export function glassPane(base: Kit, input: { rows: number; pane: PaneShell; tab
   const columns = isWide ? Math.min(MAX_PAGE, room) : inner
   const kit: Kit = { ...base, columns, openPicker: pane.openPicker }
   const onSelect = (id: TabId): void => kit.actions.setTab(id)
+  const shared = tabs.map(t => (drawsOwn(t, t.id === pane.tab) ? '' : t.id)).join(',')
   const page = (
     <Box key="page" flexDirection="column" gap="sm" {...(isWide ? { width: columns, flexShrink: 1, flexGrow: room > MAX_PAGE ? 0 : 1, minWidth: 0 } : {})}>
       {section.views.length < 2 ? null : views(kit, section, view, v => kit.actions.setTab(pane.tab, v))}
@@ -166,7 +172,10 @@ export function glassPane(base: Kit, input: { rows: number; pane: PaneShell; tab
             <Box paddingX="sm" paddingBottom="sm">
               {sign(kit)}
             </Box>
-            {tabs.map(t => navItem(kit, t, t.id === pane.tab, true, onSelect))}
+            <Box flexDirection="column" gap="xs">
+              {layer(kit, draw.sectionIcons(true, 1, shared))}
+              {tabs.map(t => navItem(kit, t, t.id === pane.tab, true, onSelect))}
+            </Box>
             <Box paddingTop="md" flexDirection="row">
               {profile(kit, pane)}
             </Box>
@@ -181,6 +190,7 @@ export function glassPane(base: Kit, input: { rows: number; pane: PaneShell; tab
             {profile(kit, pane)}
           </Box>
           <Box key="nav" flexDirection="row" flexWrap="wrap">
+            {layer(kit, draw.sectionIcons(false, kit.columns >= ONE_ROW ? tabs.length : 4, shared))}
             {tabs.map(t => navItem(kit, t, t.id === pane.tab, false, onSelect))}
           </Box>
           {page}
