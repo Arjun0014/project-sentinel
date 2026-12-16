@@ -11,7 +11,8 @@ reload during Project Sentinel's own `/clear`), `agents:`, `agent models:` (the 
 Policy's choice per spawn), `model guard:` (model and effort changes), `advisor:`, `evidence:`
 (milestone evidence verdicts), `plan usage:` (five-hour readings), `settings:` (fresh install or
 update), `policy:` (what reached Claude, per request), `ops:`, `cold resume:` (why the guard did or
-did not arm, for every message) and `keep warm:`. They are never shown on screen.
+did not arm, for every message), `keep warm:`, `security:` (a rule and what was done, never the value), `supervision:`,
+`services:`, `extensions:` and `notify:`. They are never shown on screen.
 
 ## Project Sentinel doesn't load
 
@@ -351,6 +352,27 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
 | A chip or `/cr watchers` opened Operations, but not at its card | Since 1.6.2 it scrolls to the card once the panel has drawn it, trying again for about two seconds; a card near the end of Operations shows where the panel's end allows. If it stays at the top, `claude --debug-file <path>` says why: `ops: scroll to card-ops-watchers refused (try 1): …` with Claude Code's reason. (`/cr agents` and the agents chip open the Agents section since 1.7.0.) |
 | `/cr queue` opened Operations, but typing went to the prompt box | Before 1.6.2, with the panel already open, the prompt box kept the keyboard and Claude Code refused to focus the field. Now the panel asks for the keyboard first; Claude Code gives it only while the prompt box is empty. The trace says so if it is refused: `ops: focus ops-queue-input refused (try 1): …`. |
 | "Run 41 left open work" | An ended run of this project left watchers, queued work or open decisions. Nothing moves by itself: resume that session to carry it on there, or **Bring them here**. |
+
+## Security
+
+| Symptom | Cause and fix |
+| --- | --- |
+| Nothing is found | It is off as it comes: Security → Overview, or `/cr security on`. A kind set to *Off* is not looked for, an accepted value is not told again, and a rule can be off in this project (Security → Exceptions). Try a text in Security → Rules. |
+| Claude sees `••••` where a value should be | That kind is set to *Mask* (or to *Ask* or *Refuse*, which mask what a tool gave). Claude is refused when it tries to write the mask back. Give it the value's name (an environment variable) instead, or set the kind to *Tell me*. |
+| Something harmless is found again and again | Open it and **Accept this one** (that value, in this project), or **Rule off in this project**. Security → Exceptions brings either back. |
+| A message came back to the prompt box | Your message held what looked like a credential, and that kind is set to *Refuse* or you chose *Back to the prompt box*. |
+| *Security could not look at a call* | A look failed. The call went on under Claude Code's own permissions; `claude --debug` says why (`security: a look failed`). Please report it. |
+| A rule of mine is not used | Its page says why: a pattern that could run away is refused. A rule kept to another project does not count here. |
+
+## Notifications and event watchers
+
+| Symptom | Cause and fix |
+| --- | --- |
+| No notification came | **Send one now** in Settings → Notifications says what became of it. *No channel*: this terminal has none Claude Code knows how to use (`preferredNotifChannel`). Below Claude Code 2.1.295 plugins cannot raise them. One is held for 15 seconds and dropped if it was settled by then, the app throws it away while you are in the session, and the quiet hours send none. |
+| `/cr watch when CI is green` is refused | Only a file, a port, a background task or the usage window can be waited for. CI needs the network: have Claude watch it with a background command, and Claude Code reports its end. |
+| A file watcher did not wake at once | A file counts once two looks find it unchanged, so one that is still being written does not wake the run early. Looks are 15 seconds apart at first, up to a minute later on, and none goes out while a turn runs. |
+| Waiting for a port is refused | Services & Ports is off (Settings → Modules), the ports could not be read, or something listens there already. |
+| Claude was told a command failed the same way again and again | Run supervision (Settings → Modules). It is said once for each cause; turn it off there or with `/cr module supervisor off`. |
 
 ## Permission Policy
 

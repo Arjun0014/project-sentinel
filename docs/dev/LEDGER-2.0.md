@@ -26,42 +26,29 @@ publish or release without the owner's review. Each line here is done and tested
 | The status bar's three sizes, chips that open what they are about; settings search, profile preview, Modules | `ui/hud.tsx`, `ui/pane/settings.tsx`, `ui/settingsIndex.ts` | `ui.test.ts`, `analytics.test.ts` |
 | Run checkpoints; the run's journal; Runtime → Processes, Services, the tool log's search; what fills the context; the mask over what is shown | `features/checkpoints.ts`, `journal.ts`, `services.ts`, `contextUse.ts`, `core/mask.ts`, `app/checkpoints.ts`, `journal.ts`, `services.ts`, `runtimeCommands.ts` | `operate.test.ts` (made-up machines for three systems, the Runtime, the pages); the Windows script run once on this machine (about 1 s); pages looked at in the preview |
 | Extensions: the list of skills, held servers and offered tools answered by the project's choices; packs, suggestions, Automatic, per-agent access. Choices are written as changes to what the store holds, so sessions open at once never undo each other's; what a context was given is kept for its reload or resume; tools that wait to be loaded change at once, with the cache kept | `app/extensions.ts`, `features/extensions.ts`, `register.tsx`, `ui/pane/extensions.tsx`, `agentPolicy.tsx` | `extensions.test.ts` (25: the class, the commands, the pages on both surfaces); real CLI 2.1.348 and 2.1.289 in running conversations against `tools/stub-api` (hide, light, manual, off, now, drop, packs, `/clear`, a new session), each request compared with the one before; the pages in the preview |
-| Security's engine and its class, **not reachable yet**: rules over text (credentials, personal numbers, instructions from outside, code), calls read by the shell tokenizer, the person's own patterns made safe by construction, findings kept masked, scans on request | `features/security/*`, `app/security.ts`, `Runtime.askPerson`; attribution in `third-party/ai-traffic-control` | `security.test.ts` (23), `securityrun.test.ts` (7: off does nothing, told, masked, asked, refused, scanned); measured against upstream's own fixtures (`.build/dev2/seceval.cjs`, development only) |
+| Security, reachable: hooks on messages, calls and results; pages Overview, Findings, Rules, Exceptions, Scans; `/cr security`, `/cr findings`, `/cr scan`; attribution in `third-party/ai-traffic-control` | `app/security.ts`, `securityCommands.ts`, `features/security/*`, `Runtime.lookedAt`, `lookedAtPrompt` | `security`, `securityrun`, `securityui.test.ts`; a masked file read, command, failed command and MCP answer seen in the requests of a real CLI on 2.1.348 and 2.1.289; cost measured (`.build/dev2/bench.sh`, figures in SECURITY.md); pages seen in the preview |
+| Event watchers: a file, a port, a background task, the usage window, each with a latest time | `features/watchEvents.ts`, `app/operations.ts` (`armWhen`, `armLooks`) | `events.test.ts`; a file watcher woke a real CLI once on both versions |
+| Run supervision by rules; system notifications; `/cr module`, `/cr notify` | `features/signals.ts`, `app/notifier.ts`, Settings → Notifications | `signals.test.ts`, `notify.test.ts`; a signal and the notify answers seen in the real CLI on both versions (headless: `no-surface`; 2.1.289: not available) |
+| The 2.0 chaos test and the overhead tests (an idle hour, every module off, no timer left at the end) | `tests/chaos2.test.ts`, `tests/overhead.test.ts` | themselves; hook time per call measured: about 0.2 ms with every module off, 0.35 ms as it comes, 0.8 ms with every module on (2.1.348) |
+| README, the plugin's own README (the directory's disclosure), CONFIGURATION, ORCHESTRATION, ARCHITECTURE §11, DESIGN, TROUBLESHOOTING, SECURITY brought up to milestones 5 to 8 | `docs/`, `SECURITY.md` | read against the code; no second reading yet |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
-
-## Switches with nothing behind them yet
-
-`security`, `supervisor.signals` and `notify` in `core/modules.ts` are settings nothing reads: each gets its switch (leaves
-`PENDING_MODULES` in `ui/pane/settings.tsx`) with its feature.
 
 ## Not done
 
-- **Security, still to do (in this order).** (1) Call it: `rt.security.before` in `Runtime.beforeTool` after the Deny check
-  (`isApproved` skips `askFirst`), `after` in `register.tsx`'s `tool.call` hook (answer `{ result, isError? }` without `ref` and
-  `text` when it masks), `prompt` in `prompt.submit` after the guards (use its text from there on), `takeAgentNote` in
-  `classic.PostToolBatch` for an agent's batch, `load` at the session's start when on, `settingsChanged` in `reconfigure`,
-  `flush` at a turn's and the session's end, `stop` in `stopTimers`. (2) See in a real request, on both versions, that a masked
-  result is what Claude reads (`tools/stub-api/drive.mjs`, a scripted `Bash` or `Read` call), and time it off and on.
-  (3) Pages: Overview, Findings, Permissions (there), Rules, Exceptions, Scans: `ui/nav.ts` (atom key `security`),
-  `register.tsx` (`securityAtom`), `frame.tsx`, `kit.ts` and `actions.ts`, the section's badge (`openWeighty`), the settings
-  search; take `security` out of `PENDING_MODULES`. `ACTION_WORDS` and `isActionOf` are in `app/security.ts`. (4) Commands:
-  `/cr security [on|off|test <text>|rule …]`, `/cr findings [seen|accept]`, `/cr scan [changed|setup]`. (5) SECURITY.md (what is
-  read, kept and changed; what it cannot see), CONTRIBUTING's rule on project-file reads (a scan reads them, only when
-  pressed), CONFIGURATION, README, CHANGELOG.
-
-- **Nothing of the new panel was seen in the Desktop app or a real terminal.** To look at there: the section column and its
+- **The regression matrix (spec 13.2) is not written down**: the tests by area were listed and cover it; a table of area, tests and
+  real checks is still to be made. The final report (spec 15) is not begun.
+- **The real terminal was only begun**: a 150-column console ran the 2.0 copy (`cr-test`) against the stand-in, the scripted turn
+  (`/demo`) played, the status bar and the docked Dashboard drew as designed. Not yet looked at there: the other sections, 80, 100
+  and 200 columns, the mouse wheel. How to open it again: NEXT_SESSION_PROMPT.md.
+- **Desktop waits for the person's choice (D-1 in the Decision Inbox)**: only their own `~/.claude/settings.json` can name a test
+  build (`CLAUDE_CODE_PLUGIN_DIRS` is ignored in a project's settings, seen in the debug log). Do not write there unasked.
+- **Nothing of the new panel was seen in the Desktop app.** To look at there: the section column and its
   filled row (`backgroundColor` corners), the pressable status bar cells (`Button` holding a `Box`, only from 2.1.337), the
   section icons, figures a size larger, charts stretched to their place, the light theme. In the preview a long headline wraps
   in a narrow status bar (its inner texts carry no `wrap`), worst in the one-line size: check whether the app does it too.
 - The scroll bug: the needless redraws are gone; its cause is not traced (below).
 - A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
 - No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
-- `PENDING_MODULES` in `ui/pane/settings.tsx` hides the switches of modules with nothing behind them (`security`,
-  `supervisor`, `notify`): take each out with its feature, and give a new place its entry in `ui/nav.ts`, `ui/pane/frame.tsx`
-  and `ui/settingsIndex.ts`.
-- **README and `docs/CONFIGURATION.md` do not describe milestones 5 and 6 yet** (checkpoints, Runtime's pages, the journal, the
-  four kinds of skill choice, holding a server, packs, Smart Extensions, Agents → Access). CAPABILITIES, SECURITY and the
-  changelog do.
 - Never exercised live: the evidence read after a real rebuild (the engine's calls for it were probed one by one, ranged
   `$.fs.read` excepted: the probe's transcript was not on disk yet).
 - CI has not run on this branch. `session.load` was not tried interactively; it rejects from a command and outside the
@@ -111,7 +98,7 @@ only passes it on, scroll at the top, middle and bottom, idle and during a turn.
 ## The panel, as built
 
 `ui/nav.ts` is the one list of places: give a new view its models there, its page in `frame.tsx`, its words in the settings
-search. Views still to come: Security → Overview, Findings, Rules, Exceptions, Scans; Settings → Notifications. In a `.tsx` file never name a local `h`: JSX
+search. In a `.tsx` file never name a local `h`: JSX
 compiles to it and the page is then skipped at run time. The type check does not notice; `npm run source` does.
 
 ## Decided
@@ -150,7 +137,8 @@ compiles to it and the page is then skipped at run time. The type check does not
   tools that wait to be loaded adds one line and keeps every byte before it, thinking included; a changed skill list rewrites
   the conversation from its first message. Seen against the stand-in, not against the real service.
 - A hook on `tool.call` may answer another `result` after the tool ran: Claude Code checks it against the tool's output shape,
-  renders it for Claude and records that one (read in the declarations; not seen yet).
+  renders it for Claude and records that one (seen on both versions). For a failed call it accepts only a `deny`, whose words Claude
+  reads as the call's error; `{ isError, result }` fails its shape check.
 - In a test, one event may be answered twice only where one of the two has a matcher; `state.get` and `tool.list` are free.
 
 - Claude Code names a background command's output file in the result's text (`Output is being written to: <path>.output`).

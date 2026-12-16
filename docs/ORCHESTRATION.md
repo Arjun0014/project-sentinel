@@ -198,9 +198,9 @@ person's next message (**Send now** sends it at once).
 any confirmation Claude Code requires. The inbox has no part in them, and nothing in it answers or
 bypasses them.
 
-## Watchers (park the run until a time)
+## Watchers (park the run until a time or an event)
 
-A watcher does not watch anything. It parks the run until a time, then wakes Claude to continue;
+A watcher set to a time does not watch anything. It parks the run until then, and wakes Claude to continue;
 Claude knows what it was waiting for from the run's milestones, the handoff notes and the docs.
 Each watcher has an id, its run, what it waits for in words, when it was made, when it wakes, its
 strategy, its status, the milestone under way when it was armed, and a **checkpoint**: the run's
@@ -212,6 +212,21 @@ by a small strict grammar (minutes and hours from now; a 24-hour clock time; a 1
 or pm; `tomorrow`): `at 2:30` with no am or pm is ambiguous, and Project Sentinel asks which one
 rather than choose. Every watcher shows its local time and a countdown. `/cr watchers` lists them
 and opens Operations at the watchers.
+
+**Waiting for an event (2.0).** `/cr watch when file dist/app.zip within 3h the release build`, or the same words in the form:
+
+| It waits for | Met when | How it is looked for |
+| --- | --- | --- |
+| `file <path>` | the file is there (or changed, if it was), and stands as it did at the look before | its size and time (`stat`); never its content |
+| `port <n>` | something on this machine listens on it | the machine's list of listeners, as Services & Ports reads it; the port is never called |
+| `task <id or words>` | Claude Code reports its end | not at all: Claude Code hands Claude the result itself, so the watcher is simply done. One that never ends wakes the run at the latest time |
+| `usage resets`, `weekly usage resets` | the window Claude Code reported has reset | a time, moved along if Claude Code reports a later one |
+
+Each has a latest time (`within 3h`, `by 18:00`; four hours without one), at which it wakes the run and says that it has not
+happened. Looks start 15 to 20 seconds apart and spread to one or two minutes, twice that on a machine over its limit; none goes
+out while a turn runs, while the watcher is paused, or once nothing waits. Everything below holds for them too: the run is woken
+once, at a boundary, and one that moved on since waits for the person. CI results, web pages and other services are not asked,
+because the plugin makes no network request: Claude can wait for those with a background command, whose end is a task's.
 
 **Strategies:**
 
@@ -358,6 +373,25 @@ minutes; Operations keeps one line leading to it, as do the agents chip, `/cr ag
 Agents → Policy. After a reload the ledger is kept (`$.state`) and the list read again; an agent first
 seen in the list after a reload shows with its start not known. Agents → Policy says what Claude may
 start; Agents shows what runs.
+
+## Run supervision (2.0)
+
+Four rules over what already happened in the main conversation (`features/signals.ts`): the same command failing with the same
+words three times (four when files changed in between), one command asked for the same answer six times in a turn with nothing
+changed, a milestone under way for 45 minutes and 60 calls with no update, and a milestone completed over changed code in a run
+whose checks did not run since. Times, durations and process numbers are left out when two outputs are compared.
+
+A signal goes to Claude with its next batch of tool results, once for its cause, at most eight in a context, and into the run's
+journal. It starts no turn, orders no check (*if none covers it, go on*), asks no model, and is silent in a handoff's own turn.
+The Lazy-exit guard and the Handoff Supervisor keep their own jobs.
+
+## Notifications (2.0)
+
+`$.ui.notify` (Claude Code 2.1.295) for the moments that need the person while they are away: a blocking decision, a handoff that
+waits, a budget reached, a critical finding, a watcher with a reason it did not wake the run; *done* and *usage* when turned on.
+Each is held for 15 seconds and dropped if it was settled by then; an app is asked to hold it a moment more and throw it away if
+the person is back (`untilBack`), and one already shown is taken back when its cause is settled. One thing raises one, at most
+eight go out in an hour, none in the quiet hours. Nothing reads a notification as seen.
 
 ## Run Budget
 

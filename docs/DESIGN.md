@@ -565,6 +565,18 @@ Code does not tell a plugin which advisor models an account has, so the document
 offered with the hint *if this account has it: Claude Code says if not* until `/advisor`'s own reply
 names this account's; with no `/advisor` in the session the row reads *Not available*.
 
+## Security
+
+Off is a full page, not an empty one: it says in a line what turning it on does and that nothing is stopped until that is chosen.
+On, the Overview answers in order: is it on, what is open, what happens when it finds something, what can it see. *What it can
+see* names what it cannot in the same list, with the same weight, because a check that is trusted too much is worse than none.
+
+A finding leads with what it is and how grave, then the masked value, then what was done, in the past tense (*told to you*,
+*masked*, *refused*). Its one way out that loses nothing comes first (**Mark as seen**); accepting is narrower than it sounds and
+says so (*one value, this project*). The action words are verbs a person would say (*Write down, Tell me, Ask me, Mask, Refuse*),
+and the hint says what each can really do at that moment: nothing that already ran is called prevented. Severity has a word
+beside its color; only critical and high count in the section's badge.
+
 ## Permissions
 
 Security → Permissions (Guardrails until 2.0) says what Project Sentinel adds to Claude Code's own permissions, and by default that is

@@ -133,6 +133,14 @@ plugins/project-sentinel/
                                   rewrite a large warm cache until the person chooses, applies staged ones at a fresh context
     cacheGuardian.ts              Cache Guardian: request telemetry, Keep warm's timer and fork, its
                                   self-check, stable policies, the countdown, the cache's views
+    historian.ts                  incidents and history: the one writer of both; evidence read after a costly rebuild
+    checkpoints.ts / journal.ts   how the run stood at its boundaries; what happened in it, grouped by rules
+    services.ts                   Claude's background tasks across contexts, and the ports the work's servers listen on
+    extensions.ts                 what Claude is offered in this project: the choices, packs, suggestions, agents' access
+    security.ts                   the local checks at work: before a call, after it, a message, a scan; the findings
+    notifier.ts                   system notifications: held, deduplicated, taken back, quiet hours
+    panelViews.ts                 the panel's own models, with no running clock
+    historyCommands.ts, runtimeCommands.ts, securityCommands.ts    the 2.0 sub-commands
     formerStore.ts                the one-time carry-over from the store kept as Control Room; standby beside it
   hooks/core/
     settings.ts                   schema, defaults (`defaultSystems`: a fresh install's; `classicSystems`: those
@@ -194,15 +202,23 @@ plugins/project-sentinel/
     agents.ts                     the agent ledger: each agent from its spawn, reconciled with Claude Code's list,
                                   fed by its loop's calls, steps (model, effort), plan and end, SubagentStart and
                                   SubagentStop, its own compactions; rows, the hierarchy, the band
+    rebuild.ts / history.ts / incidents.ts    why a cache was rebuilt (confirmed, suspected, ruled out, not
+                                  observable); bounded counts that merge; incidents kept until seen
+    cacheChange.ts                what a settings change does to the cached prompt
+    contextUse.ts, checkpoints.ts, journal.ts, services.ts, extensions.ts    the models behind those in app/
+    watchEvents.ts                what a watcher may wait for besides a time: read, looked for, met
+    signals.ts                    run supervision: four rules over finished calls and milestones
+    security/                     textRules (secrets, personal numbers, injection, code), calls (what a command or a
+                                  write is about to do), engine (bounded scan, masking), pattern (a person's own,
+                                  made safe by construction), findings (kept masked), validate (checksums, entropy)
     permissions/                  shell tokenizer, category classifier, decisions + invariants
     resources/                    samplers + parsers (Windows/macOS/Linux), pressure, heavy commands
   hooks/ui/                       design system (primitives.tsx, theme.ts, kit.ts: the view kit, not
                                   the companion; `subNav`, the second level of navigation), status bar
                                   (hud.tsx: the agent band, the alert line, the five-hour segment), Focus view
-                                  rows, pane/ (frame + overview with the first-run card, context with cache,
-                                  Cold Resume Guard and handoff with Ready to resume, behavior, guardrails,
-                                  activity with its views: summary, operations, agents (agents.tsx), tool
-                                  calls; setup)
+                                  rows, nav.ts (the eight sections, their views and the models each reads),
+                                  charts.tsx, settingsIndex.ts (the settings search), pane/ (frame.tsx, then a
+                                  file per page or family of pages)
   types/index.d.ts                settings schema + PluginState contract (render view models)
 
 tests/                            claude plugin test suites + fixtures (fake host, engine world),
@@ -1207,3 +1223,29 @@ workflow's agent, a fork or a teammate.
 process, and a new run never reads them. `findForeign` offers the newest ended run of the same
 project root that left open operations; `bringForeign` copies them (watchers re-armed from now,
 overdue ones due) and marks the originals moved, so they are offered once.
+
+## 11. Security, supervision and notifications (2.0)
+
+**Security** (`app/security.ts`, `features/security/`) is called at three hooks and nowhere else. `prompt.submit` looks at the
+person's message before any guard may keep or queue it (`Runtime.lookedAtPrompt`). `tool.call` looks at the input after the
+permissions' Deny and the machine's gate, before their Ask, so one question is asked, not two (`beforeTool`), and at the answer
+before it is handed back (`lookedAt`). A masked answer is returned as a new `{ result }` of the same shape, without Claude
+Code's `ref` and `text`, so the engine renders and records that one; a failed call has no shape to answer in, so its masked words
+go back as a `deny`, which Claude reads as the call's error. Both were read in the requests a real Claude Code sent. A look that
+throws is said once and leaves the call to Claude Code's permissions. Findings from several sessions join in the store through
+`updateStore`; the list in memory is read again when the page opens.
+
+Two kinds of rule: *calls* (the command split by the shell tokenizer the permissions use, so `echo "rm -rf /"` is not a command
+that runs it) and *text* (a hint searched for first, the expression only where it occurs, then a checksum, an entropy or a
+placeholder test). Text is bounded (240,000 characters of one result, 120,000 in one look, a time limit per look). A person's
+pattern is checked before it is taken: what could backtrack without end is refused.
+
+**Supervision** (`features/signals.ts`) is fed by `afterTool` and `setPlan` and speaks through the note box (`signals`), as every
+note does: with the next batch of tool results.
+
+**Event watchers** (`features/watchEvents.ts`) are watchers with an `event`; `wakeAt` is then the latest time, so everything that
+reads a watcher's time (Smart's choice, the cache's hold, the countdown) keeps its meaning. `Operations.armLooks` sets one timer
+while something has to be looked for, and none otherwise.
+
+**Notifications** (`app/notifier.ts`) are raised where the fact is written (`Operations.commit` compares what needs the person
+before and after), held, and settled by the same comparison.

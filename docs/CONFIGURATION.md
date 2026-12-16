@@ -21,7 +21,7 @@ showed, and when you dismissed it.
 
 **Fresh installs and updates** (1.7.0, 1.8). The defaults in the tables below are a fresh
 install's, the **Normal** profile. Settings are saved with a `defaults` marker, the generation of
-defaults they were saved under (3 since 1.8, whose Guardrails leave every action to Claude Code; 2
+defaults they were saved under (4 since 2.0; 3 for 1.8, whose Guardrails leave every action to Claude Code; 2
 for 1.7.0; absent before 1.7.0, read as 1). At the first load after an update:
 
 | What the store holds | What happens |
@@ -30,7 +30,8 @@ for 1.7.0; absent before 1.7.0, read as 1). At the first load after an update:
 | no `settings.v1`, but runs, a run counter, cache memory or a Quest log | an install used before that never changed a setting (settings are saved only when one changes): **Classic** is saved, so its behaviour is unchanged and no card shows |
 | `settings.v1` without a `defaults` marker (saved before 1.7.0) | every value is kept, read against Classic so a group an older version never saved is not switched on by the new defaults; a profile named Normal is relabelled **Classic** (the values were Normal's before 1.7.0, so it does not read "edited" against the new Normal); then the Guardrails step in the next row |
 | `settings.v1` with a marker below 3 (saved by 1.7.0, or the row above) | Guardrails, once: only permissions exactly equal to the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push and resets, and dangerous commands Deny) under Normal or Classic move to Default, and one note says so (*Guardrails now leave every action to Claude Code's own permissions (Default). Your earlier built-in Ask/Deny set is the Guarded profile (Settings → Profiles), if you want it back.*). A value you changed, a stricter profile (Frontier Max, Low Resource, Release / QA) and custom profiles are kept as they are. Then marker 3 is saved |
-| `settings.v1` with marker 3 | read as it is |
+| `settings.v1` with a marker below 4 (saved by 1.8, or the rows above) | 2.0, once: an effort Frontier Max used to set is dropped (the effort is yours, `/effort`), and *If clearing fails, compact* is turned off where a stock profile had it on; each is said once when it changed something. A profile you saved keeps what you saved. Nothing new that watches or asks is switched on |
+| `settings.v1` with marker 4 | read as it is |
 | a 1.7 store's `router` (no `agentModels`) | its subagent choices carry into the Agent Model Policy (below); its main-conversation routing is dropped |
 
 Settings carried over from Control Room's store (below) win over a fresh install's defaults
@@ -305,7 +306,7 @@ layer works.
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
 | `decisions` | on / off | on | *Let Claude leave decisions here* (Needs review): Claude is offered the `decision_request` tool for a choice that is yours and need not stop the work. Off, Claude asks you directly. Turned off mid-session, the tool stays offered until the session ends and answers that the inbox is off. |
-| `watchers` | on / off | on | *Watchers*: park the run until a time, then wake Claude. Off, nothing parks or wakes the run (`/cr watch` says so). |
+| `watchers` | on / off | on | *Watchers*: park the run until a time or an event, then wake Claude. Off, nothing parks or wakes the run (`/cr watch` says so). |
 | `scout` | `off` / `suggest` / `auto` | `suggest` | *Suggestions* (the Watcher Scout): after a turn in which Claude evidently waits for a future result (a milestone marked waiting, or a sentence of its own pairing a check with a time), `suggest` offers a watcher on the status bar's alert line; `auto` (*Arm explicit waits*) arms one when the time is explicit and unambiguous, and suggests the rest; `off` never does. No model is asked. |
 
 What the person sets up in Operations is kept with the run, not in the settings: the Mission
@@ -318,6 +319,71 @@ Operations → *Run budget* or with `/cr budget`, and is off until you set one:
 | Time | a duration (`6h`, `90m`) | Wall-clock time since the run began |
 | Handoffs | 1–50 | Autopilot handoffs in the run |
 | At a limit | *Notify only* / *Ask before continuing* (default) / *Finish the milestone, then pause* | Said once at 80% and once at the limit. *Ask*: Project Sentinel starts no turn by itself (queued work, a wake, an Autopilot continuation, the lazy-exit guard) without your yes, and asks once before your next message. *Finish*: as *Ask*, and Claude is told with its next tool results to finish the milestone it is on and stop there. Nothing stops a tool call or a turn under way. |
+
+### Services & Ports (`runtime`)
+
+In the panel: **Runtime → Services**, and Settings → Modules.
+
+| Setting | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `services` | on / off | on | Finds the ports the work's servers listen on: a few seconds after a server starts, before a fresh context is told what runs, when a command failed on a taken port, when you open the page, and while a watcher waits for a port. Off, it never looks; Claude's background tasks are still listed. See [SECURITY.md](../SECURITY.md) for the programs it runs. |
+
+### Extensions (`extensions`)
+
+In the panel: **Extensions**, and **Agents → Access**. What you hide, hold or pin is kept per project, not here.
+
+| Setting | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `smart` | `manual` / `suggest` / `auto` | `suggest` | *Smart Extensions*: nothing; suggestions from what was used here; or hide what never was, at a fresh context (pinned and chosen ones are left alone). Rules, never a model. |
+| `packs` | up to 12 | none | Your own capability packs: a name, what is kept and what is hidden. `/cr pack save <name>` saves the present choices. |
+
+A skill takes *Auto*, *Light* (its name without the description), *Manual* (only you can call it) or *Off*; a server or a tool
+*Auto* or *Off*, and a server can be held, so it is not connected from the next session on. Your settings files are not
+written, and a stricter setting of yours or your organization's stands.
+
+### Security (`security`)
+
+In the panel: **Security**. Not part of a profile. The switch, what each kind does and your own rules hold in every project; a
+rule can be kept to one project, and an exception always is.
+
+| Setting | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `enabled` | on / off | off | Off, no rule is built and nothing is looked at; what was found stays readable. |
+| `actions.secrets` | off, monitor, warn, ask, redact, block | `warn` | Keys and passwords |
+| `actions.personal` | the same | `off` | Payment cards, bank accounts, social security and patient numbers |
+| `actions.commands` | off, monitor, warn, ask, block | `warn` | Commands that destroy, hide their traces or read credentials |
+| `actions.downloads` | the same | `warn` | Code run as it arrives, unchecked servers and registries |
+| `actions.tampering` | the same | `warn` | Hooks, settings, instructions, start-up files |
+| `actions.egress` | the same | `monitor` | Credentials sent off, remote shells, callback hosts, file drops |
+| `actions.injection` | off, monitor, warn, redact | `warn` | Text in pages, tools and packages written to instruct Claude |
+| `actions.code` | off, monitor, warn | `monitor` | A few constructs that are often a hole |
+| `rules` | up to 40 | none | Your own: a `keyword`, a `regex`, a `path` or a `domain`, each with its weight, its action and where it applies |
+| `exceptions` | up to 100 | none | A value, or a rule in one project, that you accepted, with the reason |
+
+In the panel and the commands: *Write down* (`monitor`), *Tell me* (`warn`), *Ask me*, *Mask* (`redact`), *Refuse* (`block`).
+What a tool gave has happened already, so there *Ask* and *Refuse* mask it. A call is never masked, only told, asked about or
+refused. A pattern that could run away (a repetition inside a repetition, a back-reference) is refused when you add it.
+
+### Run supervision and small model checks (`supervisor`)
+
+In the panel: **Settings → Modules**.
+
+| Setting | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `signals` | on / off | on | *Run supervision*: four rules over what already happened (the README's Features name them). Each is told to Claude once for its cause, at most eight in a context, and kept in the journal. |
+| `calls` | `essential` / `off` | `essential` | *Small model checks*: the two that 1.x already had, an unclear early stop and a background task no rule recognises. Off, rules decide. Nothing in 2.0 added one. |
+| `perRun` | 1–200 | 24 | How many of them one run may make, counted across handoffs. |
+
+### Notifications (`notify`)
+
+In the panel: **Settings → Notifications**. Needs Claude Code 2.1.295 or newer, and the notification channel you use for Claude
+Code itself (`preferredNotifChannel`).
+
+| Setting | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `enabled` | on / off | on | Off, the messages inside the session are all there is. |
+| `events` | `decision`, `handoff`, `budget`, `finding`, `watcher`, `done`, `usage`, each on / off | all on but `done` and `usage` | What raises one. Each thing once, held for 15 seconds and not sent if it was settled by then; at most eight an hour. |
+| `quietFrom`, `quietTo` | an hour, 0–23 | none | Nothing is sent between them, nor caught up on afterwards. `/cr notify quiet 22-7` |
 
 ### Subagents (`subagents`)
 

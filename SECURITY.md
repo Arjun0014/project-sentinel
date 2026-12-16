@@ -76,6 +76,8 @@ until you delete it. It is not directed at children. Questions: open an issue on
 | With Kit on: where you click in Kit's lane (the cell, in the lane's own coordinates) | Kit's reaction | Nothing |
 | **Services & Ports** (a module, on by default, off in Settings → Modules), at four moments only: a few seconds after a background command started, before a fresh context is told what runs, when a command failed on a port already taken, and when you open Runtime or run `/cr services`. The TCP ports programs listen on, and for each the process behind it and what started that one (number, parent, name, start time, memory, command line) | Which servers belong to the work, so a fresh context reuses them | Memory only. A program that is not the work's is counted and dropped; its name is shown only when it holds a port Claude's command could not take. Command lines shown are cut and masked |
 | The end (at most 12 KB) of a background task's own output file, as Claude Code names it when the command starts: at the moments above for a running task, and when you press *Output* | The address a server printed; the lines you asked to see | Memory only; masked when shown |
+| While a watcher you set waits for an event, and only while no turn runs: the size and modification time of the file it names, or the machine's list of listening ports (as Services & Ports reads it), a few times a minute at first, then once or twice in two minutes | Waking the run when the file is there and no longer grows, or the port is taken | The file's size and time when the watcher was armed, with the run; the rest in memory |
+| How a command of the main conversation ended and the last 6,000 characters of what it printed, as a fingerprint; the milestones' changes (*Run supervision*, on by default) | Telling Claude once that it fails the same way again and again, asks for the same answer, left a milestone without a word, or finished one with no check | Memory only, for this context; the signal's one line in the run's journal |
 | The local ports Claude's commands and addresses name (`localhost:5173`) | Whether a listener is one the work uses | Memory only |
 | The length of each tool result in the main conversation, with the file or command it came from; Claude Code's own estimate of what every request carries (`$.session.usage` with its local summary) | Context → Now: what fills the context | Memory only, for this context |
 | What Claude Code lists as offered: tools, commands, skills with their estimated size, MCP servers and plugins with their state (`$.tool.list`, `$.command.list`, `$.state` under `engine`), and `skillOverrides` in your settings files | Extensions | Memory only; your choices are kept (below) |
@@ -172,6 +174,10 @@ A choice only ever narrows; nothing is installed, signed in, allowed or written 
 - `tool.offer`: a tool or a server's tools you hid are not offered, to Claude or to one kind of agent.
 - `$.mcp.connect`: only when you press *Connect now* on a server you held; Claude Code makes the connection with its own
   checks and sign-in. Project Sentinel never sees a credential.
+
+- `$.ui.notify` / `$.ui.cancelNotify` (Claude Code 2.1.295): a system notification through your own channel, for what needs
+  you while you are away (Settings → Notifications lists for what). Its text names the decision, the watcher, the budget or the
+  rule that matched, with any value masked.
 
 **Programs Services & Ports starts**, by name with fixed arguments, each read-only and ended by a timeout: on Windows
 `powershell.exe -NoProfile -NonInteractive -Command <one fixed script>` (it runs `netstat -ano` and reads
