@@ -27,7 +27,7 @@ const HUES: Record<Hue, { day: number; night: number; c: number; h: number }> = 
 }
 
 /** A number in as few characters as it takes: a page is sent again at each row scrolled. */
-const n = (v: number): string => String(Number(v.toFixed(3))).replace(/^(-?)0\./, '$1.')
+export const n = (v: number): string => String(Number(v.toFixed(3))).replace(/^(-?)0\./, '$1.')
 const between = (day: number, night: number): string => (day === night ? n(day) : `calc(${n(day)} + ${n(night - day)}*l)`)
 
 /** A hue in the ink's light, `alpha` by day and by night. */
@@ -37,10 +37,10 @@ export function ink(hue: Hue, day = 1, night = day): string {
 }
 
 /** A neutral of the panel: near the ground's blue, from `day` to `night` lightness. */
-const shade = (day: number, night: number, c = 0.03, alphaDay = 1, alphaNight = alphaDay): string => `oklch(from currentColor ${between(day, night)} ${n(c)} 276/${between(alphaDay, alphaNight)})`
+export const shade = (day: number, night: number, c = 0.03, alphaDay = 1, alphaNight = alphaDay): string => `oklch(from currentColor ${between(day, night)} ${n(c)} 276/${between(alphaDay, alphaNight)})`
 
 /** The text's own color, thinned: hairlines, tracks, quiet words. */
-const line = (day: number, night = day): string => `oklch(from currentColor l c h/${between(day, night)})`
+export const line = (day: number, night = day): string => `oklch(from currentColor l c h/${between(day, night)})`
 
 /** The same hues as plain colors between day and night, for a `Box`: see-through, they suit either ground. */
 const FLAT: Record<Hue, string> = { violet: '#9a88f0', coral: '#f0805c', sky: '#45aee6', purple: '#b57cf0', amber: '#e09a3a', mint: '#3fcf9f', pink: '#ee74b4', steel: '#94a3cc', red: '#ee5f72' }
@@ -68,18 +68,18 @@ export const TONE_HUE: Record<Tone, Hue> = { normal: 'sky', muted: 'steel', good
 const XMLNS = 'xmlns="http://www.w3.org/2000/svg"'
 
 /** A drawing that fills its place, whatever its size. */
-const fill = (body: string): string => `<svg ${XMLNS} width="100%" height="100%">${body}</svg>`
+export const fill = (body: string): string => `<svg ${XMLNS} width="100%" height="100%">${body}</svg>`
 
 /** A drawing of a fixed size, in pixels. */
-const doc = (w: number, h: number, body: string): string => `<svg ${XMLNS} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
+export const doc = (w: number, h: number, body: string): string => `<svg ${XMLNS} width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${body}</svg>`
 
 /** A rounded rectangle on the edges of its place, its line inside them. */
-const edge = (rx: number, paint: string, inset = 0.5): string => `<rect style="x:${inset}px;y:${inset}px;width:calc(100% - ${2 * inset}px);height:calc(100% - ${2 * inset}px)" rx="${rx}" ${paint}/>`
+export const edge = (rx: number, paint: string, inset = 0.5): string => `<rect style="x:${inset}px;y:${inset}px;width:calc(100% - ${2 * inset}px);height:calc(100% - ${2 * inset}px)" rx="${rx}" ${paint}/>`
 
-const stop = (color: string, at?: number): string => `<stop${at === undefined ? '' : ` offset="${at}"`} stop-color="${color}"/>`
+export const stop = (color: string, at?: number): string => `<stop${at === undefined ? '' : ` offset="${at}"`} stop-color="${color}"/>`
 
 /** Worked out once for each set of arguments: the app finds a drawing again by its source. */
-function once<A extends readonly (string | number | boolean | undefined)[]>(draw: (...args: A) => string): (...args: A) => string {
+export function once<A extends readonly (string | number | boolean | undefined)[]>(draw: (...args: A) => string): (...args: A) => string {
   const kept = new Map<string, string>()
   return (...args) => {
     const key = args.join('|')
@@ -196,8 +196,8 @@ export const heroArt = once((hue: Hue, clear: number) => {
 // ---------------------------------------------------------------------------
 // Figures
 
-const clamp = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
-const escape = (s: string): string => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+export const clamp = (v: number): number => (Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0)
+export const escape = (s: string): string => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
 
 /**
  * The context as a dial: three quarters of a ring, filled as far as the context is, the handoff point a coral mark across
@@ -304,7 +304,7 @@ export const breath = once((hue: Hue) =>
 // ---------------------------------------------------------------------------
 // Icons: 24 units, one weight, round ends
 
-const ICONS = {
+export const ICONS = {
   dashboard: '<rect x="3" y="3" width="7.5" height="9" rx="2"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="2"/><rect x="3" y="15" width="7.5" height="6" rx="2"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="2"/>',
   run: '<path d="M7 4.2v15.6a1 1 0 0 0 1.5.9l12.2-7.8a1 1 0 0 0 0-1.8L8.5 3.3A1 1 0 0 0 7 4.2z"/>',
   context: '<path d="M12 3 2.5 8 12 13l9.5-5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.8 12 21.3l8.5-4.5"/>',
@@ -337,6 +337,30 @@ const ICONS = {
   pause: '<path d="M8.5 5v14M15.5 5v14"/>',
   minus: '<path d="M5 12h14"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+  star: '<path d="m12 3.2 2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 17l-5.4 2.9 1.1-6.1-4.5-4.2 6.1-.8z"/>',
+  bell: '<path d="M6 10a6 6 0 0 1 12 0c0 5.5 2 6.3 2 7.5H4c0-1.2 2-2 2-7.5zM10 20.8h4"/>',
+  file: '<path d="M6 3h8l4.5 4.5V21H6zM14 3v4.5h4.5M9 13h6M9 16.5h6"/>',
+  terminal: '<rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="m7 9 3 3-3 3M13 15h4"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c5 5 5 13 0 18M12 3c-5 5-5 13 0 18"/>',
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/>',
+  book: '<path d="M5 19.5V4.5A1.5 1.5 0 0 1 6.5 3H19v15H6.5a1.5 1.5 0 0 0 0 3H19M9 7.5h6"/>',
+  pack: '<path d="M12 2.8 20.5 7v10L12 21.2 3.5 17V7zM3.5 7l8.5 4.2L20.5 7M12 11.2v10"/>',
+  branch: '<circle cx="6.5" cy="5.5" r="2.3"/><circle cx="6.5" cy="18.5" r="2.3"/><circle cx="17.5" cy="8" r="2.3"/><path d="M6.5 7.8v8.4M17.5 10.3c0 4.2-5.5 3.6-10.2 6.2"/>',
+  folder: '<path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2.3 2.5h8.2A1.5 1.5 0 0 1 21 9v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18z"/>',
+  chat: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4h13A1.5 1.5 0 0 1 20 5.5v9a1.5 1.5 0 0 1-1.5 1.5H11l-4.5 4v-4h-1A1.5 1.5 0 0 1 4 14.5zM8 8.5h8M8 11.5h5"/>',
+  chart: '<path d="M4 4v16h16M8.5 16v-4M13 16V8M17.5 16v-6"/>',
+  trend: '<path d="M3.5 17 9 11l4 4 7.5-8.5M15.5 6.5h5v5"/>',
+  flag: '<path d="M5.5 21V4M5.5 4.5h12.5l-2.7 4 2.7 4H5.5"/>',
+  key: '<circle cx="8" cy="15.5" r="4.2"/><path d="m11 12.4 8.5-8.4M16 7.3l2.8 2.8M13.3 10l2 2"/>',
+  wrench: '<path d="M20.2 7.2a4.8 4.8 0 0 1-6.6 5.7L7.4 19a2 2 0 0 1-2.9-2.9l6.2-6.2a4.8 4.8 0 0 1 5.8-6.5l-2.8 2.9.5 2.9 2.9.6z"/>',
+  spark: '<path d="M11 3.5 12.8 9l5.7 2-5.7 2L11 18.5 9.2 13l-5.7-2 5.7-2zM18.5 16v5M16 18.5h5"/>',
+  server: '<rect x="3.5" y="4" width="17" height="6.5" rx="1.8"/><rect x="3.5" y="13.5" width="17" height="6.5" rx="1.8"/><path d="M7 7.2v.1M7 16.7v.1M11 7.2h6M11 16.7h6"/>',
+  plug: '<path d="M9 2.8V8M15 2.8V8M6.5 8h11v3.5a5.5 5.5 0 0 1-11 0zM12 17v4.2"/>',
+  scan: '<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16M4 12h16"/>',
+  screen: '<rect x="2.5" y="4" width="19" height="13" rx="2"/><path d="M8.5 21h7M12 17v4"/>',
+  snow: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.6 12 7l2.5-2.4M9.5 19.4 12 17l2.5 2.4"/>',
+  lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 14.5v2"/>',
+  link: '<path d="M10 14a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.5 1.5M14 10a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.5-1.5"/>',
 } as const
 
 export type Icon = keyof typeof ICONS

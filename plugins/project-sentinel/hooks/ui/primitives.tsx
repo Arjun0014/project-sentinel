@@ -34,6 +34,7 @@ import type { RenderElement } from 'claude-code'
 
 import type { HudState, TabId, Tone } from '../../types'
 import { truncate } from '../core/text'
+import type { Hue, Icon } from './desk/ink'
 import type { Kit } from './kit'
 import {
   CHECK_DOT,
@@ -71,7 +72,14 @@ export type Choice = { value: string; label: string; hint?: string }
  * for free text, which the terminal draws as wide as its text, so beside the label it would squeeze
  * the label into a column.
  */
-export type Control = { element: RenderElement; width: number; below?: RenderElement | null; stack?: true }
+export type Control = {
+  element: RenderElement
+  width: number
+  below?: RenderElement | null
+  stack?: true
+  /** The same control under the name of its row, where a reader is told it with the control itself (ui/desk/shared.tsx). */
+  labeled?: (label: string) => RenderElement
+}
 
 type Child = RenderElement | null | false | undefined
 
@@ -100,6 +108,13 @@ export const cardKey = (key: string): string => `card-${key}`
 /** The information mark at a glass card's head: a button, so Claude Desktop finds it, as it does not find the card. */
 export const markKey = (key: string): string => `help-${key}`
 
+/**
+ * What Claude Desktop's own look alone makes of a card: its sign and its hue where its key does not say them (ui/desk/cards.ts),
+ * a tone for the aside, its share of a row of cards, and whether the footer stays in sight (something is paused, costs or is
+ * lost) instead of waiting behind its mark.
+ */
+export type CardLook = { icon?: Icon; hue?: Hue; asideTone?: Tone; width?: string; isFooterShown?: boolean }
+
 /** The lines `emptyState` drew: a card holding nothing else is a quiet line, not a box around it. */
 const EMPTY_LINES = new WeakSet<object>()
 
@@ -113,8 +128,9 @@ export function card(
     link?: { label: string; onPress: () => void }
     footer?: string
     rows: (inner: Kit) => readonly Child[]
-  },
+  } & CardLook,
 ): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.card(kit, input)
   const { Box, Text, Button } = kit.ui
   const inner: Kit = { ...kit, columns: Math.max(16, kit.columns - 4) }
   const rows = present(input.rows(inner))
@@ -186,8 +202,9 @@ export const SHORT_VALUE = 20
  */
 export function row(
   kit: Kit,
-  input: { key: string; label: string; subtitle?: string; subtitleTone?: Tone; control?: Control; value?: string; valueTone?: Tone; isDim?: boolean },
+  input: { key: string; label: string; subtitle?: string; subtitleTone?: Tone; control?: Control; value?: string; valueTone?: Tone; isDim?: boolean; /** The words under it explain and tell no state: Claude Desktop's own look keeps them behind a mark. */ isGuide?: boolean },
 ): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.row(kit, input)
   const { Box, Text } = kit.ui
   const control = input.control
   const subtitle = input.subtitle === undefined || input.subtitle === '' ? null : input.subtitle
@@ -249,6 +266,7 @@ export function row(
  * rows: on Desktop a heading inside a box reads as one more row.
  */
 export function footnote(kit: Kit, input: { key: string; text: string; actions?: Parameters<typeof buttons>[1] }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.footnote(kit, input)
   const { Box, Text } = kit.ui
   const actions = input.actions === undefined ? null : buttons(kit, input.actions, `${input.key}-actions`, true)
   return (
@@ -267,6 +285,7 @@ export function footnote(kit: Kit, input: { key: string; text: string; actions?:
  * flush under a meter's figures.
  */
 export function apart(kit: Kit, key: string, element: RenderElement): RenderElement {
+  if (kit.glass !== undefined) return element
   const { Box } = kit.ui
   return (
     <Box key={`apart-${key}`} flexDirection="column" marginTop={kit.surface === 'terminal' ? 1 : 0}>
@@ -287,6 +306,7 @@ export const isTwoUp = (kit: Kit): boolean => kit.columns >= CARD_MIN * 2 + CARD
  * gives them an order of their own. Each is built for the width it gets, so a card never has to guess.
  */
 export function twoUp(kit: Kit, key: string, left: (k: Kit) => readonly Child[], right: (k: Kit) => readonly Child[], stacked?: (k: Kit) => readonly Child[]): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.twoUp(kit, key, left, right, stacked)
   const { Box } = kit.ui
   if (!isTwoUp(kit)) {
     return (
@@ -320,6 +340,7 @@ const METRIC_WIDTH = 15
  * Desktop where this Claude Code can draw one), the words under it quiet.
  */
 export function metrics(kit: Kit, key: string, list: readonly (Metric | null)[]): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.metrics(kit, key, list)
   const { Box, Text } = kit.ui
   const shown = list.filter((m): m is Metric => m !== null)
   const perRow = Math.max(1, Math.min(shown.length, Math.floor(kit.columns / METRIC_WIDTH)))
@@ -354,6 +375,7 @@ export function metrics(kit: Kit, key: string, list: readonly (Metric | null)[])
 
 /** A line that opens something in place: its mark turns when open. The whole line is the control. */
 export function opener(kit: Kit, input: { key: string; label: string; isOpen: boolean; onPress: () => void; isDim?: boolean }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.opener(kit, input)
   const { Button } = kit.ui
   // A control's words are not cut with an ellipsis by every surface: cut here, for the room a row leaves them.
   return <Button key={input.key} label={`${input.isOpen ? G.down : G.arrow} ${truncate(input.label, Math.max(16, kit.columns - 14))}`} plain dimColor={input.isDim === true && !input.isOpen} onPress={input.onPress} />
@@ -369,6 +391,7 @@ export const FIELD_LABEL = 10
  * with the content.
  */
 export function field(kit: Kit, input: { key: string; label: string; content: RenderElement; under?: string }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.field(kit, input)
   const { Box, Text } = kit.ui
   return (
     <Box key={`field-${input.key}`} flexDirection="column">
@@ -409,6 +432,7 @@ export function textRuns(kit: Kit, key: string, runs: readonly Run[]): RenderEle
 
 /** A dim line with text at both ends ("694k of 1M ........ hands off at 700k"). */
 export function pair(kit: Kit, input: { key: string; left: string; right?: string; rightTone?: Tone }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.pair(kit, input)
   const { Box, Text } = kit.ui
   return (
     <Box key={`pair-${input.key}`} flexDirection="row" justifyContent="space-between" columnGap={2}>
@@ -433,6 +457,7 @@ export function callout(
   kit: Kit,
   input: { key: string; tone: Tone; title: string; text?: string; actions?: readonly { key: string; label: string; onPress: () => void; isPrimary?: boolean }[] },
 ): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.callout(kit, input)
   const { Box, Text } = kit.ui
   const color = toneProps(input.tone).color ?? 'text'
   return (
@@ -454,10 +479,11 @@ export function callout(
  */
 export function buttons(
   kit: Kit,
-  list: readonly { key: string; label: string; onPress: () => void; isPrimary?: boolean; isHidden?: boolean }[],
+  list: readonly { key: string; label: string; onPress: () => void; isPrimary?: boolean; isHidden?: boolean; /** It deletes or resets: red in Claude Desktop's own look. */ isDanger?: boolean }[],
   key = 'actions',
   isInline = false,
 ): RenderElement | null {
+  if (kit.glass !== undefined) return kit.glass.buttons(kit, list, key, isInline)
   const { Box, Button } = kit.ui
   const shown = list.filter(b => b.isHidden !== true)
   if (shown.length === 0) return null
@@ -471,6 +497,7 @@ export function buttons(
 }
 
 export function note(kit: Kit, text: string, key = 'note', tone: Tone = 'muted'): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.note(kit, text, key, tone)
   const { Box, Text } = kit.ui
   return (
     <Box key={key}>
@@ -482,6 +509,7 @@ export function note(kit: Kit, text: string, key = 'note', tone: Tone = 'muted')
 }
 
 export function emptyState(kit: Kit, text: string, key = 'empty'): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.emptyState(kit, text, key)
   const { Box, Text } = kit.ui
   const line = (
     <Box key={key}>
@@ -502,6 +530,7 @@ export function listItem(
   kit: Kit,
   input: { key: string; glyph: string; tone: Tone; text: string; right?: string; rightTone?: Tone; detail?: string | null; isDim?: boolean; isBold?: boolean; isWrapped?: boolean },
 ): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.listItem(kit, input)
   const { Box, Text } = kit.ui
   const rightTone = input.rightTone ?? 'muted'
   const wrap = input.isWrapped === true ? ('wrap' as const) : ('truncate-end' as const)
@@ -582,6 +611,7 @@ export function stateLine(kit: Kit, input: { key: string; state: HudState; text:
  * reads as the context meter.
  */
 export function workTrack(kit: Kit, input: { key: string; done: number; total: number; hasCurrent: boolean; max: number; caption?: string; isAnimated?: boolean }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.workTrack(kit, input)
   const { Box, Text, Svg } = kit.ui
   const caption = input.caption ?? `${input.done} of ${input.total}`
   const stops = trackStops(input.done, input.total, input.max, input.hasCurrent)
@@ -637,6 +667,7 @@ export function cacheClock(kit: Kit, input: { key: string; fraction: number | nu
 
 /** Numbered steps, for explaining what happens ("1  Claude finishes the step it is on"). */
 export function steps(kit: Kit, key: string, list: readonly string[], accent?: string): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.steps(kit, key, list, accent)
   const { Box, Text } = kit.ui
   return (
     <Box key={key} flexDirection="column">
@@ -661,6 +692,7 @@ export function steps(kit: Kit, key: string, list: readonly string[], accent?: s
 
 /** On / off. */
 export function switchControl(kit: Kit, input: { key: string; isOn: boolean; onPress: () => void }): Control {
+  if (kit.glass !== undefined) return kit.glass.switchControl(kit, input)
   const { Button } = kit.ui
   if (isNative(kit)) {
     const label = input.isOn ? 'On' : 'Off'
@@ -672,6 +704,7 @@ export function switchControl(kit: Kit, input: { key: string; isOn: boolean; onP
 
 /** A few short options side by side, the chosen one marked. */
 export function segmented(kit: Kit, input: { key: string; value: string; options: readonly Choice[]; onSelect: (value: string) => void }): Control {
+  if (kit.glass !== undefined) return kit.glass.segmented(kit, input)
   const { Box, Button } = kit.ui
   if (isNative(kit)) {
     return {
@@ -757,6 +790,7 @@ export function picker(kit: Kit, input: { key: string; value: string; options: r
 
 /** A quiet button beside a row's picker, on the same line; the picker's options still open under the row. */
 export function withButton(kit: Kit, control: Control, button: { key: string; label: string; onPress: () => void }): Control {
+  if (kit.glass !== undefined) return kit.glass.withButton(kit, control, button)
   const { Box, Button } = kit.ui
   return {
     element: (
@@ -772,6 +806,7 @@ export function withButton(kit: Kit, control: Control, button: { key: string; la
 
 /** A number with − and +. */
 export function stepper(kit: Kit, input: { key: string; display: string; onDecrease?: () => void; onIncrease?: () => void }): Control {
+  if (kit.glass !== undefined) return kit.glass.stepper(kit, input)
   const { Box, Button, Text } = kit.ui
   const noop = () => undefined
   if (isNative(kit)) {
@@ -802,6 +837,7 @@ export function stepper(kit: Kit, input: { key: string; display: string; onDecre
 
 /** A value that navigates to where it is set (`No limit ›`). */
 export function link(kit: Kit, input: { key: string; label: string; onPress: () => void }): Control {
+  if (kit.glass !== undefined) return kit.glass.link(kit, input)
   const { Button } = kit.ui
   const label = `${input.label} ${G.chevron}`
   return { element: <Button key={input.key} label={label} plain dimColor onPress={input.onPress} />, width: label.length + (isNative(kit) ? 4 : 0) }
@@ -812,6 +848,7 @@ export function link(kit: Kit, input: { key: string; label: string; onPress: () 
 
 /** A thin line meter with a threshold tick; an SVG bar where the surface draws SVG. */
 export function meterBar(kit: Kit, input: { key: string; fraction: number; marker?: number | null; tone: Tone; width: number; alt: string }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.meterBar(kit, input)
   const { Text, Svg } = kit.ui
   if (Svg !== undefined) {
     return <Svg key={input.key} source={svgBar({ fraction: input.fraction, marker: input.marker, tone: input.tone, width: Math.max(8, input.width) * 8, height: 10 })} alt={input.alt} height={10} />
@@ -915,6 +952,7 @@ export const spaced = (kit: Kit, parts: readonly (string | null | undefined | fa
  * and the gaps where Claude was thinking. SVG on the remote surfaces.
  */
 export function timelineStrip(kit: Kit, input: { key: string; spans: readonly TimelineSpan[]; from: number; to: number; width: number }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.timelineStrip(kit, input)
   const { Text, Svg } = kit.ui
   const width = Math.max(8, input.width)
   if (Svg !== undefined) {
@@ -948,6 +986,7 @@ export function timelineStrip(kit: Kit, input: { key: string; spans: readonly Ti
  * key and an SVG fill are two palettes there).
  */
 export function legend(kit: Kit, key: string, items: readonly { label: string; color: string; svg?: string }[]): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.legend(kit, key, items)
   const { Box, Text, Svg } = kit.ui
   return (
     <Box key={key} flexDirection="row" flexWrap="wrap" columnGap={2} rowGap={isNative(kit) ? 1 : 0}>
@@ -974,6 +1013,7 @@ export function legend(kit: Kit, key: string, items: readonly { label: string; c
  * the remote surfaces, block glyphs two cells wide in the terminal.
  */
 export function columns(kit: Kit, input: { key: string; values: readonly number[]; marker?: number | null; current?: number; alt: string }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.columns(kit, input)
   const { Text, Svg } = kit.ui
   if (Svg !== undefined) {
     const width = Math.min(kit.columns * 8, input.values.length * 32 + 8)
@@ -996,6 +1036,7 @@ export function columns(kit: Kit, input: { key: string; values: readonly number[
 
 /** A change's size and balance as five squares, green for added and red for removed. */
 export function diffSquares(kit: Kit, input: { key: string; added: number; removed: number }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.diffSquares(kit, input)
   const { Text, Svg } = kit.ui
   if (Svg !== undefined) {
     return <Svg key={input.key} source={svgDiff({ added: input.added, removed: input.removed })} alt={`${input.added} lines added, ${input.removed} removed`} height={8} />

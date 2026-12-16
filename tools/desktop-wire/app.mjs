@@ -200,7 +200,8 @@ export async function openApp({ w, folder, width = 690, height = 800, isLight = 
     place,
     log: async () => JSON.parse(await run('JSON.stringify({ ...seen, height: scroller.scrollHeight, view: scroller.clientHeight, held: (host.activeElement?.getAttribute("data-press-key")) ?? (document.activeElement === scroller ? "the pane" : document.activeElement?.id || document.activeElement?.tagName) })')),
     clear: () => run('for (const k of ["tops", "moves", "reports", "focus"]) seen[k].length = 0; seen.draws = 0; undefined'),
-    shot: async name => writeFileSync(join(folder, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', { clip: { x: 0, y: 0, width, height, scale: 1 } })).data, 'base64')),
+    /** A picture of the pane, or of its first `tall` pixels. */
+    shot: async (name, tall = height) => writeFileSync(join(folder, `${name}.png`), Buffer.from((await cdp('Page.captureScreenshot', { clip: { x: 0, y: 0, width, height: tall, scale: 1 } })).data, 'base64')),
     close: () => {
       socket.close()
       chrome.kill()

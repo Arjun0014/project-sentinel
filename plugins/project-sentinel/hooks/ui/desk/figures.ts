@@ -1,0 +1,190 @@
+/**
+ * Sentinel Glass, the figures of the pages (docs/DESIGN.md "Desktop: Sentinel Glass"): what leads a section, and its charts,
+ * as SVG source in the ink of ink.ts, under the same rules.
+ */
+
+import type { TabId, TimelineKind } from '../../../types'
+import { type Hue, ICONS, type Icon, clamp, doc, edge, escape, fill, ink, line, n, once, shade, stop } from './ink'
+
+// ---------------------------------------------------------------------------
+// What leads a page
+
+/**
+ * Each section's own sign, drawn in lines of light at the right of the card that leads its pages, some 420 by 240 pixels
+ * from the top right corner (x runs from -420 to 0). It is gone before the words begin, as the run's light is.
+ */
+const MOTIF: Record<Exclude<TabId, 'dashboard'>, (hue: Hue) => string> = {
+  // A path that climbs from stop to stop.
+  run: hue =>
+    [0, 1, 2, 3, 4, 5].map(i => `<path d="M-420 ${214 - i * 9}C-320 ${216 - i * 9} -300 ${150 - i * 8} -210 ${146 - i * 8}S-110 ${64 - i * 7} 10 ${44 - i * 7}" stroke="url(#w)" opacity="${n(0.75 - i * 0.12)}"/>`).join('') +
+    [[-318, 188], [-210, 146], [-112, 88], [-34, 52]].map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === 3 ? 7 : 5}" fill="${i === 3 ? ink(hue, 0.3, 0.4) : ink(hue, 0.9, 0.9)}" stroke="${ink(hue)}" stroke-width="1.5"/>`).join(''),
+  // Layers, one over another.
+  context: () => [0, 1, 2, 3, 4, 5, 6].map(i => `<path d="M-230 ${70 + i * 20}l130 -56 130 56 -130 56z" stroke="url(#w)" opacity="${n(0.85 - i * 0.1)}"/>`).join(''),
+  // Some who know of each other.
+  agents: hue => {
+    const at = [[-60, 60], [-170, 38], [-150, 136], [-270, 92], [-70, 176], [-330, 170], [-232, 196]] as const
+    const ties = [[0, 1], [0, 2], [1, 2], [1, 3], [2, 4], [2, 6], [3, 5], [0, 4], [3, 6]] as const
+    return ties.map(([a, b]) => `<path d="M${at[a]![0]} ${at[a]![1]}L${at[b]![0]} ${at[b]![1]}" stroke="url(#w)" opacity=".7"/>`).join('') + at.map(([x, y], i) => `<circle cx="${x}" cy="${y}" r="${i === 0 ? 11 : 5 + (i % 3)}" fill="${ink(hue, 0.18, 0.28)}" stroke="${ink(hue, 0.8, 0.9)}"/>`).join('')
+  },
+  // A pulse.
+  runtime: () => [0, 1, 2, 3].map(i => `<path d="M-420 ${120 + i * 5}H-268l16 ${-(26 - i * 4)} 20 ${64 - i * 9} 26 ${-(108 - i * 16)} 26 ${92 - i * 14} 18 ${-(22 - i * 3)}H-78l12 ${-(16 - i * 2)} 14 ${30 - i * 4} 12 ${-(14 - i * 2)}H10" stroke="url(#w)" opacity="${n(0.95 - i * 0.24)}" stroke-linejoin="round"/>`).join(''),
+  // A shield, its light in rings.
+  security: hue =>
+    [1, 1.45, 1.95, 2.5, 3.1].map((k, i) => `<path transform="translate(-112 116) scale(${k})" d="M0-52 44-36v30C44 24 26 43 0 54-26 43-44 24-44-6v-30z" fill="${i === 0 ? ink(hue, 0.1, 0.14) : 'none'}" stroke="${ink(hue, 0.9 - i * 0.17, 0.9 - i * 0.17)}" stroke-width="${n(1.4 / k)}"/>`).join('') + `<path d="m-130 116 13 14 24 -28" stroke="${ink(hue)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  // Pieces that fit.
+  extensions: hue =>
+    [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+      .map(i => [-76 - (i % 4) * 92, 10 + Math.floor(i / 4) * 78, i] as const)
+      .map(([x, y, i]) => `<rect x="${x}" y="${y}" width="66" height="56" rx="13" fill="${i % 5 === 0 ? ink(hue, 0.14, 0.2) : 'none'}" stroke="url(#w)" opacity="${n(0.9 - (i % 4) * 0.17)}"/>`)
+      .join(''),
+  // What can be set.
+  settings: hue => [0, 1, 2, 3, 4, 5].map(i => `<path d="M-400 ${34 + i * 34}H10" stroke="url(#w)" opacity=".75"/><circle cx="${[-96, -210, -140, -60, -260, -170][i]}" cy="${34 + i * 34}" r="8" fill="${ink(hue, 0.2, 0.3)}" stroke="${ink(hue, 0.9, 0.95)}"/>`).join(''),
+}
+
+/** The card that leads a page: lit in its hue, its section's sign at the right. `clear`: the share, from its left, that is left to the words. */
+export const leadGlass = once((section: Exclude<TabId, 'dashboard'>, hue: Hue, clear: number) =>
+  fill(
+    `<defs>` +
+      `<linearGradient id="t" x2="1" y2=".6">${stop(ink(hue, 0.18, 0.28))}${stop(ink(hue, 0.05, 0.08), 0.6)}${stop(ink('violet', 0.1, 0.18), 1)}</linearGradient>` +
+      `<linearGradient id="e" x2="1" y2="1">${stop(ink(hue, 0.6, 0.75))}${stop(line(0.12, 0.16), 0.4)}${stop(ink('violet', 0.3, 0.35), 1)}</linearGradient>` +
+      `<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="-420" x2="0">${stop(ink('violet', 0.2, 0.3))}${stop(ink(hue, 0.75, 0.85), 1)}</linearGradient>` +
+      `<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="-90" cy="90" r="300">${stop(ink(hue, 0.16, 0.26))}${stop(ink(hue, 0), 1)}</radialGradient>` +
+      `<linearGradient id="q"><stop offset="${n(clear)}" stop-color="#fff" stop-opacity="0"/><stop offset="${n(Math.min(1, clear + 0.28))}" stop-color="#fff"/></linearGradient>` +
+      `<mask id="o"><rect width="100%" height="100%" fill="url(#q)"/></mask><clipPath id="k">${edge(20, '', 1)}</clipPath>` +
+      `</defs>` +
+      edge(20, `fill="${shade(1, 0.2, 0.045, 0.8, 0.68)}"`) +
+      edge(20, `fill="url(#t)"`) +
+      `<g clip-path="url(#k)"><svg x="100%" overflow="visible"><rect x="-420" width="420" height="390" fill="url(#g)"/></svg><g mask="url(#o)"><svg x="100%" overflow="visible"><g fill="none" stroke-width="1">${MOTIF[section](hue)}</g></svg></g></g>` +
+      edge(20, `fill="none" stroke="url(#e)"`),
+  ),
+)
+
+// ---------------------------------------------------------------------------
+// Rings
+
+/**
+ * A ring as full as the share it tells, its figure and what that is in the middle: time that runs out, a level, a load. With a
+ * `mark`, a limit across it in coral.
+ */
+export const count = once((fraction: number, mark: number, value: string, sub: string, hue: Hue, to: Hue, size: number) => {
+  const c = size / 2
+  const r = c - 11
+  const round = 2 * Math.PI * r
+  const f = clamp(fraction)
+  const at = clamp(mark) * 2 * Math.PI - Math.PI / 2
+  const on = (radius: number): string => `${n(c + radius * Math.cos(at))} ${n(c + radius * Math.sin(at))}`
+  return doc(
+    size,
+    size,
+    `<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue))}${stop(ink(to), 1)}</linearGradient><filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter></defs>` +
+      `<circle cx="${c}" cy="${c}" r="${c - 2}" fill="${shade(1, 0.17, 0.035, 0.72, 0.6)}" stroke="${line(0.06, 0.08)}"/>` +
+      `<g fill="none" stroke-width="8"><circle cx="${c}" cy="${c}" r="${n(r)}" stroke="${line(0.1, 0.12)}"/>` +
+      (f > 0.004 ? [` opacity=".55" filter="url(#s)"`, ''].map(x => `<circle cx="${c}" cy="${c}" r="${n(r)}" stroke="url(#g)" stroke-linecap="round" stroke-dasharray="${n(round * f)} ${n(round + 1)}" transform="rotate(-90 ${c} ${c})"${x}/>`).join('') : '') +
+      `</g>` +
+      (mark > 0 && mark < 1 ? `<path d="M${on(r - 8)}L${on(r + 8)}" stroke="${ink('coral')}" stroke-width="3" stroke-linecap="round"/>` : '') +
+      `<g text-anchor="middle" fill="currentColor"><text x="${c}" y="${n(c + size * (sub === '' ? 0.07 : 0.035))}" font-size="${n(size * (value.length > 5 ? 0.17 : 0.215))}" font-weight="600" letter-spacing="-.5">${escape(value)}</text>` +
+      (sub === '' ? '' : `<text x="${c}" y="${n(c + size * 0.175)}" font-size="${size < 110 ? 10.5 : 12}" fill-opacity=".7">${escape(sub)}</text>`) +
+      `</g>`,
+  )
+})
+
+// ---------------------------------------------------------------------------
+// Charts: as wide as their place, one scale each; the words beside them say the figures
+
+const GRID = `stroke="${line(0.1, 0.12)}"`
+
+/** A limit across a chart, at a share of its height from the foot. */
+const limit = (share: number): string => `<line x2="100%" y1="${n((1 - clamp(share)) * 100)}%" y2="${n((1 - clamp(share)) * 100)}%" stroke="${ink('coral')}" stroke-width="1.5" stroke-dasharray="5 4"/>`
+
+/** Upright bars side by side, each as tall as its share (`.4,.7`), past `mark` in amber; the one at `current` bright. An empty place is a figure nobody has. */
+export const uprights = once((values: string, mark: number, current: number, hue: Hue, widest: number) => {
+  const list = values.split(',')
+  const each = 100 / Math.max(1, list.length)
+  const bars = list
+    .map((v, i) => {
+      const f = v === '' ? 0 : clamp(Number(v))
+      if (f <= 0) return ''
+      const paint = mark > 0 && f >= mark ? 'm' : 'g'
+      // As wide as its part of the row leaves it, and never more than `widest`.
+      const wide = `min(${widest}px,${n(each)}% - 3px)`
+      return `<svg x="${n((i + 0.5) * each)}%" overflow="visible"><rect style="width:${wide};x:calc(${wide}/-2)" y="${n((1 - f) * 100)}%" height="${n(f * 100)}%" rx="${widest > 12 ? 5 : 3}" fill="url(#${paint})" opacity="${current < 0 || i === current ? 1 : 0.62}"/></svg>`
+    })
+    .join('')
+  const paint = (id: string, of: Hue): string => `<linearGradient id="${id}" x2="0" y2="1">${stop(ink(of))}${stop(ink(of, 0.35, 0.3), 1)}</linearGradient>`
+  return fill(`<defs>${paint('g', hue)}${paint('m', 'amber')}</defs>${[0.25, 0.5, 0.75].map(y => `<line x2="100%" y1="${y * 100}%" y2="${y * 100}%" ${GRID}/>`).join('')}<line x2="100%" y1="100%" y2="100%" ${GRID} stroke-width="2"/>${bars}${mark > 0 && mark <= 1 ? limit(mark) : ''}`)
+})
+
+/**
+ * Courses one after another, each a stretch of the width: `from,width;x:y,x:y…|…`, all shares of one. Each is drawn in a
+ * box of its own that stretches, so its lines are a hair of even width whatever the place.
+ */
+export const courses = once((lines: string, mark: number, hue: Hue, last: boolean) => {
+  const drawn = lines
+    .split('|')
+    .filter(Boolean)
+    .map((one, i, all) => {
+      const [place = '0,1', path = ''] = one.split(';')
+      const [from = 0, wide = 1] = place.split(',').map(Number)
+      const points = path.split(',').map(p => p.split(':').map(Number) as [number, number])
+      const at = points.map(([x, y]) => `${n(clamp(x) * 100)} ${n((1 - clamp(y)) * 100)}`)
+      const isLast = last && i === all.length - 1
+      const end = points.at(-1) ?? [1, 0]
+      const look = `x="${n(from * 100)}%" width="${n(wide * 100)}%" height="100%"`
+      return (
+        `<svg ${look} viewBox="0 0 100 100" preserveAspectRatio="none" overflow="visible" opacity="${isLast || !last ? 1 : 0.6}"><path d="M${at.join('L')}L${at.at(-1)!.split(' ')[0]} 100L${at[0]!.split(' ')[0]} 100z" fill="url(#g)"/><path d="M${at.join('L')}" fill="none" stroke="url(#l)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>` +
+        (isLast ? `<svg ${look} overflow="visible"><circle cx="${n(clamp(end[0]) * 100)}%" cy="${n((1 - clamp(end[1])) * 100)}%" r="8" fill="${ink(hue, 0.25, 0.3)}"/><circle cx="${n(clamp(end[0]) * 100)}%" cy="${n((1 - clamp(end[1])) * 100)}%" r="4" fill="${ink(hue)}"/></svg>` : '')
+      )
+    })
+    .join('')
+  return fill(
+    `<defs><linearGradient id="g" x2="0" y2="1">${stop(ink(hue, 0.35, 0.42))}${stop(ink(hue, 0), 1)}</linearGradient><linearGradient id="l" gradientUnits="userSpaceOnUse" x2="100">${stop(ink(hue, 0.7, 0.7))}${stop(ink(hue), 1)}</linearGradient></defs>` +
+      [0.25, 0.5, 0.75].map(y => `<line x2="100%" y1="${y * 100}%" y2="${y * 100}%" ${GRID}/>`).join('') +
+      `<line x2="100%" y1="100%" y2="100%" ${GRID} stroke-width="2"/>${drawn}${mark > 0 && mark <= 1 ? limit(mark) : ''}`,
+  )
+})
+
+/** The kinds of work in a turn, told apart in the strip and its legend alike: looking, changing, running; the rest is gray. */
+export const WORK_HUE: Record<TimelineKind, Hue> = { read: 'sky', web: 'sky', edit: 'coral', run: 'mint', check: 'mint', agent: 'steel', other: 'steel' }
+
+/** A turn's calls along its time: `read,.1,.2,0;…` (kind, from, width, whether it failed). A failed one is red, and taller. */
+export const turn = once((calls: string) =>
+  fill(
+    edge(8, `fill="${shade(0.94, 0.12, 0.025, 0.7, 0.5)}" stroke="${line(0.07, 0.08)}"`) +
+      calls
+        .split(';')
+        .filter(Boolean)
+        .map(c => {
+          const [kind = 'other', from = '0', wide = '0', failed = '0'] = c.split(',')
+          const hue = failed === '1' ? 'red' : (WORK_HUE[kind as TimelineKind] ?? 'steel')
+          return `<rect x="${n(clamp(Number(from)) * 100)}%" y="${failed === '1' ? 3 : 7}" rx="2.5" style="width:max(3px,${n(clamp(Number(wide)) * 100)}%);height:calc(100% - ${failed === '1' ? 6 : 14}px)" fill="${ink(hue, 0.95, 0.95)}"/>`
+        })
+        .join(''),
+  ),
+)
+
+/**
+ * Keep warm's time while one is away, as a line from when it began to when it stops: the part gone is lit, with marks where it
+ * refreshes next and where the cache would lapse without it.
+ */
+export const watch = once((gone: number, refresh: number, lapse: number, hue: Hue) => {
+  const mark = (at: number, of: Hue, isRound: boolean): string =>
+    at < 0 || at > 1 ? '' : `<svg x="${n(at * 100)}%" overflow="visible">${isRound ? `<circle cy="10" r="6" fill="${ink(of, 0.25, 0.3)}" stroke="${ink(of)}" stroke-width="2"/>` : `<rect x="-1.5" y="2" width="3" height="16" rx="1.5" fill="${ink(of)}"/>`}</svg>`
+  return fill(
+    `<defs><linearGradient id="g">${stop(ink(hue, 0.45, 0.4))}${stop(ink(hue), 1)}</linearGradient></defs><rect y="7" width="100%" height="6" rx="3" fill="${line(0.1, 0.13)}"/>` +
+      `<rect y="7" height="6" rx="3" style="width:max(6px,${n(clamp(gone) * 100)}%)" fill="url(#g)"/>${mark(lapse, 'amber', false)}${mark(refresh, 'mint', true)}`,
+  )
+})
+
+// ---------------------------------------------------------------------------
+// Signs
+
+/** A sign with its own light, for what leads a card or stands in the middle of an empty one. */
+export const beacon = once((name: Icon, hue: Hue, isOn: boolean, size: number) =>
+  doc(
+    size,
+    size,
+    `<defs><radialGradient id="g">${stop(ink(hue, isOn ? 0.34 : 0.1, isOn ? 0.5 : 0.14))}${stop(ink(hue, 0), 1)}</radialGradient></defs><circle cx="${size / 2}" cy="${size / 2}" r="${size / 2}" fill="url(#g)"/>` +
+      `<circle cx="${size / 2}" cy="${size / 2}" r="${n(size * 0.36)}" fill="${ink(hue, isOn ? 0.1 : 0.04, isOn ? 0.16 : 0.05)}" stroke="${ink(hue, isOn ? 0.55 : 0.25, isOn ? 0.6 : 0.3)}"${isOn ? '' : ' stroke-dasharray="3 5" stroke-linecap="round"'}/>` +
+      `<svg x="${n(size * 0.3)}" y="${n(size * 0.3)}" width="${n(size * 0.4)}" height="${n(size * 0.4)}" viewBox="0 0 24 24" fill="none" stroke="${ink(hue, isOn ? 1 : 0.6, isOn ? 1 : 0.65)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
+  ),
+)

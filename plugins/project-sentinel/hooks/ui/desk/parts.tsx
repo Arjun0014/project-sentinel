@@ -280,7 +280,7 @@ export function notice(
 // ---------------------------------------------------------------------------
 // Pressing
 
-export type Action = { key: string; label: string; icon?: Icon; onPress: () => void; kind?: 'primary' | 'glass' | 'chosen'; hue?: Hue; isHidden?: boolean }
+export type Action = { key: string; label: string; icon?: Icon; onPress: () => void; kind?: 'primary' | 'glass' | 'chosen'; hue?: Hue; isHidden?: boolean; /** `small`: as low as the app's own pop-up, for the right edge of a row. */ size?: 'small' }
 
 /** The see-through face of a quiet button or a pill: what a `Box` can draw by itself, so it needs no layer. */
 export const face = (hue: Hue, fill: number, line: number): { borderStyle: string; borderColor: string; backgroundColor: string } => ({ borderStyle: 'round', borderColor: draw.flat(hue, line), backgroundColor: draw.flat(hue, fill) })
@@ -291,9 +291,9 @@ export function action(kit: Kit, a: Action): RenderElement {
   const kind = a.kind ?? 'glass'
   const words = (look: object): RenderElement => (
     <Button key={a.key} label={a.label} plain onPress={a.onPress}>
-      <Box flexDirection="row" alignItems="center" columnGap={1} paddingX="md" paddingY="xs" {...look}>
+      <Box flexDirection="row" alignItems="center" columnGap={1} paddingX={a.size === 'small' ? 'sm' : 'md'} paddingY={a.size === 'small' ? 0.4 : 'xs'} {...look}>
         {a.icon === undefined ? null : iconOf(kit, a.icon, kind === 'primary' ? 'onPrimary' : (a.hue ?? 'text'), 16)}
-        <Text weight="medium" wrap="truncate-end" {...(kind === 'primary' ? { color: '#2b1512' } : {})}>
+        <Text weight="medium" wrap="truncate-end" {...(a.size === 'small' ? { size: 'footnote' as const } : {})} {...(kind === 'primary' ? { color: '#2b1512' } : {})}>
           {a.label}
         </Text>
       </Box>

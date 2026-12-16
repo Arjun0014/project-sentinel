@@ -14,6 +14,7 @@ import { type NavItem, clip } from '../primitives'
 import { glassUi } from './elements'
 import * as draw from './ink'
 import { art, face, iconOf, layer, lift, more } from './parts'
+import { glassParts } from './shared'
 
 /** From this wide the sections stand beside the page. */
 const WIDE_FROM = 100
@@ -150,7 +151,7 @@ export function glassPane(base: Kit, input: { rows: number; pane: PaneShell; tab
   const isWide = base.columns >= WIDE_FROM
   const room = inner - SIDE - 2
   const columns = isWide ? Math.min(MAX_PAGE, room) : inner
-  const kit: Kit = { ...base, columns, openPicker: pane.openPicker }
+  const kit: Kit = { ...base, columns, openPicker: pane.openPicker, glass: glassParts(draw.SECTION_HUE[section.id]) }
   const onSelect = (id: TabId): void => kit.actions.setTab(id)
   const shared = tabs.map(t => (drawsOwn(t, t.id === pane.tab) ? '' : t.id)).join(',')
   const page = (

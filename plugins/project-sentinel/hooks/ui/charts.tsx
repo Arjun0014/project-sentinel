@@ -89,6 +89,7 @@ export function dayChart(
   kit: Kit,
   input: { key: string; title: string; total: string; series: readonly DayValue[]; color?: string; tone?: string; words: (n: number) => string; empty: string },
 ): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.dayChart(kit, input)
   const { Box, Text, Svg } = kit.ui
   const known = input.series.filter((d): d is { day: string; value: number } => d.value !== null)
   const max = known.reduce((m, d) => Math.max(m, d.value), 0)
@@ -227,6 +228,7 @@ export function growthCells(lines: readonly GrowthLine[], width: number, thresho
  * The handoff point is a dashed line where it is in reach of the scale, and always in the words under the drawing.
  */
 export function growthChart(kit: Kit, input: { key: string; lines: readonly GrowthLine[]; threshold: number | null; left: string; right: string; caption: string }): RenderElement | null {
+  if (kit.glass !== undefined) return kit.glass.growthChart(kit, input)
   const { Box, Text, Svg } = kit.ui
   const lines = input.lines.filter(l => l.points.length > 0)
   // One reading of one context is a figure, not a course: drawn, it would be a full block that says nothing.
@@ -268,6 +270,7 @@ export type Bar = { key: string; label: string; value: number; words: string; to
 
 /** Names, bars on one baseline and their figures, largest first. A tone marks a bar worth a look; the rest share one color. */
 export function barList(kit: Kit, input: { key: string; bars: readonly Bar[]; label?: number }): RenderElement {
+  if (kit.glass !== undefined) return kit.glass.barList(kit, input)
   const { Box, Text, Svg } = kit.ui
   const max = input.bars.reduce((m, b) => Math.max(m, b.value), 0)
   const figures = input.bars.reduce((m, b) => Math.max(m, b.words.length), 0)

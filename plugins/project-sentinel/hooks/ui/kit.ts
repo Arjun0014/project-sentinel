@@ -18,6 +18,7 @@ import type {
 } from 'claude-code'
 
 import type { ActivityView, ControlRoomSettings, CustomSecurityRule, ExtensionRowView, DrawCaps, HistoryScope, HistoryView, JournalQueryView, QueueTarget, SecurityAction, SecurityCategory, SecurityView, TabId, WatchStrategy } from '../../types'
+import type { GlassParts } from './desk/shared'
 
 export type Ui = {
   Box: ElementConstructor<BoxProps>
@@ -230,6 +231,8 @@ export type Kit = {
   rows?: number
   /** What this Claude Code draws beyond the oldest one supported; absent: nothing more. */
   caps?: DrawCaps
+  /** Claude Desktop's own drawing of the shared parts, and the hue of the place (ui/desk/shared.tsx); absent wherever each part draws itself. */
+  glass?: GlassParts
 }
 
 /** A pane placement as the engine reports it, read as Kit's: an unknown seat is `dock`, as the engine asks. */
