@@ -40,6 +40,12 @@ export const STORE_ENTRIES = {
   incidents: 'incidents.v1',
   /** Tools loaded through ToolSearch and how often the cache was rebuilt after it (features/history.ts ToolLoads). */
   toolLoads: 'cache.loads.v1',
+  /** Changes the person chose to apply at the next fresh context (features/cacheChange.ts). */
+  staged: 'settings.staged.v1',
+  /** A project's extension choices: what is hidden, kept to its name, pinned (features/extensions.ts). */
+  extensionsPrefix: 'ext.p.v1.',
+  /** Security's findings, masked (features/security/findings.ts). */
+  findings: 'security.findings.v1',
 } as const
 
 /** The handoff file Context Autopilot asks Claude to create or update. */

@@ -16,11 +16,18 @@ import type {
   ControlRoomSettings,
   ControlRoomSystems,
   GuardStrictness,
+  CapabilityPack,
+  CustomSecurityRule,
   ModelAlias,
+  NotifyEvent,
   PermissionCategory,
   PermissionState,
   ResourceEnforcement,
   ResourceLevel,
+  SecurityAction,
+  SecurityCategory,
+  SecurityException,
+  SecuritySettings,
   SubagentMode,
   WatcherScout,
 } from '../../types'
@@ -219,6 +226,39 @@ export function defaultSystems(): SystemSettings {
  */
 export const DEFAULTS_GENERATION = 4
 
+export const NOTIFY_EVENTS = ['decision', 'handoff', 'budget', 'finding', 'watcher', 'done', 'usage'] as const satisfies readonly NotifyEvent[]
+
+export const SECURITY_CATEGORIES = ['secrets', 'personal', 'commands', 'downloads', 'tampering', 'egress', 'injection', 'code', 'custom'] as const satisfies readonly SecurityCategory[]
+
+/**
+ * What each kind of finding may do, from the hooks that can really do it: a command can be asked about or refused
+ * before it runs; text Claude is about to read can be masked; nothing can be undone after the fact.
+ */
+export const SECURITY_ACTIONS: Record<SecurityCategory, readonly SecurityAction[]> = {
+  secrets: ['off', 'monitor', 'warn', 'ask', 'redact', 'block'],
+  personal: ['off', 'monitor', 'warn', 'ask', 'redact', 'block'],
+  commands: ['off', 'monitor', 'warn', 'ask', 'block'],
+  downloads: ['off', 'monitor', 'warn', 'ask', 'block'],
+  tampering: ['off', 'monitor', 'warn', 'ask', 'block'],
+  egress: ['off', 'monitor', 'warn', 'ask', 'block'],
+  injection: ['off', 'monitor', 'warn', 'redact'],
+  code: ['off', 'monitor', 'warn'],
+  custom: ['off', 'monitor', 'warn', 'ask', 'redact', 'block'],
+}
+
+/** Once Security is turned on: it watches and tells, and stops nothing until the person chooses that. */
+export const DEFAULT_SECURITY_ACTIONS: Record<SecurityCategory, SecurityAction> = {
+  secrets: 'warn',
+  personal: 'off',
+  commands: 'warn',
+  downloads: 'warn',
+  tampering: 'warn',
+  egress: 'monitor',
+  injection: 'warn',
+  code: 'monitor',
+  custom: 'warn',
+}
+
 /** A fresh install's settings: Normal. */
 export function defaultSettings(): Settings {
   return {
@@ -227,7 +267,12 @@ export function defaultSettings(): Settings {
     profile: 'normal',
     ...defaultSystems(),
     analytics: { enabled: true, keepDays: 180 },
-    ui: { hud: 'band', toasts: true, openOnStart: false, liveLoad: true, companion: false, reducedMotion: false },
+    runtime: { services: true },
+    supervisor: { signals: true, calls: 'essential', perRun: 24 },
+    notify: { enabled: true, events: { decision: true, handoff: true, budget: true, finding: true, watcher: true, done: false, usage: false }, quietFrom: null, quietTo: null },
+    security: { enabled: false, actions: { ...DEFAULT_SECURITY_ACTIONS }, rules: [], exceptions: [] },
+    extensions: { smart: 'suggest', packs: [] },
+    ui: { hud: 'band', hudSize: 'standard', toasts: true, openOnStart: false, liveLoad: true, companion: false, reducedMotion: false },
     customProfiles: [],
   }
 }
@@ -387,6 +432,45 @@ function normalizeCustomProfiles(raw: unknown): CustomProfile[] {
   return out
 }
 
+const strings = (v: unknown, max: number, length = 120): string[] => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === 'string' && x !== '' && x.length <= length))].slice(0, max) : [])
+
+const SEVERITIES = ['low', 'medium', 'high', 'critical'] as const
+
+function normalizeSecurity(raw: unknown, d: SecuritySettings): SecuritySettings {
+  const r = isRecord(raw) ? raw : {}
+  const a = isRecord(r.actions) ? r.actions : {}
+  const actions = Object.fromEntries(SECURITY_CATEGORIES.map(c => [c, pick(a[c], SECURITY_ACTIONS[c], d.actions[c])])) as SecuritySettings['actions']
+  const rules = (Array.isArray(r.rules) ? r.rules : [])
+    .filter(isRecord)
+    .map((x): CustomSecurityRule => ({
+      id: str(x.id, '', 40),
+      name: str(x.name, '', 60),
+      kind: pick(x.kind, ['regex', 'keyword', 'path', 'domain'] as const, 'keyword'),
+      pattern: str(x.pattern, '', 300),
+      severity: pick(x.severity, SEVERITIES, 'medium'),
+      action: pick(x.action, SECURITY_ACTIONS.custom, 'warn'),
+      project: typeof x.project === 'string' ? x.project.slice(0, 20) : null,
+      enabled: bool(x.enabled, true),
+    }))
+    .filter(x => x.id !== '' && x.name !== '' && x.pattern !== '')
+    .slice(0, 40)
+  const exceptions = (Array.isArray(r.exceptions) ? r.exceptions : [])
+    .filter(isRecord)
+    .map((x): SecurityException => ({ id: str(x.id, '', 40), rule: str(x.rule, '', 80), match: typeof x.match === 'string' ? x.match.slice(0, 200) : null, project: typeof x.project === 'string' ? x.project.slice(0, 20) : null, reason: str(x.reason, '', 200), at: num(x.at, 0, 0, Number.MAX_SAFE_INTEGER) }))
+    // One with neither a value nor a project would switch the rule off everywhere: that is the category's own setting.
+    .filter(x => x.id !== '' && x.rule !== '' && (x.match !== null || x.project !== null))
+    .slice(0, 100)
+  return { enabled: bool(r.enabled, d.enabled), actions, rules, exceptions }
+}
+
+function normalizePacks(raw: unknown): CapabilityPack[] {
+  return (Array.isArray(raw) ? raw : [])
+    .filter(isRecord)
+    .map(p => ({ id: slugOf(str(p.name, '', 40)), name: str(p.name, '', 40), tagline: str(p.tagline, 'Saved by you', 100), keep: strings(p.keep, 80), hide: strings(p.hide, 80) }))
+    .filter((p, i, all) => p.name !== '' && all.findIndex(x => x.id === p.id) === i)
+    .slice(0, 12)
+}
+
 /** A profile id from a name: lowercase letters, digits and dashes. */
 export function slugOf(name: string): string {
   const slug = name
@@ -403,6 +487,12 @@ export function normalizeSettings(raw: unknown): Settings {
   if (!isRecord(raw)) return d
   const ui = isRecord(raw.ui) ? raw.ui : {}
   const analytics = isRecord(raw.analytics) ? raw.analytics : {}
+  const runtime = isRecord(raw.runtime) ? raw.runtime : {}
+  const supervisor = isRecord(raw.supervisor) ? raw.supervisor : {}
+  const notify = isRecord(raw.notify) ? raw.notify : {}
+  const events = isRecord(notify.events) ? notify.events : {}
+  const extensions = isRecord(raw.extensions) ? raw.extensions : {}
+  const hour = (v: unknown): number | null => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23 ? v : null)
   return {
     version: 1,
     // Stored settings without the marker were written before 1.7.0 (ensureLoaded relabels their Normal as Classic).
@@ -411,8 +501,19 @@ export function normalizeSettings(raw: unknown): Settings {
     // Stored settings are read against Classic: a group an older version did not save is never turned on by the new defaults.
     ...normalizeSystems(raw, classicSystems()),
     analytics: { enabled: bool(analytics.enabled, d.analytics.enabled), keepDays: num(analytics.keepDays, d.analytics.keepDays, 7, 400) },
+    runtime: { services: bool(runtime.services, d.runtime.services) },
+    supervisor: { signals: bool(supervisor.signals, d.supervisor.signals), calls: pick(supervisor.calls, ['off', 'essential'] as const, d.supervisor.calls), perRun: num(supervisor.perRun, d.supervisor.perRun, 1, 200) },
+    notify: {
+      enabled: bool(notify.enabled, d.notify.enabled),
+      events: Object.fromEntries(NOTIFY_EVENTS.map(k => [k, bool(events[k], d.notify.events[k])])) as Settings['notify']['events'],
+      quietFrom: hour(notify.quietFrom),
+      quietTo: hour(notify.quietTo),
+    },
+    security: normalizeSecurity(raw.security, d.security),
+    extensions: { smart: pick(extensions.smart, ['manual', 'suggest', 'auto'] as const, d.extensions.smart), packs: normalizePacks(extensions.packs) },
     ui: {
       hud: pick(ui.hud, ['band', 'status', 'both', 'off'] as const, d.ui.hud),
+      hudSize: pick(ui.hudSize, ['compact', 'standard', 'expanded'] as const, d.ui.hudSize),
       toasts: bool(ui.toasts, d.ui.toasts),
       openOnStart: bool(ui.openOnStart, d.ui.openOnStart),
       liveLoad: bool(ui.liveLoad, d.ui.liveLoad),

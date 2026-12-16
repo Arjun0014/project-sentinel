@@ -32,6 +32,55 @@ export type SubagentMode = 'unrestricted' | 'block' | 'ask' | 'limit'
 export type GuardStrictness = 'lenient' | 'standard' | 'strict'
 export type ContinuationMethod = 'clear' | 'compact' | 'manual'
 export type HudPlacement = 'band' | 'status' | 'both' | 'off'
+/** The status bar's size: one line, its usual rows, or with the milestone, the checks and what runs as well. */
+export type HudSize = 'compact' | 'standard' | 'expanded'
+
+/** The optional parts (core/modules.ts). */
+export type ModuleId = 'analytics' | 'security' | 'services' | 'load' | 'supervisor' | 'auxiliary' | 'watchers' | 'decisions' | 'notify' | 'companion'
+
+/** What may raise a system notification: each only when it matters and nobody is looking. */
+export type NotifyEvent = 'decision' | 'handoff' | 'budget' | 'finding' | 'watcher' | 'done' | 'usage'
+
+// Security (features/security)
+export type SecurityCategory = 'secrets' | 'personal' | 'commands' | 'downloads' | 'tampering' | 'egress' | 'injection' | 'code' | 'custom'
+/** Monitor records; Warn also tells the person; Ask holds the call for them; Redact masks what Claude reads; Block refuses the call. */
+export type SecurityAction = 'off' | 'monitor' | 'warn' | 'ask' | 'redact' | 'block'
+export type SecuritySeverity = 'low' | 'medium' | 'high' | 'critical'
+
+export type CustomSecurityRule = {
+  id: string
+  name: string
+  kind: 'regex' | 'keyword' | 'path' | 'domain'
+  pattern: string
+  severity: SecuritySeverity
+  action: SecurityAction
+  /** The project it applies to (a fingerprint), or null for every project. */
+  project: string | null
+  enabled: boolean
+}
+
+/** A finding the person accepted: one rule, for one value (its fingerprint), path or domain, or everywhere in a project. */
+export type SecurityException = { id: string; rule: string; match: string | null; project: string | null; reason: string; at: number }
+
+export type SecuritySettings = {
+  enabled: boolean
+  actions: Record<SecurityCategory, SecurityAction>
+  rules: CustomSecurityRule[]
+  exceptions: SecurityException[]
+}
+
+// Extensions (features/extensions.ts)
+export type SmartMode = 'manual' | 'suggest' | 'auto'
+
+/** What Claude has access to, by name: apart from a profile, which is how it works. Only ever narrows what is installed and allowed. */
+export type CapabilityPack = {
+  id: string
+  name: string
+  tagline: string
+  /** Extensions kept, by id ("mcp:github", "skill:review", "tool:WebSearch"); what is not named is left as it is. */
+  keep: string[]
+  hide: string[]
+}
 /**
  * How Claude writes to the person: Claude Code's own way, bottom line first,
  * Simplified Technical English (after ASD-STE100's writing rules), mission-control
@@ -114,11 +163,21 @@ export type ControlRoomSettings = {
    * stored; incidents (a costly cache rebuild, a failed handoff) are always kept. Never part of a profile.
    */
   analytics: { enabled: boolean; keepDays: number }
+  /** Runtime (2.0). `services`: look at this machine's listening ports at a server's start, a handoff, or when Runtime is opened. */
+  runtime: { services: boolean }
+  /** Run supervision (2.0): rules over what happened (`signals`), and whether the two existing small-model checks may run, at most `perRun` times. */
+  supervisor: { signals: boolean; calls: 'off' | 'essential'; perRun: number }
+  /** System notifications for what needs the person, by kind; quiet between two local hours when set. */
+  notify: { enabled: boolean; events: Record<NotifyEvent, boolean>; quietFrom: number | null; quietTo: number | null }
+  /** Sentinel Security (2.0), off unless turned on. */
+  security: SecuritySettings
+  /** Extensions (2.0): whether Project Sentinel recommends what to load, and the person's own capability packs. */
+  extensions: { smart: SmartMode; packs: CapabilityPack[] }
   /**
    * `liveLoad`: machine-wide CPU and memory in the status bar (runs the sampler). `companion`: the
    * pixel companion on the status bar. `reducedMotion`: still drawings instead of animation.
    */
-  ui: { hud: HudPlacement; toasts: boolean; openOnStart: boolean; liveLoad: boolean; companion: boolean; reducedMotion: boolean }
+  ui: { hud: HudPlacement; hudSize: HudSize; toasts: boolean; openOnStart: boolean; liveLoad: boolean; companion: boolean; reducedMotion: boolean }
   customProfiles: ControlRoomCustomProfile[]
 }
 
