@@ -33,6 +33,8 @@ public declarations only. macOS, Linux and remote sessions were not run: see eac
 | `$.ui.notify()` / `cancelNotify()` | `notify` 2.1.295 | Documented | Documented | Seen: `no-surface` on 2.1.348, a rejection on 2.1.289 | Notifications for a few important events | A toast in the session |
 | A hook's own `result` after a tool ran (`tool.call`) | 2.1.289 | Seen | Documented | Seen on both versions: the masked one is in the request, and only it. A failed call takes a `deny` with its words; `{ isError, result }` is refused by the shape check | Security's *Mask* | n/a |
 | A changed `text` in `prompt.submit` | 2.1.289 | Seen | Documented | Seen on both versions. Not applied when the message runs a slash command (documented) | Security's *Mask* for a message | It is asked about instead |
+| `context.breakdown.autoCompactThreshold` (where Claude Code compacts by itself) | 2.1.289 | Seen: near 400k on a 1M model; raised to 819k mid-conversation, back at `/clear` | Documented | Seen | The handoff comes before it. Read in each context, after a model change and before it is acted on | The point that was set |
+| `maxRows` of the status bar's place | 2.1.289 | Seen: three rows beside a floating panel in a terminal of 46 | Documented | n/a | The bar draws what fits; Claude Code scrolls a taller one | Drawn whole |
 | `$.session.redact()` | 2.1.333 | Seen | Documented | Seen | A second mask over evidence that is kept | Sentinel's own masking alone |
 | `session.load` | 2.1.33x | Documented | Rejects outside the terminal (documented) | Rejects from a command (seen) | Not used: see below | `/clear` |
 | `$.agent.call()` | after 2.1.289 | Documented | Documented | Documented | Not used: nothing needs a tool run as an agent | n/a |
@@ -53,6 +55,21 @@ the conversation):
 | Show, shorten or hide a skill | Same | Rewritten from the first message, where the list stands |
 
 So the first kind applies at once and says the cache is kept; the others wait for a fresh context unless the person says now.
+
+## Code Mode
+
+Experimental in Claude Code (from 2.1.323, in the terminal, off by default): Claude writes a script and the `REPL` tool runs
+it. Project Sentinel does not turn it on or off. **Read in the documentation and tested with made-up events only**: Code Mode
+does not start against a stand-in for the API, and turning it on for a real account is the person's choice.
+
+- Each call a script makes is raised under its usual tool name, with an id starting `repl_` or `toolu_cc_`. So permissions,
+  Security's rules, the Resource Governor, checks, changed files and milestone evidence hold for it as for any other call, also
+  past the `cd '<folder>' &&` Claude Code puts before a command.
+- What those calls give back goes to the script: it is not counted as filling the context. The script's own output is, and
+  Security looks at it (and masks it, when set to).
+- The script itself is one entry in the tool log. It is never called slow or long-running beside the call it waits for.
+- In auto mode Claude Code's classifier reviews the script, not each call. Security does not read the script's source: only
+  what its calls ask for and what comes back.
 
 ## Drawing: what each version accepts
 

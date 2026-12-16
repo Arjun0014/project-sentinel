@@ -11,7 +11,7 @@
 
 import { plural } from '../core/format'
 import { relativeTo } from '../core/text'
-import type { ActivityItem, ActivityKind, FileChange } from './activity'
+import { SCRIPT_TOOL, type ActivityItem, type ActivityKind, type FileChange } from './activity'
 import type { Progress } from './plan'
 import { VALIDATION_DOING, VALIDATION_LABEL, type ValidationSummary } from './validation'
 
@@ -124,6 +124,8 @@ export function attentionOf(items: readonly ActivityItem[], now: number): Attent
       out.push({ id: i.id, kind: i.status === 'held' ? 'held' : 'blocked', tool: i.tool, title: i.label || i.tool, reason: i.reason, state: null, attempts: 1, durationMs: null, since: i.startedAt, at: i.startedAt })
       continue
     }
+    // A script takes as long as its calls, which stand here themselves.
+    if (i.tool === SCRIPT_TOOL) continue
     const duration = (i.endedAt ?? now) - i.startedAt
     if (i.status === 'running' && duration >= RUNNING_AFTER_MS) {
       out.push({ id: i.id, kind: 'running', tool: i.tool, title: i.label || i.tool, reason: null, state: null, attempts: 1, durationMs: null, since: i.startedAt, at: i.startedAt })

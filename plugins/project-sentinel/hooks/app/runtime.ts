@@ -34,7 +34,7 @@ import { PERMISSION_LABEL, type Settings, classicSettings, clone, defaultSetting
 import { fingerprint } from '../core/hash'
 import { clean, relativeTo } from '../core/text'
 import { versionAtLeast } from '../core/version'
-import { ActivityTracker } from '../features/activity'
+import { ActivityTracker, isFromScript } from '../features/activity'
 import * as Autopilot from '../features/autopilot'
 import * as Background from '../features/background'
 import { type HandoffIntent, INTENT_WORDS, handoffIntentOf } from '../features/intent'
@@ -3715,7 +3715,8 @@ export class Runtime {
     if (agentId === undefined) this.countCheck(id)
     this.journalCall(id, changed, agentId)
     if (agentId === undefined) this.superviseCall(id, tool, input, changed, result)
-    if (agentId === undefined && status === 'ok') this.use = ContextUse.withResult(this.use, { tool, input, chars: result?.text?.length ?? 0 })
+    // What a script's own calls gave stays with the script (Code Mode): only its output is in the context.
+    if (agentId === undefined && status === 'ok' && !isFromScript(id)) this.use = ContextUse.withResult(this.use, { tool, input, chars: result?.text?.length ?? 0 })
     this.noteBackground(id, tool, input, result, status)
     if (tool === 'ToolSearch' && status === 'ok' && agentId === undefined) this.historian.toolsLoaded(toolsIn(result?.result))
     // Milestone evidence: the files this call changed belong to the milestone under way (an agent's work serves it too).

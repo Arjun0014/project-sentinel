@@ -81,6 +81,14 @@ const KIND_OF: Record<string, ActivityKind> = {
   TodoWrite: 'task',
 }
 
+/**
+ * Code Mode (experimental, from 2.1.323): Claude writes a script, the `REPL` tool runs it, and each call the script makes
+ * is raised like any other, under the tool's usual name, with an id of its own kind. The script is the wrapper: its
+ * calls are the work, and only what it gives back reaches the context.
+ */
+export const SCRIPT_TOOL = 'REPL'
+export const isFromScript = (id: string): boolean => /^(?:repl_|toolu_cc_)/.test(id)
+
 export const kindOf = (tool: string): ActivityKind =>
   KIND_OF[tool] ?? (tool.startsWith('mcp__') ? 'mcp' : 'other')
 
@@ -116,6 +124,7 @@ export function labelOf(tool: string, input: Record<string, unknown>): string {
       return clean(`${server ?? ''} · ${name ?? ''}`, 80)
     }
     default:
+      if (tool === SCRIPT_TOOL) return clean(str(input.code).trim().split('\n')[0], 80) || 'a script'
       return clean(str(input.skill) || str(input.description) || tool, 80)
   }
 }

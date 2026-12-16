@@ -41,7 +41,7 @@ export const SCAN_LIMITS = { files: 300, bytes: 600_000, total: 8_000_000 } as c
 const SHOWN = 60
 
 /** Tools whose results Claude reads as text from somewhere: files, programs, the web, MCP servers. */
-const GIVES_TEXT = /^(?:Read|Bash|PowerShell|Grep|WebFetch|WebSearch|BashOutput|TaskOutput|ReadMcpResourceTool|mcp__.+)$/
+const GIVES_TEXT = /^(?:Read|Bash|PowerShell|REPL|Grep|WebFetch|WebSearch|BashOutput|TaskOutput|ReadMcpResourceTool|mcp__.+)$/
 const OWN_TOOL = /^mcp__project-sentinel__/
 const FETCHES = /(?:^|[\s;&|(])(?:curl|wget|iwr|irm|Invoke-WebRequest|Invoke-RestMethod|gh|lynx|w3m)\s/i
 const DEPENDENCY = /[\\/](?:node_modules|site-packages|vendor|\.cargo|go[\\/]pkg|\.venv|Pods)[\\/]/i
