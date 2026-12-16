@@ -39,13 +39,14 @@ publish or release without the owner's review. Each line here is done and tested
 
 ## Not done
 
-- **Desktop waits for the person's choice (D-1 in the Decision Inbox)**: only their own `~/.claude/settings.json` can name a test
-  build (`CLAUDE_CODE_PLUGIN_DIRS` is ignored in a project's settings, seen in the debug log). Do not write there unasked.
-- **Nothing of the new panel was seen in the Desktop app.** To look at there: the section column and its
-  filled row (`backgroundColor` corners), the pressable status bar cells (`Button` holding a `Box`, only from 2.1.337), the
-  section icons, figures a size larger, charts stretched to their place, the light theme. In the preview a long headline wraps
-  in a narrow status bar (its inner texts carry no `wrap`), worst in the one-line size: check whether the app does it too.
-- The scroll bug: the needless redraws are gone; its cause is not traced (below).
+- **The Desktop design is not approved.** D-1 was answered on 16 December: the owner looked at 2.0 in the app. Structure and
+  functions are good; the look is to be made anew, with a pilot of Dashboard and Run → Operations first. Their words, what is known
+  and the order of work: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md). Nothing of it is built.
+- **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
+  build in a worktree of its own.
+- Seen in the app through their screenshots: every section draws, the section column's active row is a hard-edged block (no rounded
+  corners), fields are narrower than their placeholders. Not seen: the light theme, the status bar of 2.0, figures on real long runs.
+- The scroll bug: the needless redraws are gone, **and the owner still sees it at times**; its cause is not traced (below).
 - A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
 - No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
 - The evidence of a rebuild was read live, from a real Claude Code's own request records, but every rebuild was the stand-in's
