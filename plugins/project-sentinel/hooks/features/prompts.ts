@@ -515,11 +515,11 @@ export function answersNote(items: readonly { id: string; question: string; answ
 }
 
 /** A watcher woke the run in its own context: what it waited for, and to carry on. */
-export function wakePrompt(input: { id: string; label: string; armedAt: number; milestone: string | null; lateMs: number; queued: number }): string {
+export function wakePrompt(input: { id: string; label: string; armedAt: number; milestone: string | null; lateMs: number; queued: number; /** What was seen, for a watcher that waited for an event. */ said?: string | null }): string {
   const late = input.lateMs > 5 * 60_000 ? ` It was due ${fmt.duration(input.lateMs)} ago (Claude Code was not running then).` : ''
   const milestone = input.milestone === null ? '' : ` The milestone under way was "${input.milestone}".`
   const queued = input.queued > 0 ? ` The user queued ${input.queued === 1 ? 'one item' : `${input.queued} items`} meanwhile; it follows when this turn ends.` : ''
-  return `${OWN_PROMPT.wake}${input.id}): the run was parked at ${fmt.clock(input.armedAt)} waiting for ${input.label}.${late}${milestone} Check it now and continue the work from where it was parked. If it is not ready yet, say so and mark the milestone waiting again with its blocker; the user can set another watcher.${queued}`
+  return `${OWN_PROMPT.wake}${input.id}): the run was parked at ${fmt.clock(input.armedAt)} waiting for ${input.label}.${input.said == null ? '' : ` ${input.said}`}${late}${milestone} Check it now and continue the work from where it was parked. If it is not ready yet, say so and mark the milestone waiting again with its blocker; the user can set another watcher.${queued}`
 }
 
 /** The first prompt of a fresh context Project Sentinel started outside a handoff: a watcher's fresh wake, or the Cold Resume Guard. */

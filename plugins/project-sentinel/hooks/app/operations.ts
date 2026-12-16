@@ -30,6 +30,7 @@ import * as ModelGuard from '../features/modelGuard'
 import { LIMITS } from '../constants'
 import { doingOf } from '../features/digest'
 import * as Ops from '../features/ops'
+import * as Events from '../features/watchEvents'
 import * as Plan from '../features/plan'
 import * as prompts from '../features/prompts'
 import { type ResumeInput, previewLine, resumeHealthOf, resumePreviewOf } from '../features/resume'
@@ -109,6 +110,13 @@ export class Operations {
   private isInFlightStarted = false
   /** A message waiting for a compaction the person chose in the Cold Resume Guard. */
   private afterCompact: { text: string; at: number } | null = null
+  /** Watchers that wait for an event: the next look, how many went before, and what each file looked like at the last one. */
+  private lookTimer: Timer | null = null
+  private looks = 0
+  private isLooking = false
+  private isSettling = false
+  private lastSeen = new Map<string, Events.FileSeen | null>()
+  private overUnsaid = new Set<string>()
   private deliverTimer: Timer | null = null
 
   constructor(private readonly rt: Runtime) {}
@@ -223,7 +231,8 @@ export class Operations {
     for (const w of from.watchers.filter(Ops.isWatcherOpen)) {
       // It parks this run from now: overdue ones wait for the person; the checkpoint is this run's now.
       const wakeAt = Math.max(w.wakeAt, now + 60_000)
-      const added = Ops.addWatcher(ops, { label: w.label, wakeAt, strategy: w.strategy, now, milestone: w.milestone, checkpoint: rt.turn.isRunning ? null : this.checkpoint(), source: 'carried', decided: null })
+      // A background task belongs to the session that started it: of that watcher only the time comes along.
+      const added = Ops.addWatcher(ops, { label: w.label, wakeAt, strategy: w.strategy, now, milestone: w.milestone, checkpoint: rt.turn.isRunning ? null : this.checkpoint(), source: 'carried', decided: null, event: w.event?.kind === 'task' ? null : w.event })
       if (!('error' in added)) ops = w.wakeAt < now ? Ops.patchWatcher(added.ops, added.watcher.id, { status: 'due', needs: `Watcher was due ${agoWords(now - w.wakeAt)} (in run ${f.runNumber}).` }) : added.ops
     }
     ops = Ops.logged(ops, now, `Brought ${[f.watchers > 0 ? fmt.plural(f.watchers, 'watcher') : '', f.queued > 0 ? `${f.queued} queued` : '', f.decisions > 0 ? fmt.plural(f.decisions, 'decision') : ''].filter(Boolean).join(', ')} from run ${f.runNumber}`)
@@ -272,9 +281,12 @@ export class Operations {
       this.ticker.cancel()
       this.ticker = null
     }
+    this.armLooks()
   }
 
   stop(): void {
+    this.lookTimer?.cancel()
+    this.lookTimer = null
     this.timer?.cancel()
     this.ticker?.cancel()
     this.deliverTimer?.cancel()
@@ -289,10 +301,16 @@ export class Operations {
   private onTime(): void {
     const rt = this.rt
     const now = this.now()
-    const due = Ops.dueWatchers(this.current(), now)
+    let due = Ops.dueWatchers(this.current(), now)
+    // The usage window moved on since the watcher was armed: it waits for the one that counts now.
+    for (const w of due) {
+      const resets = w.event?.kind === 'usage' ? this.resetOf(w.event.window) : null
+      if (resets !== null && resets > now + 60_000) this.commit(Ops.patchWatcher(this.current(), w.id, { wakeAt: resets + 60_000 }, { at: now, text: `${w.id}: the window resets ${clockAhead(resets, now)}` }))
+    }
+    due = Ops.dueWatchers(this.current(), now)
     if (due.length > 0) {
       let ops = this.current()
-      for (const w of due) ops = Ops.patchWatcher(ops, w.id, { status: 'due', needs: null, firedAt: now }, { at: now, text: `${w.id} due (${w.label})` })
+      for (const w of due) ops = Ops.patchWatcher(ops, w.id, { status: 'due', needs: null, firedAt: now, said: w.event === null ? null : Events.metWords(w.event, w.event.kind === 'usage') }, { at: now, text: `${w.id} due (${w.label})` })
       this.commit(ops)
       rt.trace(`ops: ${due.map(w => w.id).join(', ')} due`)
       if (!this.isFree()) {
@@ -319,8 +337,9 @@ export class Operations {
       (ap === 'off' || ap === 'armed') &&
       this.inFlight === null &&
       rt.pendingApprovals.length === 0 &&
-      // Work whose notification brings a turn back; a dev server or a watcher never does.
-      rt.blockingInFlight().length === 0 &&
+      // Work whose notification brings a turn back; a dev server or a watcher never does. A task that a watcher gave up
+      // waiting for holds nothing.
+      rt.blockingInFlight().every(t => this.current().watchers.some(w => w.status === 'due' && w.event?.kind === 'task' && w.event.taskId === t.id)) &&
       !rt.isFreshStarting &&
       this.afterCompact === null
     )
@@ -692,7 +711,136 @@ export class Operations {
     return this.armAt(label, result, strategy, source)
   }
 
-  armAt(label: string, when: WhenResult, strategy: WatchStrategy, source: Ops.Watcher['source'] = 'person'): { ok: true; id: string; words: string } | { ok: false; error: string; options?: { at: number; label: string }[] } {
+  /**
+   * Arms a watcher that waits for an event ("when port 3000 within 2h the preview"): what is already so is said instead, and
+   * each has a latest time, at which it wakes the run whatever happened.
+   */
+  async armWhen(text: string, label: string, strategy: WatchStrategy, source: Ops.Watcher['source'] = 'person'): Promise<{ ok: true; id: string; words: string } | { ok: false; error: string }> {
+    const rt = this.rt
+    const host = rt.host
+    const now = this.now()
+    const parsed = Events.parseEvent(text, now)
+    if (!parsed.ok) return parsed
+    if (host === null || rt.run === null) return { ok: false, error: 'No run yet: send a first message.' }
+    if (!rt.settings.ops.watchers) return { ok: false, error: 'Watchers are off (Run → Operations → Watchers).' }
+    const want = parsed.event
+    let event: Events.WatchEvent
+    let latest = parsed.by ?? now + Events.DEFAULT_PATIENCE_MS
+    if (want.kind === 'file') {
+      const path = rt.absPath(want.path)
+      const stat = await host.stat(path, false).catch(() => null)
+      if (stat !== null && stat.kind === 'dir') return { ok: false, error: `${want.path} is a folder: name a file in it.` }
+      event = { kind: 'file', path, had: stat === null ? null : { size: stat.size, mtimeMs: stat.mtimeMs } }
+    } else if (want.kind === 'port') {
+      if (!rt.services.isOn()) return { ok: false, error: 'Waiting for a port needs Services & Ports (Settings → Modules): it is what reads the list of listening ports.' }
+      await rt.services.look('a watcher is to wait for a port')
+      const failure = rt.services.failure()
+      if (failure !== null) return { ok: false, error: `The ports of this machine could not be read: ${failure}.` }
+      if (rt.services.isListening(want.port)) return { ok: false, error: `Something listens on port ${want.port} already: nothing to wait for.` }
+      event = want
+    } else if (want.kind === 'task') {
+      const found = rt.services.runningTask(want.task)
+      if ('error' in found) return { ok: false, error: found.error }
+      event = { kind: 'task', taskId: found.id, what: found.description }
+    } else {
+      const resets = this.resetOf(want.window)
+      if (resets === null || resets <= now) return { ok: false, error: 'Claude Code has not said in this session when that window resets: send a message first, or set a time (in 2h, at 14:00).' }
+      event = want
+      latest = resets + 60_000
+    }
+    this.looks = 0
+    this.lookTimer?.cancel()
+    this.lookTimer = null
+    const named = label.trim() || parsed.label
+    return this.armAt(named === '' ? Events.eventLabel(event) : named, { kind: 'at', at: latest, words: '' }, strategy, source, event)
+  }
+
+  /** When Claude Code last said this usage window resets; null when it has not. */
+  private resetOf(window: 'five_hour' | 'seven_day'): number | null {
+    return (window === 'five_hour' ? this.rt.planUsage.fiveHour : this.rt.planUsage.sevenDay)?.resetsAt ?? null
+  }
+
+  /** Sets the next look for what armed watchers wait for; none is set while there is nothing to look for. */
+  private armLooks(): void {
+    const host = this.rt.host
+    const list = Ops.lookedFor(this.current())
+    if (host === null || list.length === 0) {
+      this.lookTimer?.cancel()
+      this.lookTimer = null
+      this.looks = 0
+      this.isSettling = false
+      this.lastSeen.clear()
+      this.overUnsaid.clear()
+      return
+    }
+    if (this.lookTimer !== null || this.isLooking) return
+    const ms = this.isSettling ? Events.SETTLE_MS : Events.nextLookMs(this.looks, list.some(w => w.event?.kind === 'port'), this.rt.isMachineBusy())
+    this.lookTimer = host.after(ms, () => {
+      this.lookTimer = null
+      void this.lookForEvents()
+    })
+  }
+
+  /** One look at everything the armed watchers wait for. While a turn runs the run is not parked: it waits for its end. */
+  private async lookForEvents(): Promise<void> {
+    const rt = this.rt
+    const host = rt.host
+    if (host === null) return
+    const met: string[] = []
+    if (!rt.turn.isRunning) {
+      this.isLooking = true
+      this.looks += 1
+      this.isSettling = false
+      try {
+        const list = Ops.lookedFor(this.current())
+        if (list.some(w => w.event?.kind === 'port')) await rt.services.look('a watcher waits for a port')
+        for (const w of list) {
+          const e = w.event!
+          if (e.kind === 'port' && rt.services.isListening(e.port)) met.push(w.id)
+          if (e.kind === 'file') {
+            const stat = await host.stat(e.path, false).catch(() => null)
+            const seen = stat === null || stat.kind === 'dir' ? null : { size: stat.size, mtimeMs: stat.mtimeMs }
+            if (Events.isFileReady(e.had, this.lastSeen.get(w.id) ?? null, seen)) met.push(w.id)
+            else if (seen !== null && (e.had === null || e.had.size !== seen.size || e.had.mtimeMs !== seen.mtimeMs)) this.isSettling = true
+            this.lastSeen.set(w.id, seen)
+          }
+          // Over, and nobody said so: its notification may still be on its way, so it counts at the second look.
+          if (e.kind === 'task' && rt.services.isOver(e.taskId)) {
+            if (this.overUnsaid.has(w.id)) met.push(w.id)
+            else this.overUnsaid.add(w.id)
+          }
+        }
+      } finally {
+        this.isLooking = false
+      }
+    }
+    for (const id of met) this.happened(id)
+    this.armLooks()
+  }
+
+  /** What a watcher waited for is so: it is due, and wakes the run at the next moment the session is free. */
+  private happened(id: string): void {
+    const w = this.current().watchers.find(x => x.id === id)
+    if (w === undefined || w.status !== 'armed' || w.event === null) return
+    const now = this.now()
+    const said = Events.metWords(w.event, true)
+    this.commit(Ops.patchWatcher(this.current(), id, { status: 'due', needs: null, firedAt: now, said }, { at: now, text: `${id}: ${said}` }))
+    this.rt.trace(`ops: ${id} due: ${w.event.kind} (looked ${this.looks} times)`)
+    if (!this.isFree()) this.toast(`${said} Claude hears of it when this turn ends.`)
+    this.atBoundary()
+  }
+
+  /** Claude Code reported a background task's end: it hands Claude the result itself, so a watcher for it has nothing to wake. */
+  onTaskEnded(taskId: string, status: string | null, via: string): void {
+    for (const w of this.current().watchers) {
+      if (!Ops.isWatcherOpen(w) || w.status === 'waking' || w.event?.kind !== 'task' || w.event.taskId !== taskId) continue
+      const outcome = via === 'its notification' ? `It ${status ?? 'ended'}: Claude Code gave Claude the result` : 'It was stopped'
+      this.commit(Ops.patchWatcher(this.current(), w.id, { status: 'done', endedAt: this.now(), needs: null, outcome }, { at: this.now(), text: `${w.id}: ${outcome.charAt(0).toLowerCase()}${outcome.slice(1)}` }))
+      this.rt.trace(`ops: ${w.id} is done, its task ended (${status ?? 'ended'}, ${via})`)
+    }
+  }
+
+  armAt(label: string, when: WhenResult, strategy: WatchStrategy, source: Ops.Watcher['source'] = 'person', event: Events.WatchEvent | null = null): { ok: true; id: string; words: string } | { ok: false; error: string; options?: { at: number; label: string }[] } {
     const rt = this.rt
     if (!rt.settings.ops.watchers) return { ok: false, error: 'Watchers are off (Run → Operations → Watchers).' }
     if (rt.run === null) return { ok: false, error: 'No run yet: send a first message.' }
@@ -711,6 +859,7 @@ export class Operations {
       checkpoint: rt.turn.isRunning ? null : this.checkpoint(),
       source,
       decided,
+      event,
     })
     if ('error' in added) return { ok: false, error: added.error }
     this.commit(added.ops)
@@ -721,7 +870,8 @@ export class Operations {
     const w = added.watcher
     const how = Ops.modeOf(w)
     const mode = how.mode === 'fresh' ? 'wakes fresh' : how.hold ? 'holds the cache warm' : 'wakes in this context'
-    return { ok: true, id: w.id, words: `${w.id} wakes ${clockAhead(w.wakeAt, now)} (in ${untilWords(w.wakeAt - now)}) for ${w.label}: ${Ops.STRATEGY_WORDS[w.strategy]}${w.strategy === 'smart' ? `, ${mode}` : ''}` }
+    const at = event === null ? `wakes ${clockAhead(w.wakeAt, now)} (in ${untilWords(w.wakeAt - now)})` : event.kind === 'usage' ? `wakes ${Events.eventWords(event)}, ${clockAhead(w.wakeAt, now)} (in ${untilWords(w.wakeAt - now)}),` : `wakes ${Events.eventWords(event)}, or ${clockAhead(w.wakeAt, now)} at the latest,`
+    return { ok: true, id: w.id, words: `${w.id} ${at} for ${w.label}: ${Ops.STRATEGY_WORDS[w.strategy]}${w.strategy === 'smart' ? `, ${mode}` : ''}` }
   }
 
   /** Smart's choice for a wake at `at`, from the cache and the resume state now. */
@@ -813,7 +963,7 @@ export class Operations {
     this.setInFlight({ kind: 'wake', ids: [w.id], isForced: false })
     rt.trace(`ops: ${w.id} wakes the run in this context`)
     try {
-      const result = await host.submit(prompts.wakePrompt({ id: w.id, label: w.label, armedAt: w.createdAt, milestone: w.milestone, lateMs: Math.max(0, now - w.wakeAt), queued }))
+      const result = await host.submit(prompts.wakePrompt({ id: w.id, label: w.label, armedAt: w.createdAt, milestone: w.milestone, lateMs: Math.max(0, now - w.wakeAt), queued, said: w.said }))
       if (result.drop !== undefined) throw new Error(result.drop)
       this.commit(Ops.patchWatcher(this.current(), w.id, { status: 'done', endedAt: this.now(), outcome: 'Woke the run in this context', needs: null }, { at: this.now(), text: `${w.id} woke the run in this context` }))
       // Queued work waited for the wake: it is due at the wake turn's end.
@@ -831,7 +981,7 @@ export class Operations {
     const preview = this.resumePreview()
     rt.trace(`ops: ${w.id} wakes the run fresh${because === null ? '' : ` (${because})`}. Resume preview: ${previewLine(preview)}`)
     const result = await rt.freshStart({
-      why: `watcher ${w.id} woke the run, parked waiting for ${w.label}${because === null ? '' : `; ${because}`}.`,
+      why: `watcher ${w.id} woke the run, parked waiting for ${w.label}${because === null ? '' : `; ${because}`}.${w.said === null ? '' : ` ${w.said}`}`,
       then: `Then check ${w.label} and continue the work from where it was parked${w.milestone === null ? '' : ` (the milestone "${w.milestone}")`}.`,
       endNote: `fresh wake (${w.id})`,
       cause: "for a watcher's fresh wake",
@@ -1821,6 +1971,7 @@ export class Operations {
         needs: w.needs,
         outcome: w.outcome,
         source: w.source,
+        event: w.event === null ? null : Events.eventWords(w.event),
       }
     }
     const check = this.budgetCheck()
@@ -1910,6 +2061,7 @@ export class Operations {
               label: w.label,
               wakeAt: w.wakeAt,
               at: clockAhead(w.wakeAt, this.now()),
+              event: w.event === null || w.event.kind === 'usage' ? null : Events.eventWords(w.event).replace(/^when /, ''),
               left: w.status === 'armed' ? untilWords(w.wakeAt - this.now()) : 'due',
               isHeldWarm: how?.hold === true && w.status === 'armed',
               mode: w.strategy === 'smart' && w.decided === null ? null : (how?.mode ?? null),

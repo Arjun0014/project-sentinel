@@ -15,6 +15,7 @@
 import type { QueueTarget, WatchStrategy } from '../../types'
 import { tokens as fmtTokens } from '../core/format'
 import { clean } from '../core/text'
+import { type WatchEvent, eventOf } from './watchEvents'
 import { untilWords } from './when'
 
 export type { QueueTarget, WatchStrategy }
@@ -83,6 +84,10 @@ export type Watcher = {
   outcome: string | null
   /** Why it waits for the person instead of waking by itself (set when due). */
   needs: string | null
+  /** What it waits for besides its time, which is then the latest it wakes; null: the time alone. */
+  event: WatchEvent | null
+  /** What was seen when it came due: the event happened, or had not by the latest time. */
+  said: string | null
 }
 
 export type BudgetKey = 'cost' | 'time' | 'handoffs'
@@ -218,6 +223,8 @@ function watcherOf(v: unknown): Watcher | null {
     endedAt: numOrNull(v.endedAt),
     outcome: strOrNull(v.outcome, 200),
     needs: strOrNull(v.needs, 200),
+    event: eventOf(v.event),
+    said: strOrNull(v.said, 500),
   }
 }
 
@@ -504,7 +511,7 @@ export function changedSince(cp: Checkpoint, now: Checkpoint): string | null {
 
 export function addWatcher(
   ops: RunOps,
-  input: { label: string; wakeAt: number; strategy: WatchStrategy; now: number; milestone: string | null; checkpoint: Checkpoint | null; source: Watcher['source']; decided: SmartChoice | null },
+  input: { label: string; wakeAt: number; strategy: WatchStrategy; now: number; milestone: string | null; checkpoint: Checkpoint | null; source: Watcher['source']; decided: SmartChoice | null; event?: WatchEvent | null },
 ): { ops: RunOps; watcher: Watcher } | { error: string } {
   if (ops.watchers.filter(isWatcherOpen).length >= OPS_LIMITS.watchersOpen) return { error: `A run holds ${OPS_LIMITS.watchersOpen} watchers at most.` }
   const n = ops.seq.w + 1
@@ -523,6 +530,8 @@ export function addWatcher(
     endedAt: null,
     outcome: null,
     needs: null,
+    event: input.event ?? null,
+    said: null,
   }
   return { ops: logged({ ...ops, seq: { ...ops.seq, w: n }, watchers: [...ops.watchers, watcher] }, input.now, `${watcher.id} armed for ${watcher.label}`), watcher }
 }
@@ -532,6 +541,9 @@ export function patchWatcher(ops: RunOps, id: string, patch: Partial<Omit<Watche
   const next = { ...ops, watchers }
   return log === undefined ? next : logged(next, log.at, log.text)
 }
+
+/** Armed watchers that wait for something that has to be looked for: a file, a port, a task that may be over unsaid. */
+export const lookedFor = (ops: RunOps): Watcher[] => ops.watchers.filter(w => w.status === 'armed' && w.event !== null && w.event.kind !== 'usage')
 
 /** Armed watchers whose time has come, earliest first. */
 export const dueWatchers = (ops: RunOps, now: number): Watcher[] => ops.watchers.filter(w => w.status === 'armed' && w.wakeAt <= now).sort((a, b) => a.wakeAt - b.wakeAt)

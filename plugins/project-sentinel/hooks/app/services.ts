@@ -54,6 +54,8 @@ export class ServiceWatch {
   private services: Services.Service[] = []
   private doubles: { what: string; ports: number[] }[] = []
   private others = 0
+  /** Every port something listened on at the last look, whoever's it is. */
+  private listening = new Set<number>()
   private at: number | null = null
   private error: string | null = null
   private looking: Promise<void> | null = null
@@ -132,6 +134,31 @@ export class ServiceWatch {
     if (port === null) return
     this.conflict = { port, what: clean(what, 80), at: Date.now(), holder: null }
     void this.look('a port was already taken')
+  }
+
+  /** Why the last look gave no list; null: it did. */
+  failure(): string | null {
+    return this.error
+  }
+
+  isListening(port: number): boolean {
+    return this.listening.has(port)
+  }
+
+  /** The running task a person means by its id or by words of its description; or why none is meant. */
+  runningTask(words: string): { id: string; description: string } | { error: string } {
+    const running = this.taskRows().filter(t => t.endedAt === null)
+    const want = words.toLowerCase()
+    const found = running.filter(t => t.id.toLowerCase() === want)
+    const named = found.length > 0 ? found : running.filter(t => t.description.toLowerCase().includes(want))
+    if (named.length === 1) return { id: named[0]!.id, description: named[0]!.description }
+    const list = (named.length > 1 ? named : running).slice(0, 6).map(t => `${t.id} (${t.description})`).join(', ')
+    return { error: running.length === 0 ? 'No background task is running.' : named.length > 1 ? `Which one? ${list}.` : `No running task is called “${clean(words, 60)}”. Running: ${list}.` }
+  }
+
+  /** Over as far as Claude Code's own list says: it was seen running, and is not any more. */
+  isOver(id: string): boolean {
+    return (this.tasks.get(id)?.endedAt ?? null) !== null
   }
 
   describe(id: string): string | null {
@@ -224,6 +251,7 @@ export class ServiceWatch {
     const { services, others } = Services.correlate({ table, tasks, root: rt.root, used: this.used })
     this.services = services
     this.others = others
+    this.listening = new Set(table.listeners.map(l => l.port))
     this.doubles = Services.duplicates(services, tasks)
     this.at = Date.now()
     this.error = null

@@ -214,7 +214,7 @@ export function hudSegments(hud: HudModel, tier: Tier, surface: Kit['surface'] =
   const watcher = sleepingWatcher(hud)
   if (watcher !== null) {
     const left: Span = { text: ` ${watcher.left}`, isBold: true }
-    const alt = `Watcher ${watcher.id} wakes the run in ${watcher.left}, at ${watcher.at}`
+    const alt = watcher.event === null ? `Watcher ${watcher.id} wakes the run in ${watcher.left}, at ${watcher.at}` : `Watcher ${watcher.id} wakes the run when ${watcher.event}, or at ${watcher.at}`
     segments.push(
       isSvg
         ? { key: 'watcher', priority: 1, side: 'left', spans: label(tier, 'WATCHER'), graphic: { source: svgStateIcon('sleeping', 14), cells: 2, alt, height: 14 }, after: [left] }
@@ -914,8 +914,8 @@ export function hudCells(hud: HudModel, columns: number): Cell[] {
       parts: [
         {
           key: 'v',
-          graphic: { source: svgStateIcon('sleeping', 14), alt: `Watcher ${watcher.id} wakes the run at ${watcher.at}`, width: 16, height: 14 },
-          value: [{ text: watcher.left, isBold: true }, ...(tier === 'compact' ? [] : [{ text: ` · ${watcher.at}`, isDim: true }])],
+          graphic: { source: svgStateIcon('sleeping', 14), alt: watcher.event === null ? `Watcher ${watcher.id} wakes the run at ${watcher.at}` : `Watcher ${watcher.id} wakes the run when ${watcher.event}, or at ${watcher.at}`, width: 16, height: 14 },
+          value: [{ text: watcher.left, isBold: true }, ...(tier === 'compact' ? [] : [{ text: watcher.event === null ? ` · ${watcher.at}` : ` · ${watcher.at} at the latest`, isDim: true }])],
         },
       ],
       weight: WEIGHT.machine,

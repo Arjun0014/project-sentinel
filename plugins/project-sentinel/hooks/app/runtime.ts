@@ -1203,7 +1203,7 @@ export class Runtime {
   }
 
   /** A path as the project names it: absolute paths as they are, others under the project's root. */
-  private absPath(path: string): string {
+  absPath(path: string): string {
     if (/^([a-z]:[\\/]|[\\/])/i.test(path) || this.root === '') return path
     const sep = this.root.includes('\\') && !this.root.includes('/') ? '\\' : '/'
     return `${this.root.replace(/[\\/]+$/, '')}${sep}${path.replace(/^\.[\\/]/, '').replace(/[\\/]/g, sep)}`
@@ -3032,6 +3032,7 @@ export class Runtime {
       }
     }
     if (this.settings.autopilot.enabled) this.stepAutopilot({ kind: 'backgroundEnded', id, status, now })
+    this.ops.onTaskEnded(id, status, via)
     this.publisher.mark('hud', 'activity', 'pane', 'resources')
   }
 
@@ -3948,6 +3949,11 @@ export class Runtime {
 
   // -------------------------------------------------------------------------
   // Resource pressure
+
+  /** The machine is over a limit the person set. */
+  isMachineBusy(): boolean {
+    return isOver(this.monitor.pressure)
+  }
 
   /**
    * The machine's load changed level. Nothing is sent from here: what Claude hears is decided when a

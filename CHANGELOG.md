@@ -50,6 +50,14 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   what you chose since; Smart Extensions suggests from what was used here, or hides what never was if you turn that on.
   Choices are the project's: sessions open at once add to them. Holding a server needs Claude Code 2.1.323, hiding tools
   2.1.331. `/cr extensions`, `/cr pack`.
+- **Security: local checks, off until you turn them on.** Calls before they run, what a tool gave before Claude reads it, and
+  your own messages are looked through for keys and passwords, personal numbers, destructive commands, downloads run unseen,
+  changes to what steers Claude, data sent out, orders written into pages and tools, and risky code; with words, patterns,
+  paths and domains of your own. Each kind is written down, told, asked about, masked or refused, as you choose: told, as it
+  comes. Findings are kept masked across contexts until you have seen to them; one value or one rule can be accepted in one
+  project. A scan of the changed files, or of what steers Claude here, runs only when pressed. No model is asked and nothing
+  leaves the machine. It is pattern matching, not a sandbox: Security → Overview says what it cannot see. Part of the rules is
+  adapted from AI Traffic Control (Apache-2.0). `/cr security`, `/cr findings`, `/cr scan`.
 - **Agents → Access**: what one kind of agent may not use. An agent's details show its own context size and latest calls.
 
 - **A costly cache rebuild is explained from evidence.** When the conversation writes 20k cached tokens or more again,

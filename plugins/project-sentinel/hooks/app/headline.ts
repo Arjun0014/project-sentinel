@@ -152,7 +152,7 @@ export function headlineOf(rt: Runtime, now: number, summary: { text: string; du
     if (w !== null && (w.status === 'due' || w.status === 'stale') && w.needs !== null) return { state: 'waitingUser', text: `Watcher due: ${w.label}`, detail: w.needs, tone: 'warn' }
     if (w !== null && ops.isSleeping) {
       const how = w.isHeldWarm ? 'cache held warm' : w.mode === 'fresh' ? 'fresh wake · no keep-alive' : w.mode === null ? 'Smart decides at the wake' : 'wakes in this context'
-      return { state: 'sleeping', text: `Sleeping until ${w.at} · ${w.label}`, detail: how, tone: 'info' }
+      return { state: 'sleeping', text: `Sleeping until ${w.event ?? w.at} · ${w.label}`, detail: how, tone: 'info' }
     }
   }
   const stop = rt.lastStop
@@ -218,7 +218,7 @@ export function chipsOf(hud: Pick<HudModel, 'failing' | 'attention' | 'guard' | 
   if (load !== null && isHigh(load.ramTone)) chips.push({ key: 'ram', text: `RAM ${Math.round(load.ram ?? 0)}%`, tone: load.ramTone, opens: 'machine' })
   if (ops?.budget != null && ops.budget.tone !== 'muted') chips.push({ key: 'budget', text: ops.budget.text, tone: ops.budget.tone, opens: 'ops' })
   // A watcher armed while the run is not asleep (Claude works, or the person does): its countdown.
-  if (ops?.watcher != null && !ops.isSleeping && ops.watcher.status === 'armed') chips.push({ key: 'watcher', text: `Watcher ${ops.watcher.left}`, tone: 'info', opens: 'ops' })
+  if (ops?.watcher != null && !ops.isSleeping && ops.watcher.status === 'armed') chips.push({ key: 'watcher', text: ops.watcher.event === null ? `Watcher ${ops.watcher.left}` : `Watcher: ${ops.watcher.event}`, tone: 'info', opens: 'ops' })
   if (ops != null && ops.due > 0 && hud.isWorking === true) chips.push({ key: 'queued', text: `Queued ${ops.due}`, tone: 'info', opens: 'ops' })
   if (hud.agents.running > 0) chips.push({ key: 'agents', text: hud.agents.limit === null ? fmt.plural(hud.agents.running, 'agent') : `${hud.agents.running} of ${hud.agents.limit} agents`, tone: 'info', opens: 'agents' })
   if (hud.quest !== null) chips.push({ key: 'quest', text: `Lv ${hud.quest.level}`, tone: 'accent' })

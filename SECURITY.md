@@ -11,7 +11,7 @@ Project Sentinel runs inside Claude Code's plugin environment. It has no DOM, no
 direct filesystem or network APIs; every action goes through Claude Code's plugin interface
 (`$`), which validates and logs it. It makes **no network requests** of its own and sends **no
 telemetry**. It hooks none of Claude Code's telemetry streams and collects no analytics. It never
-reads secrets or the contents of your project's files, and of the environment it reads only what
+reads the contents of your project's files, unless you press a Security scan (below), and of the environment it reads only what
 sets the prompt cache's lifetime (`FORCE_PROMPT_CACHING_5M`, `CLAUDE_CODE_PROMPT_CACHE_TTL`,
 `ENABLE_PROMPT_CACHING_1H`) and, once after the rename, `CLAUDE_CONFIG_DIR`, `USERPROFILE` and
 `HOME` to find the store it kept as Control Room: for a completed
@@ -177,6 +177,43 @@ A choice only ever narrows; nothing is installed, signed in, allowed or written 
 `powershell.exe -NoProfile -NonInteractive -Command <one fixed script>` (it runs `netstat -ano` and reads
 `Win32_Process`); on macOS `lsof -nP -iTCP -sTCP:LISTEN -Fpn` and `ps`; on Linux `ss -H -ltnp` and `ps`.
 
+**Security's local checks**, off until you turn them on (Security → Overview, `/cr security on`). While they are off no rule
+is built and no text is looked at. While they are on:
+
+| It looks at | When | What it may do, by your choice for each kind |
+| --- | --- | --- |
+| A tool call's input: the command, the file about to be written, the address, what goes to an MCP server | Before it runs | Write it down, tell you, ask you, refuse the call |
+| What a tool gave: files Claude reads, command output, web pages, MCP answers | Before Claude reads it | Write it down, tell you, mask the value (*Ask* and *Refuse* mask here: the tool has run already) |
+| Your own message | Before it is sent | Write it down, tell you, mask the value, ask you, or put the message back in the prompt box |
+| A scan's files | Only when you press it, or run `/cr scan` | Report |
+
+- A masked result replaces what the tool gave: it is what Claude reads and what the transcript keeps (seen in the requests
+  Claude Code sent, on 2.1.348 and 2.1.289, for a file read, a command, a failed command and an MCP answer). A failed
+  call's masked words are given back as the call's error. A result that Claude asks to write back with the mask still in it
+  is refused, so a mask never overwrites the real value in a file.
+- A masked message is changed before anything else keeps it. On older versions Claude Code's own transcript on this machine
+  still notes the message as it was typed (seen on 2.1.289, not on 2.1.348).
+- Text from outside that is written to instruct Claude is told to Claude as data, in one note beside that batch of results.
+- It allows nothing: Claude Code's permissions and your own rules apply after it, and where Claude Code is about to ask you
+  itself, that question is the question.
+- A scan reads `CLAUDE.md`, `AGENTS.md`, `.mcp.json`, Claude Code's settings files, `.git/config`, `.npmrc` and
+  `.env.example`; or the files Git lists as changed and the ones Claude edited. At most 300 files of 600 KB, 8 MB in all. The
+  text is looked at and let go.
+
+**What it cannot see.** It matches patterns over what Claude Code shows a plugin. It does not see what a program does once it
+runs, what a script it starts runs, what happens inside an MCP server, or the network. A result longer than 240,000 characters,
+or a text longer than the engine reads in one look, is read at its start and its end only (counted on the Overview). A rule can
+miss, and a *likely* match can be wrong. It is a second pair of eyes, not a sandbox and not a guarantee.
+
+**What it costs**, measured in the plugin's own runtime on this repository's test machine (Windows, Claude Code 2.1.348;
+2.1.289 was alike): off, nothing measurable. On, as it comes: about 0.4 ms for a command, 0.1 ms for a 2 KB file, 0.4 to 0.7 ms
+for 20 KB, 2 to 5 ms for 200 KB. With every kind on and ten rules of your own: 0.4 ms for a command, about 2 ms for 20 KB, 16 to
+25 ms for 200 KB.
+
+Part of the rules is adapted from [AI Traffic Control](https://github.com/akasecurity/ai-tc) (Apache License 2.0, Copyright
+2026 AKA Security, commit `bf619053`): see [its licence and notice](plugins/project-sentinel/third-party/ai-traffic-control).
+Nothing of its control plane, database or reporting is used.
+
 ## What it never does
 
 - No network requests of its own, no telemetry or analytics, and no model calls you cannot see.
@@ -185,7 +222,7 @@ A choice only ever narrows; nothing is installed, signed in, allowed or written 
   refreshes go through Claude Code's own client too, only while you turned it on, and the panel
   lists them. The Handoff Supervisor's question about an unrecognised background task is one small
   classification of its command and description, once per task, its verdict shown beside the task.
-- It never reads your project's file contents, and no environment variable but the cache-lifetime
+- It never reads your project's file contents by itself (a Security scan does, only when you press it), and no environment variable but the cache-lifetime
   ones and the configuration folder's (above). The one Claude Code file it reads is the end of this
   conversation's own transcript, at a costly cache rebuild. `git status` says which
   files changed, not what is in them, and Project Sentinel keeps only the counts. For a completed
@@ -219,6 +256,9 @@ A choice only ever narrows; nothing is installed, signed in, allowed or written 
   behaviour. If Claude Code's verdict cannot be read for a call set to *Ask*, it asks you; if the
   question cannot be shown or is not answered, the call is refused. A failed subagent check refuses
   the subagent while subagents are set to Off.
+- A look of Security's that fails is said once in the session, and the call goes on under Claude Code's own permissions: a
+  fault there neither stops the work nor passes for a look that found nothing. A pattern of yours that could run away
+  (nested repetition, a back-reference) is refused when you add it, and one look has a time limit.
 - A corrupt or hand-edited store falls back to defaults or repaired values, with a one-time notice.
 - If the sampler fails, machine load shows "Readings unavailable", restarts up to twice, and the
   static policy still applies.
@@ -257,6 +297,9 @@ plugin name and source (`project-sentinel_<source>-<id>.json`). Project Sentinel
   of the model router's `router`, whose subagent choices it carried over), and `defaults`, the
   generation of defaults they were saved under (3 since the Guardrails default to Claude Code's own
   permissions).
+- `security.findings.v1`: what Security found, for every project: the rule, its weight, the tool and the file, command or host
+  (masked), when, how often, what was done, and the value's first characters with its length. Never the value: a 24-bit
+  fingerprint tells the same one seen again. At most 240 findings and 90 days; Security → Findings deletes them.
 - `handoff.pending.v1`, only while Project Sentinel's own `/clear` is in flight: the run's id, the
   session it leaves, the project root, when, and the first prompt the fresh context is owed, so a
   load after a reload during the clear can adopt the run and give that prompt once. Deleted once the

@@ -539,9 +539,9 @@ export function statusLineOf(hud: HudModel): string {
   // The orchestration layer, only while it matters: the run asleep, decisions to review, the budget.
   const ops = hud.ops
   const w = ops?.watcher ?? null
-  if (ops !== null && ops.isSleeping && w !== null && w.status === 'armed') parts.push(`Sleeping until ${w.at} · ${w.label} (${w.left})`)
+  if (ops !== null && ops.isSleeping && w !== null && w.status === 'armed') parts.push(`Sleeping until ${w.event ?? w.at} · ${w.label} (${w.event === null ? w.left : `${w.at} at the latest`})`)
   else if (w !== null && w.needs !== null) parts.push(`Watcher due: ${w.label}`)
-  else if (w !== null && w.status === 'armed') parts.push(`Watcher ${w.left}`)
+  else if (w !== null && w.status === 'armed') parts.push(w.event === null ? `Watcher ${w.left}` : `Watcher: ${w.event}`)
   if (ops !== null && ops.review > 0) parts.push(ops.blocking > 0 ? `Needs you · ${fmt.plural(ops.blocking, 'decision')}` : `Review ${ops.review}`)
   if (ops?.budget != null && ops.budget.tone !== 'muted') parts.push(ops.budget.text)
   if (hud.failing.length > 0) parts.push(`${hud.failing.join(', ')} failing`)

@@ -64,6 +64,7 @@ const HELP = [
   '  /cr queue <text>          work for Claude at the next safe boundary (--turn, --milestone or --handoff first to choose)',
   '  /cr queue [list]          open the queue to add work, or list it · /cr queue now|cancel <id>',
   '  /cr watch in 2h <what>    park the run until a time, then wake Claude to check · at 14:00 · tomorrow at 9am · --warm|--fresh',
+  '  /cr watch when file <path>|port <n>|task <id>|usage resets [within 3h] <what>   wake Claude when it happens',
   '  /cr watchers              the watchers · /cr watch now|pause|resume|cancel <id>',
   '  /cr decisions             what Claude left for you to decide · /cr decide <id> [answer]',
   '  /cr budget [$30|6h|handoffs 5|notify|ask|finish|off|continue]   an optional run budget',

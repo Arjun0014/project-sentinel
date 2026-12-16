@@ -6,6 +6,7 @@
 
 import { deleteCustomProfile, saveCustomProfile } from '../core/profiles'
 import { defaultSettings } from '../core/settings'
+import { isEventText } from '../features/watchEvents'
 import { parseDuration } from '../features/when'
 import type { Actions } from '../ui/kit'
 import type { Runtime } from './runtime'
@@ -283,6 +284,18 @@ export function actionsOf(rt: Runtime): Actions {
       rt.publisher.mark('ops', 'pane')
     },
     watchAdd: when => {
+      if (isEventText(when)) {
+        void rt.ops.armWhen(when, rt.ui.ops.watchLabel, rt.ui.ops.watchStrategy).then(done => {
+          rt.ui.ops.choices = null
+          rt.ui.ops.error = done.ok ? null : done.error
+          if (done.ok) {
+            rt.ui.ops.watchLabel = ''
+            if (rt.settings.ui.toasts) rt.host?.toast(`Watcher ${done.words}`, 5000)
+          }
+          rt.publisher.mark('ops')
+        })
+        return
+      }
       const done = rt.ops.armFrom(rt.ui.ops.watchLabel, when, rt.ui.ops.watchStrategy)
       rt.ui.ops.choices = done.ok ? null : (done.options ?? null)
       rt.ui.ops.error = done.ok ? null : done.error

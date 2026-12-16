@@ -54,11 +54,14 @@ This page lists them and how to check your work.
   are pure functions or small classes without I/O. `hooks/app/runtime.ts` wires them together and
   performs effects.
 - **No network, no telemetry, no secrets.** Don't add HTTP calls, telemetry hooks, environment
-  reads or project-file reads. File access is limited to `stat` of the handoff notes (in each place
+  reads or project-file reads. The one exception is a Security scan, which reads named or changed files
+  when the person presses it, and keeps none of them. Otherwise file access is limited to `stat` of the handoff notes (in each place
   they may be) and of edited paths, `/proc` on Linux, and the one-time read of the store the plugin
   kept as Control Room.
 - **Never loosen safety.** A deny stays a deny, plan mode stays plan mode, and managed settings
   win. Fallbacks (`.catch`) must be at least as strict as Claude Code without the plugin.
+- **Off means off.** An optional part (`core/modules.ts`) checks its own switch before it works: no look,
+  no timer, no scan, no model call. A test proves it.
 - **No invented numbers.** Show cost, context and effort only as Claude Code reports them;
   otherwise show "—".
 - **The main conversation's model is the person's.** Nothing sets it on a request; Claude Code's

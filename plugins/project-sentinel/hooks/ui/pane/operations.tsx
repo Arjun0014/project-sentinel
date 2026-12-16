@@ -214,7 +214,7 @@ function watcherBlock(k: Kit, ops: OpsView, w: WatcherView): RenderElement {
   const isEditing = ops.ui.rescheduling === w.id
   return (
     <Box key={`w-${w.id}`} flexDirection="column" rowGap={isNative(k) ? 1 : 0}>
-      {listItem(k, { key: `w-${w.id}-line`, glyph: look.glyph, tone: look.tone, text: w.label, right: spaced(k, [clockAhead(w.wakeAt, k.now), left]), rightTone: w.status === 'armed' ? 'info' : look.tone, detail: spaced(k, [w.id, how]) })}
+      {listItem(k, { key: `w-${w.id}-line`, glyph: look.glyph, tone: look.tone, text: w.label, right: w.event === null || w.status !== 'armed' ? spaced(k, [clockAhead(w.wakeAt, k.now), left]) : `or ${clockAhead(w.wakeAt, k.now)}`, rightTone: w.status === 'armed' ? 'info' : look.tone, detail: spaced(k, [w.id, w.event === null ? null : `wakes ${w.event}`, how]) })}
       {isOpen(ops, w.id) ? (
         <Box key={`w-${w.id}-details`} marginLeft={3} flexDirection="column">
           {w.decided === null ? null : <Text dimColor wrap="wrap">{`${w.strategy === 'smart' ? 'Smart chose' : 'Strategy'} ${w.decided.mode === 'fresh' ? 'Fresh' : w.decided.hold ? 'Keep warm' : 'In this context'} · ${w.decided.reason}`}</Text>}
@@ -258,7 +258,7 @@ function watchersCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
     key: 'ops-watchers',
     title: 'Watchers',
     aside: ops.watchers.length === 0 ? (isOn ? 'None armed' : 'Off') : String(ops.watchers.length),
-    footer: 'A watcher parks the run until a time, then wakes Claude to check what it was waiting for. It never clears a run that moved on since it was armed. Watchers run while Claude Code runs: closed, nothing wakes, and an overdue one waits for you when the session is open again. No background service is installed.',
+    footer: 'A watcher parks the run until a time, or until something happens, then wakes Claude once to check it. It can wait for a file, a port of this machine, a background task or the usage window, looked for a few times a minute and only while the run is parked. It never clears a run that moved on since it was armed. Watchers run while Claude Code runs: closed, nothing wakes, and an overdue one waits for you when the session is open again. No background service is installed.',
     rows: k => [
       ...ops.watchers.filter(w => w.needs === null).map(w => watcherBlock(k, ops, w)),
       ...ops.externalWakes.map((e, i) =>
@@ -278,7 +278,7 @@ function watchersCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
                 {row(k, {
                   key: 'ops-watch-when',
                   label: 'Wake',
-                  control: { element: <Input key="ops-watch-when" value="" placeholder="in 2h or at 14:00" submitLabel={isNative(k) ? 'Add watcher' : 'add'} onSubmit={v => k.actions.watchAdd(v)} />, width: isNative(k) ? 36 : 24 },
+                  control: { element: <Input key="ops-watch-when" value="" placeholder="in 2h, or when port 3000" submitLabel={isNative(k) ? 'Add watcher' : 'add'} onSubmit={v => k.actions.watchAdd(v)} />, width: isNative(k) ? 36 : 24 },
                 })}
                 {buttons(
                   k,

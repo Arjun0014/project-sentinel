@@ -370,6 +370,8 @@ export type HudOps = {
     /** Its time in words ("14:00", "tomorrow 09:00") and the countdown ("1h 42m"), as published (each minute). */
     at: string
     left: string
+    /** What it waits for ("port 3000 is up"), when it is not its time: that is then the latest. */
+    event: string | null
     isHeldWarm: boolean
     mode: 'warm' | 'fresh' | null
     status: string
@@ -1305,6 +1307,8 @@ export type WatcherView = {
   needs: string | null
   outcome: string | null
   source: 'person' | 'scout' | 'carried'
+  /** What it waits for besides its time ("when port 3000 is up"); its time is then the latest it wakes. */
+  event: string | null
 }
 
 /** One of Claude Code's own scheduled wake-ups (ScheduleWakeup, CronCreate), shown beside the watchers, read only. */

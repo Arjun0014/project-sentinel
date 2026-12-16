@@ -16,6 +16,7 @@ import type { AgentRowView, DecisionView, OpsView, QueueItemView, QueueTarget, R
 import * as fmt from '../core/format'
 import { sentenceCase } from '../core/text'
 import { howWords } from '../features/ops'
+import { isEventText } from '../features/watchEvents'
 import { parseDuration, splitWatchArgs, untilWords, clockAhead } from '../features/when'
 import { emptyText } from '../ui/pane/agents'
 import type { Runtime } from './runtime'
@@ -109,7 +110,7 @@ async function queueCommand(rt: Runtime, args: string, words: readonly string[])
 // Watchers
 
 function watcherLines(w: WatcherView, now: number): string[] {
-  const when = w.status === 'armed' ? `wakes ${clockAhead(w.wakeAt, now)} (in ${untilWords(w.wakeAt - now)})` : w.status === 'paused' ? `paused (was ${clockAhead(w.wakeAt, now)})` : w.status === 'waking' ? 'waking now' : 'due'
+  const when = w.status === 'armed' && w.event !== null ? `wakes ${w.event}, or ${clockAhead(w.wakeAt, now)} at the latest` : w.status === 'armed' ? `wakes ${clockAhead(w.wakeAt, now)} (in ${untilWords(w.wakeAt - now)})` : w.status === 'paused' ? `paused (was ${clockAhead(w.wakeAt, now)})` : w.status === 'waking' ? 'waking now' : 'due'
   const how = howWords(w)
   const lines = [`${w.id.padEnd(5)}${w.label} · ${when} · ${how}`]
   if (w.strategy === 'smart' && w.decided !== null) lines.push(`     Smart chose ${w.decided.mode === 'fresh' ? 'Fresh' : w.decided.hold ? 'Keep warm' : 'this context'}: ${w.decided.reason}`)
@@ -168,8 +169,12 @@ async function watchCommand(rt: Runtime, args: string, words: readonly string[])
     if (s === undefined) kept.push(word)
     else strategy = s
   }
+  if (isEventText(kept.join(' '))) {
+    const armed = await rt.ops.armWhen(kept.join(' '), '', strategy)
+    return { text: armed.ok ? `Watcher ${armed.words}.` : armed.error }
+  }
   const split = splitWatchArgs(kept.join(' '), now)
-  if (split === null) return { text: 'When should it wake? /cr watch in 2h <what it waits for>, or /cr watch at 14:00 <what>. Times are local, at least a minute and at most a week ahead.' }
+  if (split === null) return { text: 'When should it wake? /cr watch in 2h <what it waits for>, /cr watch at 14:00 <what>, or when something happens: /cr watch when file <path> | port <n> | task <id> | usage resets. Times are local, at least a minute and at most a week ahead.' }
   let when = split.result
   if (when.kind === 'error') return { text: when.message }
   if (when.kind === 'ambiguous') {
