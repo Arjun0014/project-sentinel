@@ -19,11 +19,33 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   and notes, and waits. *If clearing fails, compact* is off in the defaults and every stock profile; an install on a stock
   profile is moved once and told, and a profile the person saved keeps what they saved.
 
+### Added
+
+- **A costly cache rebuild is explained from evidence.** When the conversation writes 20k cached tokens or more again,
+  Project Sentinel reads what this machine recorded of it: Claude Code's own comparison, its record of the two requests,
+  whether the sign-in was just replaced, the tools just loaded and what loading them did here before. The verdict says what
+  is confirmed, what is only suspected, what was ruled out, and what cannot be known from here. The toast comes a moment
+  later than before and names the cause.
+- **Incidents outlive their context.** A rebuild nobody chose, a handoff that stopped, a prevented loop, a window that
+  changed and Keep warm pausing itself are kept across `/clear`, handoffs, reloads and restarts until you have seen to
+  them: `/cr incidents`, `/cr ack`.
+- **Analytics & History.** Counts per context, run, project and for all time, on this machine only. A context's first
+  request is an initialization, never a rebuild; each request is counted once; sessions open at once add up. What was never
+  recorded is said to be unavailable. `/cr history [context|run|project|all]`, `export`, `forget`, `keep <days>`, `on|off`.
+  The panel's pages for it are not built yet.
+- A reload or a resume that costs the cache is now seen: the first request after it is compared with the one before.
+
 ### Added (developers)
 
+- `app/historian.ts` (the one writer of history and incidents), `app/historyCommands.ts`, and `updateStore` in
+  `app/persist.ts` (compare-and-set where the engine has it).
+- `core/modules.ts`, `features/cacheChange.ts`, `features/extensions.ts`, and the settings for every 2.0 module: tested,
+  not yet wired to the Runtime or shown.
+- [docs/CAPABILITIES.md](docs/CAPABILITIES.md): which engine calls were seen working on 2.1.348 and 2.1.289, and how a newer
+  event is used without stopping the plugin from loading on the older one.
 - `core/migrations.ts`: settings from older versions are brought forward in one pure step.
 - `features/rebuild.ts`, `features/history.ts`, `features/incidents.ts`: the evidence behind a cache rebuild and the records
-  for Analytics & History. Tested, not yet wired to the Runtime.
+  for Analytics & History, as pure modules.
 - `tools/replay/rebuilds.mjs`: runs the rebuild analysis over this machine's own transcripts (read only, no model call).
 
 ## [1.8.0] - 2026-11-16

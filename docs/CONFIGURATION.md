@@ -288,6 +288,15 @@ and gives a price only as Claude Code's estimate of re-caching for that model, a
 least ~$0.46*: seen at a model switch or a resume, priced from your managed pricing or the list
 price, at most 30 days old); otherwise it says tokens.
 
+### Analytics & History (`analytics`)
+
+Set with `/cr history on|off` and `/cr history keep <days>`. Not part of a profile.
+
+| Setting | Values | Default | Notes |
+| --- | --- | --- | --- |
+| `enabled` | on / off | on | Counts per context, day and project, kept in the plugin store on this machine. Off, nothing is counted from then on and what was recorded stays until you delete it. Incidents are always kept. |
+| `keepDays` | 7–400 | 180 | How long daily counts, contexts and seen incidents are kept. Totals keep counting what was dropped; an open incident stays until you have seen to it. |
+
 ### Operations (`ops`)
 
 In the panel: **Activity → Operations**. See [ORCHESTRATION.md](ORCHESTRATION.md) for how the

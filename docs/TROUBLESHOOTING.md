@@ -189,9 +189,11 @@ Claude Code reports how many tokens each request read from the cache and wrote t
   rewrote earlier messages: a plugin adding hidden notes while Claude works, a rewind, Claude Code
   clearing old tool results. Before 1.5.0 Project Sentinel's own notes did this (the 300k–450k
   rebuilds once called "probably evicted by the server"); it no longer appends anything.
-- **"Cause unknown"**: no model, effort, tool, policy, style or history change was seen. It is not
-  put on the server without evidence. If it repeats, look for another plugin or hook that changes
-  requests, or a proxy or gateway, and compare with `/cr diagnostics`.
+- **"Cause unknown"**: no model, effort, tool, policy, style or history change was seen as it happened.
+  For 20k tokens or more the evidence is gathered a moment later: `/cr incidents 1` shows what is
+  confirmed, suspected, ruled out and not knowable from here. It is not put on the server without
+  evidence. Two habits avoid the cases seen so far: do not run `/login` while another session with a
+  large context is working, and load the computer-use tools at a context's start.
 - **A model switch asks first**: *Ask before a model switch* (on by default) confirms a switch that
   would re-send 100k or more warm tokens: in Claude Code's own dialog for `/model`, at your next
   message for a switch made elsewhere (see [Models](#models)). Switch at the start of a fresh

@@ -32,8 +32,8 @@ can make.
 
 ## Privacy
 
-Project Sentinel collects nothing for anyone but you. It has no server, no account, no telemetry
-and no analytics, and makes no network request of its own: the only requests that leave your
+Project Sentinel collects nothing for anyone but you. It has no server, no account and no telemetry
+(its Analytics & History are counts kept on your machine, for you), and makes no network request of its own: the only requests that leave your
 machine are Claude Code's own model requests, including the ones it asks Claude Code to make
 (listed under [What it can change](#what-it-can-change): Autopilot's prompts, the guard's optional
 check, Keep warm's refreshes, the Handoff Supervisor's question about a background task). What it
@@ -45,6 +45,9 @@ until you delete it. It is not directed at children. Questions: open an issue on
 
 | Data | Used for | Kept |
 | --- | --- | --- |
+| **At a cache rebuild of 20k tokens or more only:** the last 512 KB of this conversation's transcript (4 MB if that is not enough), for Claude Code's own record of each request: hashes, the model, beta flags, effort and cache markers | Saying why the cache was rebuilt, with evidence | Fingerprints and the verdict, with the incident. The other lines pass through memory during that one look and are dropped: no message text is kept |
+| **At the same moment:** when Claude Code's saved sign-in file (`.credentials.json`) last changed. Its time only: the file is never opened | Telling whether a `/login` or a token renewal came just before the rebuild | The words "changed N s before this request", with the incident |
+| Counts of what happens (requests and their tokens, cost as Claude Code reports it, turns, handoffs, tool calls by MCP server or skill name, checks, agents, machine load once a minute when the sampler already runs) | Analytics & History | In the plugin store, per project, under the folder's name and a fingerprint of its path; `/cr history off` stops it, `/cr history forget` deletes it |
 | Session figures: context tokens, window and percent, cost in USD *as Claude Code reports it*, the model id (read again at each message you send), the session id, the Claude Code version, the attached surfaces | HUD, Context Autopilot threshold (each context's own size: a figure from before a context boundary is set aside), Session Chain, the context window sanity guard, the model-switch guard (the session's model against the model the warm cache was made on) | Run records (see [Data at rest](#data-at-rest)) |
 | The plan's rate-limit windows as Claude Code reports them (`$.session.usage().rateLimits`, `session.measure`: each window's kind, percent used and reset time), and whether Claude Code ended a request on the rate limit (`classic.StopFailure`: only its error kind) | The status bar's five-hour usage (`5H`), Context → Run | Memory only (a reload reads them again) |
 | The prompts you submit, and Claude's final message when a turn stops | No-Lazy-Exit Guard comparison of the request with the final answer. The first sentence of your latest substantial request is the run's *objective* in Activity. While a handoff is under way, whether a short message is an instruction about the handoff ("handoff now", "keep waiting"; a fixed pattern match) | The objective: in the run record. The rest: memory only, for the current turn |
@@ -161,14 +164,16 @@ It reads totals only: no per-process data, no process names, nothing about other
   lists them. The Handoff Supervisor's question about an unrecognised background task is one small
   classification of its command and description, once per task, its verdict shown beside the task.
 - It never reads your project's file contents, and no environment variable but the cache-lifetime
-  ones and, once, the configuration folder's (above). `git status` says which
+  ones and the configuration folder's (above). The one Claude Code file it reads is the end of this
+  conversation's own transcript, at a costly cache rebuild. `git status` says which
   files changed, not what is in them, and Project Sentinel keeps only the counts. For a completed
   milestone's own files, `git hash-object` reads them and hands back only Git's blob id of each;
   Project Sentinel keeps those ids, never the content.
 - It never adds anything to the transcript to watch a handoff: the Handoff Supervisor reads the
   facts Claude Code already reports (the background tasks at a Stop, the notes' file times).
-- It never writes your files. Claude writes `NEXT_SESSION_PROMPT.md` with its normal,
-  permission-checked tools.
+- It never writes your project's files. Claude writes `NEXT_SESSION_PROMPT.md` with its normal,
+  permission-checked tools. The one file Project Sentinel writes is an export of its own history,
+  in `project-sentinel` under Claude Code's configuration folder, when you run `/cr history export`.
 - It never switches the main conversation's model by itself: Claude Code's `/model` runs only when
   you press *Switch back* (or run `/cr window back`). It never changes Claude Code's settings itself: the advisor is set by
   Claude Code's own `/advisor`, only when you choose one.
