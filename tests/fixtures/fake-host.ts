@@ -70,6 +70,8 @@ export function fakeHost(
     gitRuns: 0,
     /** How often Claude Code was asked to ask again which tools are offered. */
     offersAsked: 0,
+    /** How often it was asked to ask again about the skill list. */
+    listingsAsked: 0,
     /** `$.state`'s autopilot record: kept across a new Runtime (a reload), as the engine keeps it. */
     autopilotRecord: null as import('../../types').AutopilotRecord | null,
     /** `$.state`'s standby note: kept across a new Runtime (a reload), as the engine keeps it. */
@@ -411,6 +413,7 @@ export function fakeHost(
     engineServers: async () => live.servers,
     enginePlugins: async () => live.plugins,
     invalidateOffers: () => void (kept.offersAsked += 1),
+    invalidateListing: () => void (kept.listingsAsked += 1),
     connectServer: async name => {
       kept.commands.push(`connect ${name}`)
       return live.connects ? { isConnected: true } : { isConnected: false, message: 'not resolved' }

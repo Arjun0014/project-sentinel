@@ -2,9 +2,10 @@ import { describe, test } from 'claude-code/testing'
 
 import { STORE_ENTRIES } from '../hooks/constants'
 import { SECTIONS } from '../hooks/ui/nav'
+import { worldWith } from './fixtures/extensions'
 import { incidentList, projectRecord } from './fixtures/history'
 import { go } from './fixtures/pane'
-import { SESSION, world } from './fixtures/world'
+import { SESSION } from './fixtures/world'
 
 type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown[] }
 
@@ -36,7 +37,7 @@ describe('preview', () => {
     // Machine load readings from the sampler (34% CPU, 85% memory), on a Windows session.
     const T = '\t'
     const PORTS = [`S${T}100`, `L${T}5432${T}0.0.0.0${T}900`, `P${T}900${T}4${T}postgres.exe${T}1000${T}50000000${T}0${T}postgres`, `L${T}5173${T}127.0.0.1${T}300`, `P${T}300${T}200${T}node.exe${T}${Date.now()}${T}251658240${T}0${T}node vite`, `P${T}200${T}100${T}bash.exe${T}${Date.now() - 500}${T}1000${T}0${T}bash -c "npm run dev"`, `P${T}100${T}50${T}claude.exe${T}2000${T}1${T}0${T}claude`].join('\n')
-    const w = world(on, { now: Date.now(), tokens: 240_000, samplerLines: ['P 34 1500000000 10000000000'], run: argv => (argv[0] === 'powershell.exe' ? { exitCode: 0, stdout: PORTS } : undefined) })
+    const w = worldWith(on, { now: Date.now(), tokens: 240_000, samplerLines: ['P 34 1500000000 10000000000'], run: argv => (argv[0] === 'powershell.exe' ? { exitCode: 0, stdout: PORTS } : undefined) })
     w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
     on('turn.start', ($, e) => ({ turnId: e.turnId }))
     on('turn.complete', ($, e) => ({ text: e.answer }))
@@ -158,6 +159,11 @@ describe('preview', () => {
     }
     for (const section of SECTIONS) for (const view of section.views) await show(`${section.id}-${view.id}`, section.id, section.views.length > 1 ? view.id : undefined, section.id === 'dashboard' || view.id === 'analytics' ? PANES : [60, 170])
     await show('context-analytics-project', 'context', 'analytics', [60, 170], async ui => void (await ui.press({ key: 'an-scope:project' })))
+    await show('extensions-pack', 'extensions', 'packs', [60, 170], async ui => void (await ui.press({ key: 'pack-look-minimal' })))
+    await $.command.run(cmd('extensions hide github'))
+    await $.command.run(cmd('extensions light review'))
+    await show('extensions-waiting', 'extensions', 'servers', [60, 170])
+    await $.command.run(cmd('extensions drop'))
     await show('run-checkpoint', 'run', 'handoffs', [60], async ui => void (await ui.press({ key: 'checkpoint-C-1' })))
     await show('context-analytics-incident', 'context', 'analytics', [60], async ui => void (await ui.press({ key: 'incident-cache-c3-1-open' })))
     await show('settings-search', 'settings', undefined, [60], async ui => void (await ui.input({ key: 'settings-search', text: 'cache' })))

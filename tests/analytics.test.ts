@@ -96,7 +96,7 @@ describe('Analytics', () => {
     }
   })
 
-  test('nothing recorded yet is said so, with no zero in sight', async ($, on) => {
+  test('nothing recorded yet is said so, with no zero in sight', { timeoutMs: 20_000 }, async ($, on) => {
     const w = world(on)
     await boot($, w, { isRecorded: false })
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(66) })

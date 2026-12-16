@@ -60,7 +60,7 @@ export class Checkpoints {
         .filter(t => t.endedAt === null)
         .slice(0, 8)
         .map(t => ({ id: t.id, description: clean(t.description, 80), isService: t.class === 'persistent' })),
-      setup: { profile: rt.settings.profile, pack: null, staged: rt.changes.staged?.items.map(i => i.label).slice(0, 8) ?? [] },
+      setup: { profile: rt.settings.profile, pack: rt.extensions.desired.pack, staged: [...(rt.changes.staged?.items.map(i => i.label) ?? []), ...rt.extensions.pending().map(i => `${i.label} ${i.to.toLowerCase()}`)].slice(0, 8) },
       tokens: rt.usage.tokens ?? null,
     }
     const verdict = rt.notesVerdict

@@ -27,17 +27,30 @@ public declarations only. macOS, Linux and remote sessions were not run: see eac
 | `$.state` `engine`: servers, plugins, mode, rules | 2.1.333 | Seen | Documented | Seen | The Extensions inventory | Names from the tool and command lists |
 | `tool.offer` | 2.1.331 | Seen | Documented | Seen: a hidden server's tools are in no request | Hiding tools from Claude or from one kind of agent | The choice says the version it needs |
 | `mcp.connect` (holding a server back) | 2.1.323 | Seen | Documented | Seen: a held server's program is never started | Holding MCP servers for a project | The choice says the version it needs |
-| `settings.read` (answering Claude Code's own read) | 2.1.304 | Seen | Documented | Seen: `off` leaves a skill out of the request, `name-only` leaves its description out | Skill visibility for a project, without writing settings files | The choice says the version it needs |
+| `prompt.attachment` with `type: 'skill_listing'` (the list of skills a context is given) | 2.1.289 | Seen | Documented | Seen on both versions: asked at a session's start and again after `/clear`; an entry left out or kept to its name is so in the request | Skill visibility for a project, from the next fresh context | n/a |
+| `settings.read` (answering Claude Code's own read) | 2.1.304 | Seen | Documented | Seen: `off` in `skillOverrides` leaves a skill out of the request. **Read when a session starts, not at `/clear`** | A skill turned off leaves the person's `/` menu too, from the next session | The skill is only kept from Claude |
 | `$.agent.limits()` | after 2.1.289 | Seen | Documented | Seen | The limits shown in Agents | Not shown |
 | `$.ui.notify()` / `cancelNotify()` | `notify` 2.1.295 (not in the 2.1.289 declarations) | Documented | Documented | Seen: `no-surface` | Notifications for a few important events | A toast in the session |
 | `$.session.redact()` | 2.1.333 | Seen | Documented | Seen | A second mask over evidence that is kept | Sentinel's own masking alone |
 | `session.load` | 2.1.33x | Documented | Rejects outside the terminal (documented) | Rejects from a command (seen) | Not used: see below | `/clear` |
 | `$.agent.call()` | after 2.1.289 | Documented | Documented | Documented | Not used: nothing needs a tool run as an agent | n/a |
 
-**How the three rows marked with a request were seen (16 December 2026).** A real Claude Code ran headless against
+**How the rows marked with a request were seen (16 December 2026).** A real Claude Code ran headless against
 `tools/stub-api` (a stand-in for the Messages API on this machine: no model, no account, no usage), with four test skills
 and three test servers, and the request it sent was read. Versions 2.1.289 to 2.1.348 were tried until each first version
-was found. Not tried yet: the same choices across a `/clear`, *Apply now* in a running conversation, and Desktop.
+was found. Running conversations (`tools/stub-api/drive.mjs`: one process, stream-json, as a host holds it) were taken across
+`/clear`, *Apply now* and a new session on 2.1.348 and 2.1.289. Not tried: Desktop.
+
+**What a choice does to a cached prompt** (each request compared with the one before it, cache marks aside, with thinking in
+the conversation):
+
+| Choice, applied at once | Tools and system prompt | Conversation so far |
+| --- | --- | --- |
+| Hide or show a server or tool that waits to be loaded (deferred) | Same | Same: Claude Code adds one line saying the tools are gone, or back |
+| Hide a server Claude had loaded a tool of through ToolSearch | The deferred definitions change places; whether the provider's cache minds was not measured | Same |
+| Show, shorten or hide a skill | Same | Rewritten from the first message, where the list stands |
+
+So the first kind applies at once and says the cache is kept; the others wait for a fresh context unless the person says now.
 
 ## Drawing: what each version accepts
 
@@ -58,14 +71,18 @@ only, not from a command, and not under a turn or a dialog. Desktop, where most 
 be a second path to keep reliable rather than a better one. The boundary is proven the same way on every surface: Claude
 Code's own report that a fresh session started, then the first request answered in it.
 
-**Skill visibility is an overlay.** The native `skillOverrides` setting takes `on`, `name-only`, `user-invocable-only` and
-`off`, and the `/skills` menu writes it to `.claude/settings.local.json`. Project Sentinel answers the settings read with the
-project's choices added, writes no file, only ever restricts, and never overrides a managed value. Plugin skills are not
-affected by `skillOverrides` (Claude Code's own rule): they are managed per plugin.
+**Skill visibility is carried out in the list itself.** The native `skillOverrides` setting takes `on`, `name-only`,
+`user-invocable-only` and `off`, and the `/skills` menu writes it to `.claude/settings.local.json`. Claude Code reads the
+settings when a session starts, so answering that read alone would leave a choice without effect until then, across any number
+of `/clear`s. Project Sentinel therefore answers the list each context is given, and refuses Claude's own call to a skill it
+was not given. Only a skill turned *off* also joins `skillOverrides`, which takes it from the person's menu. It writes no
+file, only ever restricts, and never overrides a managed value. Plugin skills are not affected by `skillOverrides` (Claude
+Code's own rule): they are managed per plugin.
 
-**Tools hidden mid-conversation stay in the cached list.** Claude Code's own default for `tool.offer`: a tool hidden while a
-conversation runs stays listed until a fresh context or a compaction, and calls to it are refused. Sending the shorter list
-at once rewrites the whole prompt cache, so Sentinel does that only on the person's choice, with the token count said first.
+**Tools hidden mid-conversation.** Claude Code's own default for `tool.offer`: a tool hidden while a conversation runs stays
+listed until a fresh context or a compaction, and calls to it are refused. A changed list is sent at once only with
+`breakPromptCache`. Sentinel answers so where the tools wait to be loaded (the table above: nothing is lost), where there is
+no large warm cache, and on the person's choice with the token count said first.
 
 **No new model calls.** None of the above calls a model. The only auxiliary calls are the two that 1.8 had (the Lazy Exit
 Guard's check and the background task classifier), both counted in Analytics.

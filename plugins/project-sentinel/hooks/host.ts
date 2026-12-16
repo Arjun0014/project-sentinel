@@ -232,6 +232,8 @@ export type Host = {
   enginePlugins(): Promise<{ name: string; scope: string; state: string }[] | null>
   /** Has Claude Code ask again which tools are offered (a choice in Extensions changed). */
   invalidateOffers(): void
+  /** Has Claude Code ask again about the list of skills this context was given: only where rewriting it was accepted. */
+  invalidateListing(): void
   /** Claude Code's own connection of a server this session did not dial, on the person's press. */
   connectServer(name: string): Promise<{ isConnected: boolean; message?: string }>
   /** Claude Code's bounds on the session's agents (2.1.333). */

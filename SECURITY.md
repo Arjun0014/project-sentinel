@@ -163,7 +163,10 @@ It reads totals only: no per-process data, no process names, nothing about other
 **Extensions: what Claude is offered.** With no choice made, each of these passes Claude Code's question on as it came.
 A choice only ever narrows; nothing is installed, signed in, allowed or written to a settings file.
 
-- `settings.read`: your choices for a skill join `skillOverrides` in the merged settings Claude Code reads, never looser
+- `prompt.attachment`, for the list of skills alone (`type: 'skill_listing'`): an entry you hid is left out, one you made
+  light keeps its name. No other text Claude Code gives Claude is read or changed. Claude's own call to a skill it was not
+  given is refused.
+- `settings.read`: a skill you turned off joins `skillOverrides` in the merged settings Claude Code reads, never looser
   than what the settings say. A read of one source alone is left as it is.
 - `mcp.connect`: a server you hold in this project is not connected at a session's start (`/mcp` says who holds it).
 - `tool.offer`: a tool or a server's tools you hid are not offered, to Claude or to one kind of agent.
@@ -271,8 +274,9 @@ plugin name and source (`project-sentinel_<source>-<id>.json`). Project Sentinel
   count of uncommitted files, the notes' path, open decisions' questions, what ran) and `journal` (2.0, at most 90
   entries: titles such as "Changed 3 files in src/ui" or "Tests failed", short file names, the first line of a failure).
   A week after a run ended it keeps 4 and 24 of them.
-- `ext.p.v1.<project>` (2.0), once you choose something in Extensions: the names hidden, shortened, held or pinned, what
-  this context was given while it differs, and the suggestions you turned down. Your own packs are in `settings.v1`.
+- `ext.p.v1.<project>` (2.0): the names hidden, shortened, held or pinned in Extensions, what the last eight sessions'
+  contexts were given (session ids and those names), what the last pack changed, and the suggestions you turned down. Your
+  own packs are in `settings.v1`.
 - `quest.v1`, only once the Quest log style has earned something: the total XP, when each
   achievement was unlocked, and the last 8 award lines, which may name a milestone ("Milestone:
   Fix orbitalSpeed") or a kind of check ("Tests pass").

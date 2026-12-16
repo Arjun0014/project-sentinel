@@ -26,6 +26,8 @@ export function world(
     stat?: (path: string) => { size: number; mtimeMs: number } | undefined
     /** Programs `process.run` answers for (a Git command), before its defaults; undefined: not one of them. */
     run?: (argv: readonly string[]) => { exitCode: number; stdout: string } | undefined
+    /** Claude Code's version; 2.1.292 by default. */
+    version?: string
   } = {},
 ) {
   const clock = mock.clock(on, { now: options.now ?? 1_000_000 })
@@ -74,7 +76,7 @@ export function world(
   on('session.cwd', () => ({ value: '/work' }))
   on('session.model', () => ({ value: 'claude-opus-5-5' }))
   on('session.usage', () => ({ value: live.usage }))
-  on('session.version', () => ({ value: { version: '2.1.292', base: '2.1.292' } }))
+  on('session.version', () => ({ value: { version: options.version ?? '2.1.292', base: options.version ?? '2.1.292' } }))
   on('session.surfaces', () => ({ value: ['terminal'] }))
   on('session.messages', () => ({ value: [] }))
   // From Claude Code 2.1.293 the test kit stores the row beneath this hook, and a hook must relay

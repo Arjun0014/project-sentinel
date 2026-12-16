@@ -4,7 +4,7 @@ import { MODULES, moduleOf } from '../hooks/core/modules'
 import { policySections, policyText } from '../hooks/core/policy'
 import { DEFAULT_SECURITY_ACTIONS, SECURITY_ACTIONS, SECURITY_CATEGORIES, type Settings, clone, defaultSettings, normalizeSettings } from '../hooks/core/settings'
 import { GUARD_TOKENS, type Staged, assess, mergeItems, needsAsking, stagedOf, stillPending, withPatches, worst } from '../hooks/features/cacheChange'
-import { BUILTIN_PACKS, type InventoryInput, applyPack, automatic, carryOut, choiceDiff, choicesOf, emptyChoices, inventory, isServerHeld, isToolOffered, recommend, resolvePack, withAgentOff, withHeld, withPinned, withSkillOverrides, withVisibility } from '../hooks/features/extensions'
+import { BUILTIN_PACKS, type InventoryInput, applyPack, automatic, carryOut, choiceDiff, choicesOf, emptyChoices, inventory, isServerHeld, isToolOffered, recommend, resolvePack, withAgentOff, withHeld, withPinned, withSkillsOff, withVisibility } from '../hooks/features/extensions'
 
 // The 2.0 foundation as data: module switches, the Cache Change Guard, the extensions inventory and its choices.
 
@@ -114,11 +114,11 @@ describe('extensions', () => {
     expect(choicesOf({ off: ['mcp:x', 'nonsense', 7], agents: [{ kind: 'explore', off: [] }] })).toMatchObject({ off: ['mcp:x'], agents: [] })
   })
 
-  test('skill choices are added to skillOverrides only where they are stricter, and the settings are untouched without any', () => {
+  test('only a skill turned off joins skillOverrides, and the settings are untouched without one', () => {
     const settings = { skillOverrides: { deploy: 'off', review: 'on' }, model: 'opus' }
-    expect(withSkillOverrides(settings, emptyChoices())).toBe(settings)
-    const c = withVisibility(withVisibility(emptyChoices(), 'skill:review', 'light'), 'skill:deploy', 'manual')
-    expect(withSkillOverrides(settings, c)).toEqual({ skillOverrides: { deploy: 'off', review: 'name-only' }, model: 'opus' })
+    expect(withSkillsOff(settings, emptyChoices())).toBe(settings)
+    expect(withSkillsOff(settings, withVisibility(withVisibility(emptyChoices(), 'skill:review', 'light'), 'skill:deploy', 'off'))).toBe(settings)
+    expect(withSkillsOff(settings, withVisibility(emptyChoices(), 'skill:review', 'off'))).toEqual({ skillOverrides: { deploy: 'off', review: 'off' }, model: 'opus' })
     expect(settings.skillOverrides.review).toBe('on')
   })
 

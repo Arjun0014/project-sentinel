@@ -44,9 +44,11 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   context. The tool log has a search. `/cr journal`. What looks like a credential is masked wherever it is shown.
 - **Context → Now: what fills it**, with files read whole again and again and very large results pointed out.
 - **Extensions**: skills, MCP servers, plugins and optional tools as Claude Code lists them, with what each is used and
-  costs. Hide one in this project, keep a skill to its name or to yourself, hold a server back, pin one. A choice counts with
-  the next fresh context unless you say now. Capability packs show what they change first; Smart Extensions suggests from
-  what was used here, or hides what never was if you turn that on. Skills need Claude Code 2.1.304, servers 2.1.323, tools
+  costs. Hide one in this project, keep a skill to its name or to yourself, hold a server back, pin one. Tools that wait to
+  be loaded are hidden or back at once, and the cache is kept; what is part of the cached prompt counts with the next fresh
+  context unless you say now. Capability packs show what they change first, and a change can be taken back without losing
+  what you chose since; Smart Extensions suggests from what was used here, or hides what never was if you turn that on.
+  Choices are the project's: sessions open at once add to them. Holding a server needs Claude Code 2.1.323, hiding tools
   2.1.331. `/cr extensions`, `/cr pack`.
 - **Agents → Access**: what one kind of agent may not use. An agent's details show its own context size and latest calls.
 
@@ -84,7 +86,8 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   front of small model requests.
 - `core/modules.ts` (shown in Settings → Modules); `app/services.ts`, `app/journal.ts`, `app/checkpoints.ts`,
   `app/extensions.ts` and the pure modules beside them; `core/mask.ts`.
-- `tools/stub-api`: a stand-in for the Messages API, to see what a real Claude Code sends with no model and no usage.
+- `tools/stub-api`: a stand-in for the Messages API, to see what a real Claude Code sends with no model and no usage;
+  `drive.mjs` holds one running conversation against it, as Desktop does.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md): which engine calls were seen working on 2.1.348 and 2.1.289, and how a newer
   event is used without stopping the plugin from loading on the older one.
 - `core/migrations.ts`: settings from older versions are brought forward in one pure step.

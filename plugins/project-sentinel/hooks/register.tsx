@@ -240,6 +240,7 @@ function hostOf($: EngineInterface): Host {
         // An older Claude Code: Extensions says that hiding a tool needs a newer one.
       }
     },
+    invalidateListing: () => $.ui.invalidate('prompt.attachment'),
     connectServer: name => $.mcp.connect(name as never).then(r => r as { isConnected: boolean; message?: string }),
     agentLimits: async () => {
       const limits = await ($.agent as unknown as { limits: () => Promise<unknown> }).limits()
@@ -553,13 +554,21 @@ export const register: Register = on => {
   // Extensions: what Claude is offered in this project. Each answer only narrows; with no choice made, every question
   // is passed on as it came.
 
-  // The skill listing (2.1.304): this project's choices join `skillOverrides`, only ever stricter than the settings say.
-  // A read of one source alone is left as it is, so what the person's files hold can still be seen.
+  // The list of skills a context is given, at its start and after a compaction: this project's choices carried out in it.
+  on('prompt.attachment', { type: 'skill_listing' }, async ($, e, next) => {
+    if (rt.isStandby) return next(e)
+    await rt.extensions.ready(rt.host ?? hostOf($))
+    const text = rt.extensions.listing(e.text, e.agentId !== undefined)
+    return next(text === e.text ? e : { ...e, text })
+  }).catch(($, e, next) => next(e))
+
+  // The settings as Claude Code merges them (2.1.304): a skill turned off in this project joins `skillOverrides`, only ever
+  // stricter than the files say. A read of one source alone is left as it is, so what the person's files hold can still be seen.
   on('settings.read', async ($, e, next) => {
     const answer = await next(e)
     if (rt.isStandby || (e as { source?: unknown }).source !== undefined || !isRecord(answer) || !isRecord(answer.value)) return answer
     await rt.extensions.ready(rt.host ?? hostOf($))
-    const value = rt.extensions.overlay(answer.value)
+    const value = rt.extensions.overlay(answer.value, next.origin.plugin === 'engine')
     return value === answer.value ? answer : ({ ...answer, value } as typeof answer)
   }).catch(($, e, next) => next(e))
 

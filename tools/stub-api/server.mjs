@@ -4,7 +4,7 @@
 //   node tools/stub-api/server.mjs <folder> [port]      records each request in <folder>/requests.jsonl
 //
 // Point Claude Code at it with ANTHROPIC_BASE_URL=http://127.0.0.1:<port> and any ANTHROPIC_API_KEY. The answers come from
-// <folder>/script.json, read again for each request: a list of replies, each { text?, tools?: [{ name, input }], usage?,
+// <folder>/script.json, read again for each request: a list of replies, each { text?, thinking?, tools?: [{ name, input }], usage?,
 // when?: "words the last user message must hold" }. A reply with `when` is taken whenever it fits; the others in order, the
 // last one for good. With no script every answer is "ok".
 
@@ -77,7 +77,7 @@ const server = createServer((req, res) => {
     const input = Math.round(raw.length / 4)
     const usage = { input_tokens: 12, cache_creation_input_tokens: input, cache_read_input_tokens: 0, output_tokens: 20, ...reply.usage }
     const id = `msg_stub_${served}`
-    const blocks = [...(reply.text === undefined && reply.tools !== undefined ? [] : [{ type: 'text', text: reply.text ?? 'ok' }]), ...(reply.tools ?? []).map((t, i) => ({ type: 'tool_use', id: `toolu_stub_${served}_${i}`, name: t.name, input: t.input ?? {} }))]
+    const blocks = [...(reply.thinking === undefined ? [] : [{ type: 'thinking', thinking: reply.thinking, signature: Buffer.from(`stub ${served}`).toString('base64') }]), ...(reply.text === undefined && reply.tools !== undefined ? [] : [{ type: 'text', text: reply.text ?? 'ok' }]), ...(reply.tools ?? []).map((t, i) => ({ type: 'tool_use', id: `toolu_stub_${served}_${i}`, name: t.name, input: t.input ?? {} }))]
     const stop = (reply.tools ?? []).length > 0 ? 'tool_use' : 'end_turn'
     const message = { id, type: 'message', role: 'assistant', model: body.model, content: [], stop_reason: null, stop_sequence: null, usage }
     if (body.stream !== true) {
@@ -92,6 +92,10 @@ const server = createServer((req, res) => {
       if (b.type === 'text') {
         send('content_block_start', { index, content_block: { type: 'text', text: '' } })
         send('content_block_delta', { index, delta: { type: 'text_delta', text: b.text } })
+      } else if (b.type === 'thinking') {
+        send('content_block_start', { index, content_block: { type: 'thinking', thinking: '', signature: '' } })
+        send('content_block_delta', { index, delta: { type: 'thinking_delta', thinking: b.thinking } })
+        send('content_block_delta', { index, delta: { type: 'signature_delta', signature: b.signature } })
       } else {
         send('content_block_start', { index, content_block: { type: 'tool_use', id: b.id, name: b.name, input: {} } })
         send('content_block_delta', { index, delta: { type: 'input_json_delta', partial_json: JSON.stringify(b.input) } })

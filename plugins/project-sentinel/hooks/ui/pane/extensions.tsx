@@ -26,7 +26,7 @@ const VISIBILITY = {
     { value: 'auto', label: 'Auto', hint: 'Claude sees it and may use it' },
     { value: 'light', label: 'Light', hint: 'listed by its name, without its description' },
     { value: 'manual', label: 'Manual', hint: 'only you can call it' },
-    { value: 'off', label: 'Off', hint: 'hidden from Claude and from the / menu' },
+    { value: 'off', label: 'Off', hint: 'hidden from Claude; from your / menu too, from the next session on' },
   ],
   other: [
     { value: 'auto', label: 'Auto', hint: 'offered as Claude Code does' },
@@ -91,6 +91,8 @@ function factsOf(r: ExtensionRowView): string {
 function extensionRow(k: Kit, r: ExtensionRowView, input: { isOffered: boolean; options: readonly { value: string; label: string; hint: string }[]; extra?: readonly { key: string; label: string; onPress: () => void; isHidden?: boolean }[] }): RenderElement {
   const { Box, Text } = k.ui
   const look = r.state === null ? null : STATE_LOOK[r.state]
+  // What the state means is said beside it.
+  const isStated = r.kind === 'mcp' && (r.state === 'failed' || r.state === 'needs-auth' || r.state === 'held')
   const isChoice = input.isOffered && !r.isManaged && !(r.kind === 'skill' && r.isWholePlugin) && r.kind !== 'plugin'
   return (
     <Box key={`ext-${r.id}`} flexDirection="column">
@@ -105,11 +107,11 @@ function extensionRow(k: Kit, r: ExtensionRowView, input: { isOffered: boolean; 
       {r.kind === 'plugin' || look === null ? null : (
         <Box flexShrink={1} {...clip(k)}>
           <Text {...toneProps(look.tone)} dimColor={look.tone === 'muted' ? true : undefined} wrap="truncate-end">
-            {`${look.word}${r.isHeldNext && r.state !== 'held' ? ' · not connected from the next session on' : ''}`}
+            {[look.word, isStated ? r.note : null, r.isHeldNext && r.state !== 'held' ? 'not connected from the next session on' : null].filter(Boolean).join(' · ')}
           </Text>
         </Box>
       )}
-      {r.note === null ? null : note(k, r.note, `ext-${r.id}-note`, r.state === 'failed' || r.state === 'needs-auth' ? 'warn' : 'muted')}
+      {r.note === null || isStated ? null : note(k, r.note, `ext-${r.id}-note`, r.state === 'failed' ? 'warn' : 'muted')}
       {isChoice && input.extra !== undefined ? buttons(k, input.extra, `ext-${r.id}-extra`, true) : null}
     </Box>
   )
@@ -153,7 +155,8 @@ export function extensionsPage(kit: Kit, x: ExtensionsView | undefined, hist: Hi
           { key: 'ext-plugins', label: 'Plugins', value: String(x.counts.plugin) },
           x.recurring === null ? null : { key: 'ext-recurring', label: 'Each request', value: `~${fmt.tokens(x.recurring)}`, sub: 'skills and loaded tools' },
         ]),
-        ...x.attention.map(a => listItem(r, { key: `attn-${a.id}`, glyph: G.warn, tone: a.state === 'failed' ? 'bad' : 'warn', text: `${a.name} ${a.state === 'failed' ? 'could not connect' : 'waits for you to sign in'}`, detail: a.note, isWrapped: true })),
+        // What a suggestion below is about is said there.
+        ...x.attention.filter(a => !x.recommendations.some(s => s.id === `fix:${a.id}`)).map(a => listItem(r, { key: `attn-${a.id}`, glyph: G.warn, tone: a.state === 'failed' ? 'bad' : 'warn', text: `${a.name} ${a.state === 'failed' ? 'could not connect' : 'waits for you to sign in'}`, detail: a.note, isWrapped: true })),
       ],
     })
   const smart = (k: Kit) =>
@@ -249,12 +252,11 @@ export function skillsPage(kit: Kit, x: ExtensionsView | undefined): RenderEleme
   return listPage(kit, x, {
     key: 'skills',
     title: 'Skills',
-    footer: 'For this project; your settings files are not written, and a stricter setting of yours or your organization’s stands. Light keeps a skill’s name and leaves its description out of every request. A plugin’s skills come and go with the plugin.',
+    footer: 'For this project; your settings files are not written, and a stricter setting of yours or your organization’s stands. Light keeps a skill’s name and leaves its description out of every request; Manual keeps it for you alone to call. A plugin’s skills come and go with the plugin.',
     rows: x.skills,
     total: x.counts.skill,
     more: x.more.skill,
     empty: 'Claude Code lists no skills in this session.',
-    head: k => [x.can.skills ? null : tooOld(k, 'Choosing what Claude sees of a skill', x.since.skills)],
     each: (k, r) => extensionRow(k, r, { isOffered: x.can.skills, options: VISIBILITY.skill, extra: [pinButton(k, r)] }),
   })
 }
@@ -319,67 +321,72 @@ export function packsPage(kit: Kit, x: ExtensionsView | undefined): RenderElemen
   const { Box, Input } = kit.ui
   if (x === undefined) return loading(kit)
   const p = x.preview
+  const packs = (k: Kit) =>
+    card(k, {
+      key: 'packs',
+      title: 'Capability packs',
+      footer: 'A pack is what Claude has access to; a profile (Settings) is how it works. A pack keeps what fits it by name, and what you pinned; you can still call a skill it takes from Claude. It installs nothing.',
+      rows: r => [
+        !x.can.tools ? note(r, `On this Claude Code a pack covers skills alone; servers and tools need ${x.since.tools} or newer.`, 'pack-partly', 'warn') : null,
+        ...x.packs.map(q =>
+          row(r, {
+            key: `pack-${q.id}`,
+            label: spaced(r, [q.name, q.isActive ? '(in use)' : q.isSuggested ? '(fits this run)' : null]),
+            subtitle: q.tagline,
+            control: {
+              element: buttons(
+                r,
+                [
+                  { key: `pack-look-${q.id}`, label: p?.id === q.id ? 'Close' : 'What changes', onPress: () => r.actions.packPreview(p?.id === q.id ? null : q.id) },
+                  { key: `pack-delete-${q.id}`, label: 'Delete', isHidden: !q.isCustom, onPress: () => r.actions.packDelete(q.id) },
+                ],
+                `pack-${q.id}-actions`,
+                true,
+              )!,
+              width: q.isCustom ? 28 : 16,
+            },
+          }),
+        ),
+      ],
+    })
+  const preview = (k: Kit) =>
+    p === null
+      ? null
+      : card(k, {
+            key: 'pack-preview',
+            title: p.name,
+            aside: fmt.plural(p.diff.length, 'change'),
+            rows: r => [
+              ...p.diff.slice(0, 24).map(d => listItem(r, { key: `pack-diff-${d.id}`, glyph: d.to === 'Off' || d.to === 'Manual' ? G.minus : G.plus, tone: d.to === 'Off' || d.to === 'Manual' ? 'muted' : 'good', text: d.label, right: `${d.from} ${G.chevron} ${d.to}` })),
+              p.diff.length > 24 ? note(r, `${p.diff.length - 24} more`, 'pack-diff-more') : null,
+              p.diff.length === 0 ? emptyState(r, 'Nothing here would change.', 'pack-same') : null,
+              p.diff.length === 0 ? null : buttons(r, [{ key: 'pack-apply', label: `Use ${p.name}`, isPrimary: true, onPress: () => r.actions.packApply(p.id) }], 'pack-apply-wrap'),
+            ],
+          })
+  const save = (k: Kit) =>
+    card(k, {
+      key: 'pack-save',
+      title: 'Your own pack',
+      rows: r => [
+        Input === undefined
+          ? note(r, 'Save the choices as they are: /cr pack save <name>.', 'pack-save-note')
+          : row(r, {
+              key: 'pack-name',
+              label: 'Save what is hidden and kept now as',
+              control: { element: <Input key="pack-name" value="" placeholder="a name" submitLabel={isNative(r) ? 'Save' : 'save'} onSubmit={text => r.actions.packSave(text)} />, width: isNative(r) ? 30 : 24 },
+            }),
+      ],
+    })
   return (
     <Box flexDirection="column">
       {pendingCard(kit, x)}
       {twoUp(
         kit,
         'packs-page',
-        k => [
-          card(k, {
-            key: 'packs',
-            title: 'Capability packs',
-            footer: 'A pack is what Claude has access to; a profile (Settings) is how it works. A pack keeps what fits it by name, and what you pinned. It installs nothing.',
-            rows: r =>
-              x.packs.map(q =>
-                row(r, {
-                  key: `pack-${q.id}`,
-                  label: spaced(r, [q.name, q.isActive ? '(in use)' : q.isSuggested ? '(fits this run)' : null]),
-                  subtitle: q.tagline,
-                  control: {
-                    element: buttons(
-                      r,
-                      [
-                        { key: `pack-look-${q.id}`, label: p?.id === q.id ? 'Close' : 'What changes', onPress: () => r.actions.packPreview(p?.id === q.id ? null : q.id) },
-                        { key: `pack-delete-${q.id}`, label: 'Delete', isHidden: !q.isCustom, onPress: () => r.actions.packDelete(q.id) },
-                      ],
-                      `pack-${q.id}-actions`,
-                      true,
-                    )!,
-                    width: q.isCustom ? 28 : 16,
-                  },
-                }),
-              ),
-          }),
-        ],
-        k => [
-          p === null
-            ? null
-            : card(k, {
-                key: 'pack-preview',
-                title: p.name,
-                aside: fmt.plural(p.diff.length, 'change'),
-                rows: r => [
-                  ...p.diff.slice(0, 24).map(d => listItem(r, { key: `pack-diff-${d.id}`, glyph: d.to === 'Off' ? G.minus : G.plus, tone: d.to === 'Off' ? 'muted' : 'good', text: d.label, right: `${d.from} ${G.chevron} ${d.to}` })),
-                  p.diff.length > 24 ? note(r, `${p.diff.length - 24} more`, 'pack-diff-more') : null,
-                  p.diff.length === 0 ? emptyState(r, 'Nothing here would change.', 'pack-same') : null,
-                  p.diff.length === 0 ? null : buttons(r, [{ key: 'pack-apply', label: `Use ${p.name}`, isPrimary: true, onPress: () => r.actions.packApply(p.id) }], 'pack-apply-wrap'),
-                ],
-              }),
-          card(k, {
-            key: 'pack-save',
-            title: 'Your own pack',
-            rows: r => [
-              Input === undefined
-                ? note(r, 'Save the choices as they are: /cr pack save <name>.', 'pack-save-note')
-                : row(r, {
-                    key: 'pack-name',
-                    label: 'Save what is hidden and kept now as',
-                    control: { element: <Input key="pack-name" value="" placeholder="a name" submitLabel={isNative(r) ? 'Save' : 'save'} onSubmit={text => r.actions.packSave(text)} />, width: isNative(r) ? 30 : 24 },
-                  }),
-            ],
-          }),
-        ],
+        k => [packs(k)],
+        k => [preview(k), save(k)],
+        // One under another, what a pack would change comes first: it is what was just asked for.
+        k => [preview(k), packs(k), save(k)],
       )}
     </Box>
   )

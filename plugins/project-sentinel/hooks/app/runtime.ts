@@ -767,6 +767,7 @@ export class Runtime {
     if (memo !== null) this.historian.mark('Project Sentinel was loaded again')
     // A session starting fresh takes what an earlier one left waiting; a reload or a resumed context keeps it waiting.
     await this.changes.load(this.isFreshStart)
+    if (this.isFreshStart) await this.extensions.began()
     this.isFreshStart = false
     await this.refreshUsage(true)
     this.reconfigure({ isStartup: true })
@@ -1468,6 +1469,7 @@ export class Runtime {
     // Nothing is cached here yet: what waited for a fresh context applies now, before its first request.
     await this.changes.atBoundary('a fresh context began')
     this.extensions.atBoundary('a fresh context began')
+    void this.extensions.join()
     this.reads = []
     this.contextStartedAt = Date.now()
     if (wasOurs && this.run !== null) {
@@ -3495,6 +3497,14 @@ export class Runtime {
   async beforeTool(tool: string, input: Record<string, unknown>, id: string, agentId: string | undefined): Promise<string | null> {
     await this.ensureLoaded()
     const from = Date.now()
+    if (tool === 'Skill' && typeof input.skill === 'string') {
+      const why = this.extensions.refusesSkill(input.skill, agentId !== undefined)
+      if (why !== null) {
+        this.activity.refused({ id, tool, input, agentId, now: Date.now(), status: 'denied', reason: 'You keep this skill from Claude in this project (Extensions → Skills)' })
+        this.publisher.mark('activity', 'hud')
+        return why
+      }
+    }
     const isEdit = isEditTool(tool)
     const path = isEdit ? editPathOf(input) : null
     const inside = path === null ? null : await this.isInsideProject(path)
