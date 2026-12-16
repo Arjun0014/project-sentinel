@@ -7,7 +7,8 @@ Claude Desktop, without the app: a quick look before installing a build and open
 runs it with `claude plugin test`. The test mounts the status bar on the engine's `desktop`
 surface in several states (ready, working before any milestone, working on a ten-milestone plan,
 a failing check after the turn, away with the cache warm, with Kit) at 120, 96 and 64 columns,
-then the panel's six pages as a 90-column docked pane, and prints each drawn element tree.
+then every view of the panel's eight sections at 60 and 170 columns (the Dashboard and Analytics at 90 too), over a
+synthetic record (`tests/fixtures/history.ts`: no figure in it was measured), and prints each drawn element tree.
 `preview.py` renders those trees as HTML with the CSS Desktop's own renderer gives them (read from
 the app's bundle, Claude Desktop 2.26454):
 
@@ -26,7 +27,8 @@ the app's bundle, Claude Desktop 2.26454):
 
 ```bash
 python tools/desktop-preview/preview.py
-python tools/desktop-preview/preview.py --state pane-guardrails
+python tools/desktop-preview/preview.py --state pane-context-analytics   # only the drawings whose name starts so
+python tools/desktop-preview/preview.py --reuse --light                  # the last run's trees again, in the light theme
 ```
 
 It writes `tools/desktop-preview/out/preview.html` (git-ignored). To capture it:

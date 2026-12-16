@@ -10,7 +10,7 @@ prompt cache in view (and, if you ask, warm while you are away), **permission ca
 before or refuse risky kinds of calls on top of Claude Code's own permissions (a new install leaves
 every call to Claude Code), **Operations** orchestrates the run over time (work you queue for
 later, decisions Claude leaves for you, **watchers** that park the run until a result is due and
-wake it, a guard before a lapsed cache is re-read, an optional run budget), **Activity → Agents**
+wake it, a guard before a lapsed cache is re-read, an optional run budget), the **Agents** section
 and a band above the status bar show the subagents running and what each is doing, and **Kit** is
 an optional pixel companion that shows what Claude is doing. It works in the terminal and in Claude
 Desktop's Code tab, needs Claude Code 2.1.289 or newer, and was called Control Room before 1.4.0.
@@ -30,7 +30,7 @@ requests that leave are Claude Code's own model requests, as listed under
 1. **See a long run at a glance.** Install it and start a session: the status bar shows the run's
    milestones as a track (`2 of 10`), the context as a bar, the cache's state and the plan's
    five-hour usage (`5H 63% · 2h14m`). Type `/cr` (or `/control-room`) to open the panel:
-   Overview, Context, Behavior, Guardrails, Activity and Setup. A new install's Overview starts
+   Dashboard, Run, Context, Agents, Runtime, Security, Extensions and Settings. A new install's Dashboard starts
    with a short card saying what is on and where things live. `/cr status` prints the same summary
    as text, the run's cost included.
 2. **Let a run continue past a full context.** On a new install Autopilot is on (`/cr autopilot
@@ -43,12 +43,12 @@ requests that leave are Claude Code's own model requests, as listed under
    now" (or `/cr handoff now`) hands off at once.
 3. **Be asked before risky calls.** Out of the box every category is *Default*: Project Sentinel
    adds nothing, and Claude Code's own permission mode and rules decide (not "allow everything").
-   `/cr profile guarded` (or *Use the Guarded set* in Guardrails) adds Project Sentinel's set:
+   `/cr profile guarded` (or *Use the Guarded set* in Security) adds Project Sentinel's set:
    installs, downloads, deletions, edits outside the project, pushes and deploys *Ask*, and force
    pushes, resets and dangerous commands *Deny*. Then before Claude runs `git push` you are asked,
    even in a permission mode that would not ask (Claude Code's question dialog: *Run it* / *Don't
    run it*), and `git push --force` is refused with a reason Claude can read. Change any category
-   in Guardrails, which says what each value means; `/cr profile` switches everything at once
+   in Security, which says what each value means; `/cr profile` switches everything at once
    (Normal, Guarded, Classic, Frontier, Low resource, Release QA, or your own).
 4. **Keep the cache warm while you step away** (optional, spends usage): `/cr cache keep on`.
    Shortly before the prompt cache would lapse, Project Sentinel re-sends the last request so the
@@ -60,7 +60,7 @@ requests that leave are Claude Code's own model requests, as listed under
    under way completes), never into the turn. `/cr watch in 2h S-002 result` parks the run and, two
    hours later, wakes Claude to check the result, in this context or in a fresh one from the
    handoff notes. If the run moved on meanwhile, the watcher only asks you. Claude can also leave
-   you a decision (Activity → Operations → *Needs review*) and keep working; `/cr decide D-1`
+   you a decision (Run → Operations → *Needs review*) and keep working; `/cr decide D-1`
    answers it.
 6. **Meet Kit:** `/cr companion on`. Kit paces while Claude thinks, types while it works, reads
    while it searches, celebrates a green finish and walks off with the notes at a handoff, and
@@ -143,16 +143,16 @@ are newer than its milestones; and when you choose *Start fresh* or *Compact fir
 Resume Guard, or *Start fresh* in the model-switch question. Claude Code's `/model`, only when you
 press *Switch back*: in the model-switch question (back to the model the warm cache was made on),
 or on a window change Autopilot holds (*Switch back*, `/cr window back`). Claude Code's
-`/advisor`, only when you choose an advisor (Behavior → Models, or `/cr advisor <model|off>`); it
+`/advisor`, only when you choose an advisor (Agents → Policy, or `/cr advisor <model|off>`); it
 saves your choice in Claude Code's user settings (`advisorModel`), and Project Sentinel reads the
 setting back. No other command.
 
 ### Tools it calls, and messages to agents
 
-Only `TaskStop`, when you ask: **Stop** on a background job Claude started (Guardrails → Machine
-load, or beside a task a handoff waits for in Context), **Stop & hand off** or `/cr handoff stop`
+Only `TaskStop`, when you ask: **Stop** on a background job Claude started (Runtime →
+Processes, or beside a task a handoff waits for in Context → Autopilot), **Stop & hand off** or `/cr handoff stop`
 (only the work the handoff waits for, never a server; asked first when you type it), or **Stop**
-on an agent (Activity → Agents). When you write to an agent there and press **Send**, the text goes
+on an agent (the Agents section). When you write to an agent there and press **Send**, the text goes
 to that agent through Claude Code's own `SendMessage` delivery; on a subagent this session saw
 finish, **Resume** sends your text the same way, and Claude Code resumes the agent from its
 transcript. No other tool.
@@ -242,7 +242,7 @@ milestones' blob ids:
   handoff begins and again while its size and time have not moved, to tell whether the notes
   changed since the handoff began. The id stays in memory.
 
-Live load (machine-wide CPU and memory, every few seconds) is on by default; Setup turns it off.
+Live load (machine-wide CPU and memory, every few seconds) is on by default; Settings → Display turns it off.
 On a Windows installed in a language other than English the counters have other names, so
 `typeperf` finds none and the readings show as unavailable.
 

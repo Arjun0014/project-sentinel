@@ -4,13 +4,13 @@
 > fixed what that found. Built as described here, tested over the in-memory host and the engine
 > (`tests/ops.test.ts`, `tests/operations.test.ts`, `tests/opsui.test.ts`) and live with a real
 > model (the changelog's *Verified live* lists what was proven, and how). **1.7.0**
-> moved the agents to a view of their own (Activity → Agents, and a band above the status bar while
+> moved the agents to a view of their own (the Agents section, and a band above the status bar while
 > they run), and gave the Mission Queue a third way in: a message typed while a written handoff
 > waits, which the person sends on to the fresh context. The **1.8.0** hardening pass
 > carries the run across any number of contexts while each
 > context's usage stays its own, keeps background work as a dependency of the run across handoffs,
 > and follows agents through every channel Claude Code offers ([Across contexts](#across-contexts-18),
-> [Agents](#agents-activity--agents)).
+> [Agents](#agents-the-agents-section)).
 
 How Project Sentinel orchestrates a long run over time: work queued for later, decisions Claude
 leaves for the person, runs parked until a result is due, the cost of coming back to a cold cache,
@@ -25,34 +25,31 @@ Everything here answers one question: **what happens next in this run, and who i
 for?** So it is one layer with one home.
 
 ```
-Activity › Operations
-  View  Summary  [ Operations ]  Agents (2)  Tool calls
+Run › Operations
+  NEEDS REVIEW      what waits for the person: Claude's decisions, a watcher that needs a choice,
+                    a message held back by the Cold Resume Guard
+  MISSION QUEUE     work the person gave Claude for later (person → Claude)
+  WATCHERS          the run parked until a time, then woken (and Claude Code's own wake-ups, read only)
+  RUN BUDGET        optional limits on the run's cost, time and handoffs
 
-  Operations
-    NEEDS REVIEW      what waits for the person: Claude's decisions, a watcher that needs a choice,
-                      a message held back by the Cold Resume Guard
-    MISSION QUEUE     work the person gave Claude for later (person → Claude)
-    WATCHERS          the run parked until a time, then woken (and Claude Code's own wake-ups, read only)
-    2 agents running  one line, leading to Activity › Agents
-    RUN BUDGET        optional limits on the run's cost, time and handoffs
+Run › Handoffs      Last handoff · Ready to resume · this run's contexts · earlier runs
 
-  Agents              (a view of its own while agents run or ran in the last ten minutes)
-    RUNNING NOW       each agent under its parent, a workflow's agents under their run: what it is
-                      doing, its calls, its model, its own plan when it keeps one, Stop and Message
-    EARLIER           agents that ended lately: their result, or why they stopped
+Agents › Now
+  RUNNING NOW       each agent under its parent, a workflow's agents under their run: what it is
+                    doing, its calls, its model, its own plan when it keeps one, Stop and Message
+  EARLIER           agents that ended lately: their result, or why they stopped
 
-Context
-  Autopilot · Cache (with the Cold Resume Guard) · Ready to resume · Last handoff · Run
+Context › Cache     the cache, Keep warm, the Cold Resume Guard
 
-Overview
-  OPERATIONS          one card, only while something is in it: Review 2 · Queued 3 ·
-                      Watcher 1 · wakes in 1h 42m · Agents 2 active · Budget $16 of $30
+Dashboard
+  OPEN ITEMS        only while there are any: Review 2 · Queued 3 · Watcher · wakes in 1h 42m ·
+                    2 agents running · Budget $16 of $30
 ```
 
 The status bar stays a HUD: it shows this layer only when it matters (`Review 2`, the run
 sleeping until a watcher wakes it, a decision blocking the run), never as a row of counters. While
 subagents run, a band above it gives each one a line (what it is doing, for how long), or past three
-one line counting them by what they do; pressed, it opens Activity → Agents. With no agent running
+one line counting them by what they do; pressed, it opens the Agents section. With no agent running
 the band is gone.
 
 ## What belongs to what
@@ -184,7 +181,7 @@ never queued.
 
 ## Decision Inbox (Claude → person)
 
-Claude is offered one tool, `decision_request` (with Behavior → *Decisions* on, the default),
+Claude is offered one tool, `decision_request` (with *Let Claude leave decisions here* on, the default),
 for a decision that genuinely belongs to the person and need not interrupt the work now: a
 question, why it matters, up to four options, whether free text is welcome, whether it blocks the
 current milestone. Its description tells Claude what it is not for: status updates, choices Claude
@@ -310,7 +307,7 @@ updated), the queued items and open decisions it carries, and the next action. A
 does not stop for it: it is logged, and the wake stops for the person only when the resume state is
 not healthy or the run changed.
 
-## Agents (Activity → Agents)
+## Agents (the Agents section)
 
 What Claude Code lets Project Sentinel observe, nothing else. An agent exists from its spawn
 (`agent.spawn`: its type, description, model, whether it runs in the background or is a fork, its
@@ -343,7 +340,7 @@ session does not end background agents' work (Claude Code 2.1.319 fixed `/clear`
 background agents' commands), and does not reset the agent ledger (module memory outlives
 `/clear`).
 
-**Models.** With the Agent Model Policy on (Behavior → Models; off by default), a subagent runs on
+**Models.** With the Agent Model Policy on (Agents → Policy; off by default), a subagent runs on
 the model set for its kind of work, read from its spawn (its type, then the words of its
 description; no model is asked). The main conversation's model is never changed. See
 [CONFIGURATION.md](CONFIGURATION.md#agent-model-policy-agentmodels).
@@ -358,8 +355,8 @@ workflow's agent, a fork or a teammate), only where Claude Code accepts them; it
 as it words it. No percent complete made up from time or calls, no cost per agent (Claude Code reports none), no
 invented status. The view is in Activity's second row only while agents run or ran in the last ten
 minutes; Operations keeps one line leading to it, as do the agents chip, `/cr agents` and
-Guardrails. After a reload the ledger is kept (`$.state`) and the list read again; an agent first
-seen in the list after a reload shows with its start not known. Guardrails says what Claude may
+Agents → Policy. After a reload the ledger is kept (`$.state`) and the list read again; an agent first
+seen in the list after a reload shows with its start not known. Agents → Policy says what Claude may
 start; Agents shows what runs.
 
 ## Run Budget

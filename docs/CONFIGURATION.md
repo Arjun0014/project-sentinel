@@ -29,7 +29,7 @@ for 1.7.0; absent before 1.7.0, read as 1). At the first load after an update:
 | no `settings.v1`, and nothing else of Project Sentinel's (no run, run counter, cache memory or Quest log) | a fresh install: the defaults are saved (Normal, so the panel never reads "Normal · edited"), the first-run card shows in Overview until *Got it*, and one toast says what is on |
 | no `settings.v1`, but runs, a run counter, cache memory or a Quest log | an install used before that never changed a setting (settings are saved only when one changes): **Classic** is saved, so its behaviour is unchanged and no card shows |
 | `settings.v1` without a `defaults` marker (saved before 1.7.0) | every value is kept, read against Classic so a group an older version never saved is not switched on by the new defaults; a profile named Normal is relabelled **Classic** (the values were Normal's before 1.7.0, so it does not read "edited" against the new Normal); then the Guardrails step in the next row |
-| `settings.v1` with a marker below 3 (saved by 1.7.0, or the row above) | Guardrails, once: only permissions exactly equal to the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push and resets, and dangerous commands Deny) under Normal or Classic move to Default, and one note says so (*Guardrails now leave every action to Claude Code's own permissions (Default). Your earlier built-in Ask/Deny set is the Guarded profile (Setup), if you want it back.*). A value you changed, a stricter profile (Frontier Max, Low Resource, Release / QA) and custom profiles are kept as they are. Then marker 3 is saved |
+| `settings.v1` with a marker below 3 (saved by 1.7.0, or the row above) | Guardrails, once: only permissions exactly equal to the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push and resets, and dangerous commands Deny) under Normal or Classic move to Default, and one note says so (*Guardrails now leave every action to Claude Code's own permissions (Default). Your earlier built-in Ask/Deny set is the Guarded profile (Settings → Profiles), if you want it back.*). A value you changed, a stricter profile (Frontier Max, Low Resource, Release / QA) and custom profiles are kept as they are. Then marker 3 is saved |
 | `settings.v1` with marker 3 | read as it is |
 | a 1.7 store's `router` (no `agentModels`) | its subagent choices carry into the Agent Model Policy (below); its main-conversation routing is dropped |
 
@@ -87,7 +87,7 @@ window Claude Code does not report.
 
 ### Frontier Max (`frontier`)
 
-In the panel: **Behavior**.
+In the panel: **Settings → Behavior**.
 
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
@@ -98,7 +98,7 @@ Since 2.0 it has no effort setting: the reasoning effort is the one you choose i
 
 Frontier Max adds Project Sentinel's strongest engineering policy (finish the work, verify it,
 report what was and was not verified) to Claude's system prompt. It never changes the model or the
-effort. Behavior → *This context* shows whether and how it reached Claude: in the system prompt, as a note while a warm cache
+effort. Settings → Behavior → *Reached Claude in this context* shows whether and how it reached Claude: in the system prompt, as a note while a warm cache
 holds the earlier prompt, or with a prompt where the system prompt's hook is not reached.
 
 ### Release check (`qa`)
@@ -123,7 +123,7 @@ repeats the answer it was just continued from.
 
 ### Agent Model Policy (`agentModels`)
 
-In the panel: **Behavior → Models**. `/cr models` shows it in words.
+In the panel: **Agents → Policy**. `/cr models` shows it in words.
 
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
@@ -159,7 +159,7 @@ Rules:
   workflow's agents keep the script's.
 - A model Claude Code refuses for a subagent is not asked for again in that session: those
   agents keep their own model.
-- Each decision is in Behavior → Models (*Latest agent*), `/cr models` and the debug log
+- Each decision is in Agents → Policy (*Latest agent*), `/cr models` and the debug log
   (`agent models: …`).
 
 **From the model router** (1.7). The `router` setting and the main-conversation routing are gone
@@ -172,7 +172,7 @@ leaves the policy off. `/cr router` says why it was removed.
 
 ### Run progress (`progress`)
 
-In the panel: **Behavior → Run progress**.
+In the panel: **Settings → Behavior**.
 
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
@@ -188,7 +188,7 @@ it carries across handoffs.
 
 ### Answer style (`answers`)
 
-In the panel: **Behavior → Answer style**.
+In the panel: **Settings → Behavior**.
 
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
@@ -227,9 +227,9 @@ In the panel: **Context → Cache**. `/cr cache` shows it in words.
 | `keepWarm` | on / off | off | *Keep warm while you are away*: refresh the cache shortly before it lapses by re-sending the last request (see below). `/cr cache keep on\|off` |
 | `maxIdleMinutes` | 15–480 | 120 | *Stop after*: how long Keep warm holds the cache while you have not come back. It counts from the end of the last turn, and a refresh never resets it (the next turn's end starts it again); while Claude works it has not started. The panel steps through 15, 30, 45 minutes, 1, 1.5, 2, 3 … 8 hours; `/cr cache idle 45m` or `idle 2h` takes any value in range. The five-minute cache stops at 45 minutes whatever is set: past that, refreshing it costs more than one rebuild. A watcher set to keep the cache warm holds it past this, until a minute after its wake. |
 | `minTokens` | 5,000–1,000,000 | 20,000 | Keep warm leaves a smaller context alone (starting it cold costs little), and *Keep policies stable* holds only a cache at least this large. Not in the panel. |
-| `guardModelSwitch` | on / off | on | *Ask before a model switch*: a switch you make that would re-send 100k or more warm cached tokens is confirmed first. `/model` and the terminal's model picker: in Claude Code's own dialog, with its estimate of what it costs. A switch through `set_model` (Desktop's model picker, Remote Control, an IDE), for which Claude Code has no dialog (1.8): at your next message, in Claude Code's question dialog: *Switch back* (Claude Code's own `/model`, then your message, once), *Send anyway*, *Start fresh* (while Context → *Ready to resume* reads Ready) or *Cancel* (the message comes back to the prompt box). A switch you confirmed is not asked about again. Behavior → Models shows it as *Cache protection*. `/cr cache guard on\|off` |
+| `guardModelSwitch` | on / off | on | *Ask before a model switch*: a switch you make that would re-send 100k or more warm cached tokens is confirmed first. `/model` and the terminal's model picker: in Claude Code's own dialog, with its estimate of what it costs. A switch through `set_model` (Desktop's model picker, Remote Control, an IDE), for which Claude Code has no dialog (1.8): at your next message, in Claude Code's question dialog: *Switch back* (Claude Code's own `/model`, then your message, once), *Send anyway*, *Start fresh* (while Context → *Ready to resume* reads Ready) or *Cancel* (the message comes back to the prompt box). A switch you confirmed is not asked about again. Agents → Policy shows it as *Cache protection*. `/cr cache guard on\|off` |
 | `stablePolicies` | on / off | on | *Keep policies stable*: while the cache is warm, a setting you change reaches Claude as a note, and the system prompt keeps the policies it was cached with until the cache lapses or the context starts fresh. Off, every change rewrites the system prompt, which rebuilds the whole cache. `/cr cache stable on\|off` |
-| `coldResume` | on / off | on | *Ask before a cold resume* (Context → **Cold Resume Guard**): before a message is sent into a context whose prompt cache has surely lapsed, Claude Code's question dialog asks first: *Continue full session*, *Start fresh from resume state* (only while Context → *Ready to resume* reads Ready), *Compact first* (compaction reads the context once, then it is smaller), or *Cancel* (the message comes back to the prompt box). Never for a prompt typed while Claude works, never where no one can be asked. |
+| `coldResume` | on / off | on | *Ask before a cold resume* (Context → Cache → **Cold Resume Guard**): before a message is sent into a context whose prompt cache has surely lapsed, Claude Code's question dialog asks first: *Continue full session*, *Start fresh from resume state* (only while Context → *Ready to resume* reads Ready), *Compact first* (compaction reads the context once, then it is smaller), or *Cancel* (the message comes back to the prompt box). Never for a prompt typed while Claude works, never where no one can be asked. |
 | `coldResumeTokens` | 20,000–2,000,000 | 100,000 | *Warn above*: the context, in tokens, from which a cold resume is asked about. The panel steps through 20k, 50k, 100k, 150k, 200k, 300k, 400k, 500k, 750k, 1M, 1.5M and 2M. |
 
 Claude Code reports how many tokens each request read from the cache and wrote to it. From those
@@ -299,7 +299,7 @@ Set with `/cr history on|off` and `/cr history keep <days>`. Not part of a profi
 
 ### Operations (`ops`)
 
-In the panel: **Activity → Operations**. See [ORCHESTRATION.md](ORCHESTRATION.md) for how the
+In the panel: **Run → Operations**. See [ORCHESTRATION.md](ORCHESTRATION.md) for how the
 layer works.
 
 | Setting | Values | Default | Notes |
@@ -321,7 +321,7 @@ Operations → *Run budget* or with `/cr budget`, and is off until you set one:
 
 ### Subagents (`subagents`)
 
-In the panel: **Guardrails**.
+In the panel: **Agents → Policy**.
 
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
@@ -345,7 +345,7 @@ A compact row expands in place (`▸`). Errors are always shown.
 
 ### Machine load (`resources`)
 
-In the panel: **Guardrails**.
+In the panel: **Runtime → Machine**.
 
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
@@ -369,7 +369,7 @@ see [SECURITY.md](../SECURITY.md#what-it-observes) for how they are measured.
 
 ### Permissions (`permissions`)
 
-In the panel: **Guardrails**.
+In the panel: **Security → Permissions**.
 
 Each category is `default` (shown as *Default*: Claude Code decides), `ask` or `deny`. Since 1.8
 every category is Default on a fresh install, in Normal and in Classic: Project Sentinel does not
@@ -411,13 +411,14 @@ installs and updates, above).
 
 ### Display (`ui`)
 
-In the panel: **Setup**.
+In the panel: **Settings → Display**.
 
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
 | `hud` | `band` / `status` / `both` / `off` | `band` | *Status bar*: above the prompt, in Claude Code's status line, both, or hidden |
+| `hudSize` | `compact` / `standard` / `expanded` | `standard` | *Size*: one line (what is happening, the work's count, the context's share); that over the readings; or a line more (the next milestone, the checks, queued work). It never changes by itself |
 | `toasts` | on / off | on | Brief notices on state changes |
-| `liveLoad` | on / off | on | *Live CPU and memory*: machine-wide readings in the status bar and in Guardrails, sampled every `resources.intervalSec` seconds, even with no machine-load limit. Off stops the sampler unless a limit needs it. It is not sampled while the status bar is hidden. |
+| `liveLoad` | on / off | on | *Live CPU and memory*: machine-wide readings in the status bar and in Runtime → Machine, sampled every `resources.intervalSec` seconds, even with no machine-load limit. Off stops the sampler unless a limit needs it. It is not sampled while the status bar is hidden. |
 | `companion` | on / off | off | *Companion*: Kit, a small Claude-orange creature in a lane above the status bar, shows what Claude is doing, in the terminal and on Desktop (VS Code shows its pose, still). A click gets a reaction. `/cr companion on\|off` |
 | `reducedMotion` | on / off | off | *Reduce motion*: still drawings instead of animation (Kit holds one pose for its mood, and the milestone under way on Desktop stops pulsing). `/cr motion off` turns it on. |
 | `openOnStart` | on / off | off | Open the Control Room panel when a session starts. In the terminal it seats from 144 columns. |
@@ -444,7 +445,7 @@ say:
   changed (see [SECURITY.md](../SECURITY.md)). `/cr fresh force` asks before starting from notes it
   could not verify.
 - **The Advisor** (1.8) is Claude Code's own setting, `advisorModel`, which its `/advisor` command
-  saves in your user settings. Behavior → Models → *Advisor* and `/cr advisor [model|off]` set it
+  saves in your user settings. Agents → Policy → *Advisor* and `/cr advisor [model|off]` set it
   only through Claude Code's own `/advisor`, then show what the setting reads back, and whether
   Claude consulted it in this context. Claude Code does not tell a plugin which advisor models
   your account has: the documented ones (Fable, Opus, Sonnet) are offered as unconfirmed until
@@ -461,7 +462,7 @@ Low Resource, Release / QA and Classic (Normal before 1.7.0: Autopilot and Front
 and Classic leave every permission to Claude Code (Default); Frontier Max, Low Resource and
 Release / QA are built on Classic, as they always were, keep the Ask/Deny set, and are described in
 the [README](../README.md#profiles). Custom profiles are saved from
-Setup with a name. Saving a name again replaces that profile, and custom profiles can be
+Settings → Profiles with a name. Saving a name again replaces that profile, and custom profiles can be
 deleted there. `profile` records which profile was applied last. When the current settings differ from it, the
-panel reads "Normal · edited" and Setup lists each change in the panel's own words
+panel reads "Normal · edited" and Settings → Profiles lists each change in the panel's own words
 (`Hand off at  70% › 80%`), with *Back to Normal* and *Keep as a profile*.

@@ -85,11 +85,11 @@ Platform constraints discovered and designed around:
 | Surface element | Mechanism | Terminal | Desktop |
 | --- | --- | --- | --- |
 | **Status bar** (persistent) | `ui.render` `AbovePrompt` band, yields to surveys; or `$.ui.status`. Two lines: what Claude is doing with the plan's five-hour usage (`5H ▂▂▂▂▂▂ 63% · 2h14m`; the run's cost moved to Overview, Context and `/cr status`) and the panel button, then the three lifecycles (Context, Work, Cache) and the checks; graphics as glyphs, SVG on Desktop | ✅ | ✅ |
-| **Agent band** (temporary) | the same band, above the status bar, only while subagents run: a line per agent with its model (at most three, then counted by what they do), each opening Activity → Agents; gone when none run | ✅ | ✅ |
+| **Agent band** (temporary) | the same band, above the status bar, only while subagents run: a line per agent with its model (at most three, then counted by what they do), each opening the Agents section; gone when none run | ✅ | ✅ |
 | **Alert line** (temporary) | the same band, above the status bar, while something needs the person: a handoff due, waiting for background work (Hand off now, Stop & hand off, Keep waiting once stalled or in the wait's last five minutes, Call off) or stuck (the supervisor's ways out), a handoff loop prevented (Recheck, Continue here, Start fresh, Pause Autopilot), a model window changed unexpectedly (Use Claude Code's limit, Switch back, Pause Autopilot), a watcher due, a held message, the budget | ✅ | ✅ |
 | **Kit** (optional) | a row under the status bar: a `Client` surface module in the terminal, a self-animating SVG on Desktop | ✅ | ✅ (SVG) |
 | **Launcher / sidebar** | `Pane` `control-room`: docked beside the transcript in the fullscreen TUI, inline otherwise; placed by Desktop | ✅ | ✅ |
-| **Control Room panel** | the same pane: six sections drawn by the design system (`ui/primitives.tsx`) | ✅ | ✅ (native controls, SVG meters) |
+| **Control Room panel** | the same pane: eight sections drawn by the design system (`ui/primitives.tsx`) | ✅ | ✅ (native controls, SVG meters) |
 | Activity line | `Spinner` `message` rewrite while a turn runs | ✅ | ✅ |
 | Focus View | `ToolUse` / `ToolResult` / `ToolGroup` render hooks | ✅ | ✅ |
 | Alerts | `$.ui.toast`, `$.ui.status` (only on state changes) | ✅ | ✅ |
@@ -273,7 +273,7 @@ computed from settings + live state, in this order (higher wins):
    conversation's model.)
 10. **Focus View** — presentation only; never changes what Claude reads.
 
-Overview shows each system's *effective* state with the reason when it
+The Dashboard shows each system's *effective* state with the reason when it
 differs from its setting (e.g. "Lazy-exit guard ● On  Paused during the handoff").
 The UI's design decisions are recorded in [DESIGN.md](DESIGN.md).
 
@@ -542,7 +542,7 @@ Sentinel does next.
   read, run state restored, the milestone picked up, docs read, work
   resumed; a toast says how it went. Both are pure (`features/handoff.ts`),
   counted from tool calls only, kept in the run record (`lastHandoff`) and
-  shown in Context → *Last handoff*.
+  shown in Run → Handoffs.
 * Keep warm stands down only once the old context is about to be discarded
   (`keepWarmStandDown`): the clear itself (`clearing`) and the fresh context
   resuming. A handoff that is due, under way, waiting for background work or
@@ -612,7 +612,7 @@ Sentinel does next.
   cache) with automatic `prompt.submit` context fallback. `turn.step` only
   observes: every request goes on exactly as Claude Code made it (2.0 removed
   the effort override). Since 1.7.0 the switch no longer turns the lazy-exit guard
-  on (the Frontier Max profile still bundles both). Behavior's *This context*
+  on (the Frontier Max profile still bundles both). Settings → Behavior's *Reached Claude*
   reads the policy ledger (`app/ledger.ts`): whether and how the section
   reached Claude, request by request.
 * **No-Lazy-Exit Guard** — `classic.Stop`: heuristic scoring of the last
@@ -644,7 +644,7 @@ Sentinel does next.
   family is not asked for again this session. Turned on with every kind at
   `agent`, it starts from `SUGGESTED`. A subagent starts a fresh, isolated
   context, so its model never touches the main conversation's cache. Each
-  decision is traced (`agent models: …`) and the latest shown in Behavior →
+  decision is traced (`agent models: …`) and the latest shown in Agents →
   Models.
 * **Model / effort cache guard** (`features/modelGuard.ts`, 1.8), in four
   layers, none enough alone. (1) `classic.PreModelSwitch`: a `/model` or picker
@@ -704,7 +704,7 @@ Sentinel does next.
   or milestones it keeps (its plan, drawn as a track), its answer or failure.
   A workflow's agents, which the list never names, live by those events alone,
   grouped by `workflow.runId`, and end with the run's notification
-  (`<tool-use-id>`). Ended agents show for ten minutes. Activity → Agents
+  (`<tool-use-id>`). Ended agents show for ten minutes. Agents → Now
   (`ui/pane/agents.tsx`, `hierarchyOf`) draws them under their parents; the
   agent band (`bandOf`) draws up to three lines above the status bar, more
   counted by what they do. No percent and no cost per agent: neither is
@@ -722,7 +722,7 @@ Sentinel does next.
   agent, so none is shown, and the view's footer says so.
 * **Focus View** — compact one-line tool rows, hidden results and inline
   diffs by default when on; reveal per Focus toggle, the Activity tab and
-  Activity → Changes (per-file hunks from `structuredPatch`, `<Code format="diff">`).
+  Runtime → Activity → Changes (per-file hunks from `structuredPatch`, `<Code format="diff">`).
   Spinner shows `Working · 27 tools · 6 files changed · tests running`.
 * **Resource Governor** — one sampler process per platform, each a program
   by name with fixed arguments (Windows `typeperf` + `systeminfo` once for the
@@ -757,7 +757,7 @@ Sentinel does next.
   run index, the cache's memory or the Quest log in the store; `migrated.v1`
   proves nothing, it is written at every first load): a fresh install, so the
   new defaults are saved with `defaults: 3`, `onboarding.v1` is written,
-  Overview shows the first-run card until *Got it*, and one toast says what is
+  The Dashboard shows the first-run card until *Got it*, and one toast says what is
   on. No `settings.v1` but earlier use (an install that never changed a
   setting): Classic is saved, so nothing changes. A `settings.v1` without
   `defaults` (saved before 1.7.0): read against Classic (`normalizeSettings`,
@@ -795,7 +795,7 @@ Sentinel does next.
   comes or the window resets) and `absent` (the list stays empty after a
   response: an API key; nothing in the terminal, *Plan usage —* on Desktop).
   Nothing is estimated or stored: a reload reads `usage()` again. Context →
-  Run spells out both windows; cost stays in Overview, Context → Run,
+  Now spells out both windows; cost stays on the Dashboard, in Run,
   `/cr status`, history and the Run Budget.
 * **Milestone evidence** (`features/evidence.ts`, the run record's
   `evidence`) — files edited through Claude's tools (main conversation,
@@ -820,13 +820,13 @@ Sentinel does next.
   which checks to rerun. Never "wrong". The person can accept the files as
   they are (`acceptEvidence`). Stale shows in Run progress, Activity's
   Attention, Context's Last handoff and Ready to resume.
-* **Two levels of navigation** — the six sections stay the first level (the
-  section bar). A section with views of its own (Activity: Summary,
-  Operations, Agents while relevant, Tool calls) draws `subNav`
-  (`ui/primitives.tsx`): a breadcrumb (`Activity › Summary`) over a captioned
-  row (`View  [ Summary ]  Operations  Agents (2)  Tool calls`), the current
-  view bracketed in the section's accent and the others plain and dim; on
-  Desktop the breadcrumb over a bordered group of buttons. Keys `sub:<view>`.
+* **Navigation and what a page reads** (2.0) — `ui/nav.ts` lists the eight
+  sections, their views, and the published models each view draws from; the
+  render hook reads only those. The panel never reads `hud`: `app/panelViews.ts`
+  projects `pane` (where the person is, the settings), `live` (what a request
+  changes) and `glance` (the run's figures), each with times cut to the minute,
+  so a page is drawn again only when something it shows changed. Keys
+  `tab-<section>` and `view:<view>`.
   Tones are semantic (`theme.ts`): `good` verified, `warn` waiting for the
   person or worth a look, `bad` a failure or a blocker, `info` what is under
   way, plain gray the default and the past; the brand's orange only for its
@@ -928,7 +928,7 @@ Sentinel does next.
   once, then `git status --porcelain=v1 --branch` at session start and after
   each turn, at most every 15 s, read-only, with a 10 s timeout;
   `features/git.ts` keeps the branch, ahead and behind, and the counts of
-  changed and untracked files (no paths). Overview's run header and
+  changed and untracked files (no paths). The Dashboard's mission card and
   `/cr status` show it.
 
 ## 8. Failure handling
@@ -1119,7 +1119,7 @@ itself. This section is how it is built.
 validated by `opsOf` on every read, so a hand-edited or older record never breaks a load).
 `app/operations.ts` (`Operations`, `rt.ops`) moves it: the Runtime calls it at each boundary and it
 asks the Runtime for the run, the context and the engine. Its views are `view()` (the `ops` atom,
-Activity → Operations, Overview's card, Context's two cards) and `hud()` (the status bar's slice:
+Run → Operations and Handoffs, Context → Cache) and `hud()` (the status bar's slice:
 review, blocking, queued, due, the holding watcher, sleeping, agents, budget; null while empty, so
 the bar draws nothing of it).
 

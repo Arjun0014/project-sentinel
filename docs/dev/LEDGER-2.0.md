@@ -20,6 +20,10 @@ publish or release without the owner's review. Each line here is done and tested
 | The Cache Change Guard wired: one question per change, staged in the store, applied once at a fresh context (a clear, a compaction, a session that starts fresh) before the first request | `app/changes.ts`, `Runtime.request`, `applyQuietly`, `ui/pane/frame.tsx` (`changeCards`), `/cr change` | `changes.test.ts`, `ui.test.ts` (terminal and desktop) |
 | One gate for the two small model checks (`supervisor.calls`, `perRun`, counted on the run as `run.aux`) | `Runtime.mayAskModel` | `changes.test.ts` |
 | Claude Code's own cache reading kept beside ours (`rt.nativeCache`, `CacheView.native`); tools worth loading early told to a fresh context | `runtime.ts`, `views.ts`, `prompts.ts` | `changes.test.ts` |
+| The panel rebuilt: eight sections and their views, beside the page when wide, cards in two columns | `ui/nav.ts`, `ui/primitives.tsx`, `ui/pane/*` | `ui.test.ts`, `opsui.test.ts` (terminal, desktop, mobile; every view narrow and wide); looked at in `tools/desktop-preview`, dark, not light |
+| Context → Analytics, its charts, an incident from the status bar to its evidence to "seen" | `ui/pane/analytics.tsx`, `ui/charts.tsx` | `analytics.test.ts`, over a synthetic record |
+| The panel reads only what it draws, with no running clock | `app/panelViews.ts`, `app/publisher.ts`, `register.tsx` | `ui.test.ts` (two idle minutes of machine readings publish nothing to it) |
+| The status bar's three sizes, chips that open what they are about; settings search, profile preview, Modules | `ui/hud.tsx`, `ui/pane/settings.tsx`, `ui/settingsIndex.ts` | `ui.test.ts`, `analytics.test.ts` |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Built as pure modules, not wired
@@ -31,16 +35,23 @@ Tested in `foundation.test.ts`; the Runtime does not call them, so they do nothi
   each gets its switch with its feature.
 - `features/extensions.ts`: inventory, choices per project (`STORE_ENTRIES.extensionsPrefix`), packs, recommendations.
 
-`HistoryView` (the `history` atom) and `HudModel.incidents` are published, and no page or chip draws them yet.
-
 ## Not done
 
-- The panel and status bar are still 1.8's, apart from the change question. `CacheView.native`, `HistoryView`,
-  `HudModel.incidents` and `run.aux` are published and no page draws them.
+- **Nothing of the new panel was seen in the Desktop app or a real terminal.** To look at there: the section column and its
+  filled row (`backgroundColor` corners), the pressable status bar cells (`Button` holding a `Box`, only from 2.1.337), the
+  section icons, figures a size larger, charts stretched to their place, the light theme. In the preview a long headline wraps
+  in a narrow status bar (its inner texts carry no `wrap`), worst in the one-line size: check whether the app does it too.
+- The scroll bug: the needless redraws are gone; its cause is not traced (below).
+- No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
+- Security, Extensions and Runtime → Processes are the first version only: permissions; what was used; Claude's own tasks.
+  `PENDING_MODULES` in `ui/pane/settings.tsx` hides the switches of modules with nothing behind them (`security`, `services`,
+  `supervisor`, `notify`): take each out with its feature, and give a new place its entry in `ui/nav.ts`, `ui/pane/frame.tsx`
+  and `ui/settingsIndex.ts`.
 - Never exercised live: the evidence read after a real rebuild (the engine's calls for it were probed one by one, ranged
-  `$.fs.read` excepted: the probe's transcript was not on disk yet). Desktop has not been looked at since 1.8.
+  `$.fs.read` excepted: the probe's transcript was not on disk yet).
 - CI has not run on this branch. `session.load` was not tried interactively; it rejects from a command and outside the
   terminal, and the decision is to stay on `/clear`.
+- The README's pictures are 1.x's, and say so.
 
 Reference files kept for development (git-ignored, `.build/dev2`): `docs` (the public mod declarations, the engine
 interface read in full, the caching docs, the changelog), `evidence/store.json` (the plugin's store right after the
@@ -62,15 +73,14 @@ reproduced yet, so none of this is a proven cause.
   pulled back; dragging the scrollbar takes the same path.
 - The offset is rounded up or down while the engine clamps to `contentRows - bodyRows`, so at the bottom edge the two may
   differ by a row and pull back. A guess from the arithmetic, to be checked.
-- `scroll.offset` is part of the pane's props, so **every row scrolled asks our hook to draw the whole page again**. Today
-  the pane's hook also reads the `hud` atom, whose CPU and memory series change every two seconds, and `pane` carries
-  countdowns, so it redraws while nothing on the page changed.
+- `scroll.offset` is part of the pane's props, so **every row scrolled asks our hook to draw the whole page again**. Until
+  `96b531e` the pane's hook also read the status bar's model, whose load series change every two seconds, and its own model
+  carried the load's words and milliseconds: it was drawn again every two seconds on every page. Each such answer may name an
+  offset the wheel has already left. That is gone; whether it was the cause is not shown.
 - The app does not reset the scroll on a redraw by itself. It does follow the end after a reply with `follow_end`.
 
 Next: in a disposable Desktop chat, trace `ui.scroll` (offset sent, the answer, `bodyRows`, `contentRows`) with a hook that
-only passes it on, scroll at the top, middle and bottom, idle and during a turn. Worth doing whatever the trace says: a page
-reads only the atoms it needs, fast readings live in an atom of their own, countdowns change once a minute, a page's
-height stays steady.
+only passes it on, scroll at the top, middle and bottom, idle and during a turn.
 
 ## What the panel may draw on each engine (probed with `claude plugin test` on both)
 
@@ -81,15 +91,12 @@ height stays steady.
 - Both accept `backgroundColor` (theme key or `#rrggbb`), `hover` on a keyed `Box`, `position: "absolute"`, rounded borders.
 - `on('ui.render', …)` must be a direct statement in `register`: wrapped in a helper, the module does not load.
 
-## The plan for the panel (decided, not started)
+## The panel, as built
 
-`TabId` becomes `dashboard | run | context | agents | runtime | security | extensions | settings`, with one remembered view per
-section. Run: Mission, Operations, Handoffs. Context: Now, Cache, Autopilot, Analytics. Agents: Now, Policy. Runtime: Activity,
-Processes, Services, Machine, Tool log. Security: Overview, Findings, Permissions, Rules, Scans. Extensions: Overview, Skills,
-Servers, Plugins, Tools, Packs. Settings: Behavior, Profiles, Modules, Display, Notifications, About, with a search. Navigation:
-a side column from about 100 columns, one row of names when they fit, else two rows of four (three of three when narrow).
-Controls keep their keys (`ap-enabled`, `fr-on`, …), so most tests only change the section they open. Read the `dataviz`
-skill before writing the charts.
+`ui/nav.ts` is the one list of places: give a new view its models there, its page in `frame.tsx`, its words in the settings
+search. Views still to come: Runtime → Services; Security → Overview, Findings, Rules, Scans; Extensions → Skills, Servers,
+Plugins, Tools, Packs; Settings → Notifications; checkpoints in Run → Handoffs. In a `.tsx` file never name a local `h`: JSX
+compiles to it and the page is then skipped at run time. The type check does not notice; `npm run source` does.
 
 ## Decided
 

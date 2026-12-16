@@ -82,11 +82,11 @@ did not arm, for every message) and `keep warm:`. They are never shown on screen
   counted.
 - **The headline names a milestone being verified:** only when none is in progress. The one in
   progress is the work under way.
-- **CPU and RAM left the status bar:** calm readings stay in the panel (Overview, Guardrails).
+- **CPU and RAM left the status bar:** calm readings stay in the panel (the Dashboard, Runtime → Machine).
   The status bar names them only near a ceiling.
 - **The cost left the status bar** (1.7.0): its cell shows the plan's five-hour usage now (see
   [Five-hour usage](#five-hour-usage-5h)). The run's cost (the whole run's total, which a handoff
-  never resets) is in Overview, `/cr status`, the Run Budget and Context → Run, which also has each
+  never resets) is on the Dashboard, in `/cr status`, the Run Budget and Run → Handoffs, which also has each
   session's own.
 - **The names went from the readings:** below 72 columns the instruments stand alone, and the
   meter and the track shorten before a reading is dropped. Widen the terminal, or close the docked
@@ -123,7 +123,7 @@ reading (`plan usage: five-hour 32%, resets 2026-10-13T09:20:00.000Z`).
 
 | Symptom | Cause and fix |
 | --- | --- |
-| *Verification stale* on a completed milestone (Run progress, Activity → Attention, Context → Last handoff, Ready to resume) | A file the milestone's work changed is different now from when it was verified, and no check of the kinds it had passed (Tests, Type-check, …) has passed since. It says which files and since when, and what to rerun. It never means the milestone is wrong. Fix: rerun those checks (the next comparison, at most a minute after a turn ends, re-baselines it: *re-verified by Tests at 14:05*), or, if the change is fine as it is, **Accept files as they are** in Activity or `/cr evidence accept [n\|all]`. |
+| *Verification stale* on a completed milestone (Run → Mission, Runtime → Activity, Run → Handoffs) | A file the milestone's work changed is different now from when it was verified, and no check of the kinds it had passed (Tests, Type-check, …) has passed since. It says which files and since when, and what to rerun. It never means the milestone is wrong. Fix: rerun those checks (the next comparison, at most a minute after a turn ends, re-baselines it: *re-verified by Tests at 14:05*), or, if the change is fine as it is, **Accept files as they are** in Activity or `/cr evidence accept [n\|all]`. |
 | A later milestone changed the same file and nothing says stale | By design: while the later milestone is under way the earlier one reads *being changed by …* (quiet), and once the latest run of each kind of check the earlier milestone had passes after the change, it is re-baselined. Documentation, and milestones verified with no check, belong to the later milestone once that is completed. |
 | Stale after I only opened or saved a file unchanged | A file whose size and time are unchanged is not even hashed; one saved again unchanged is hashed and its Git blob id is the same, so it stays current. Without Git (`git hash-object` cannot run), size and time stand in, and a save that changes only the time reads as a change (`evidence: git hash-object … size and time stand in`). |
 | A milestone has no evidence | Only files edited through Claude's tools while it was under way (or outputs Claude named in the milestones tool) are its evidence; generated and temporary files and the handoff notes never are. A milestone with no files keeps its checks only. `/cr evidence` lists what each one stood on. |
@@ -135,7 +135,7 @@ reading (`plan usage: five-hour 32%, resets 2026-10-13T09:20:00.000Z`).
 | --- | --- |
 | Setup reads **Classic** after the update; I had Normal | Normal changed in 1.7.0 (Autopilot and Frontier Max on). Your saved Normal kept every value and is now called Classic, so it does not read "edited" against the new Normal. To take the new defaults, pick Normal in Setup (`/cr profile normal`). |
 | Autopilot and Frontier Max are on, and I never turned them on | A fresh install (no settings and no runs in the store) starts on the new Normal. Turn either off in Context / Behavior, or pick **Classic**. |
-| A card *Sentinel is on* at the top of Overview | A fresh install's one-time summary of what is on and where things live. **Got it** dismisses it for good (`onboarding.v1` in the store). An install that was used before never shows it. |
+| A card *Sentinel is on* at the top of the Dashboard | A fresh install's one-time summary of what is on and where things live. **Got it** dismisses it for good (`onboarding.v1` in the store). An install that was used before never shows it. |
 | An install that never changed a setting kept the old behaviour | Settings are saved only when one changes, so its store held runs but no settings: Project Sentinel saved Classic for it rather than treat it as new (`settings: none saved, earlier use found: Classic kept`). |
 | Frontier Max no longer turns the lazy-exit guard on | Since 1.7.0 the switch does only what it says. The Frontier Max profile still sets both; or turn the guard on in Behavior. |
 | My Guardrails changed to Default after the update (1.8) | Guardrails now leave every action to Claude Code by default: Default means Project Sentinel does not override it, and Claude Code's own permission mode and rules decide (not "allow everything"). An install whose permissions were exactly the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push, resets and dangerous commands Deny) under Normal or Classic moved to Default once, with one note (`settings: defaults generation 2 → 3; permissions were the untouched built-in set …`). To have that set back: Setup → **Guarded** (`/cr profile guarded`), or Guardrails → **Use the Guarded set**. |
@@ -259,17 +259,17 @@ Claude Code reports how many tokens each request read from the cache and wrote t
 
 ## Kit, the companion
 
-- **Kit doesn't appear**: it is off by default (Setup → *Companion*, or `/cr companion on`). It
+- **Kit doesn't appear**: it is off by default (Settings → Display → *Companion*, or `/cr companion on`). It
   lives in a lane above the status bar, so not with `/cr hud status`, and not on mobile. VS Code
   shows it still, in its mood's pose.
 - **Kit appeared, then went away**: its drawing failed on this surface, so Project Sentinel left it
   out and the status bar draws without it. `/reload-plugins` tries again; `claude --debug` names
   the reason.
-- **It moves too much**: Setup → *Reduce motion* (or `/cr motion off`) holds it in one pose. On a
+- **It moves too much**: Settings → Display → *Reduce motion* (or `/cr motion off`) holds it in one pose. On a
   busy machine (the processor near its ceiling) it draws two frames a second and stops walking; at
   the processor's limit, one a second. It never freezes: switched on, it moves within a second
   whatever the load (before 1.5.0 it could sit frozen on a machine at its memory ceiling).
-- **It is tired all the time**: the processor is near the ceiling set in Guardrails → Machine load,
+- **It is tired all the time**: the processor is near the ceiling set in Runtime → Machine,
   memory is at its ceiling, or the context is nearly full. Memory only tires it: it never slows it.
 - **It stays on the left / does the same thing over and over** (before 1.5.0): it now plays short
   episodes per mood, picked at random by weight, none repeated straight away, and walks to where it
@@ -286,7 +286,7 @@ Claude Code reports how many tokens each request read from the cache and wrote t
 
 ## Git
 
-The Git line (Overview's run header and `/cr status`) is terminal only: Desktop shows Git beside
+The Git line (the Dashboard's mission card and `/cr status`) is terminal only: Desktop shows Git beside
 the session. It needs a Git repository and `git` on the `PATH`, and it is read at session start and
 after each turn, at most every 15 seconds, so a change you make by hand shows after the next turn.
 
@@ -304,13 +304,13 @@ after each turn, at most every 15 seconds, so a change you make by hand shows af
 | "The fresh context filled up before work began" (waiting for you) | It passed the handoff point and its room while still reading itself in: handing off again would only repeat that. Raise the handoff point, then **Start fresh** or carry on. |
 | *Handoff loop prevented* | The circuit breaker (1.8): after three handoffs into fresh contexts within 30 minutes, or when a fresh context reaches its handoff point within two turns without growing past its room, Autopilot refuses the next handoff and waits; the alert says which. **Recheck** (`/cr autopilot recheck`) watches again, and only this context's own next request decides; **Continue here** carries on in this context; **Start fresh** starts the fresh context from the notes; **Pause Autopilot** (`/cr autopilot pause`) stops handoffs for this session (`/cr autopilot resume`). If it repeats, the handoff point is too low for what each context reads in: raise it. |
 | A fresh context said it was at the old context's size right after a handoff (1.7) | Fixed in 1.8: a new context's size is unknown (`—`) until a request made in it is answered, and a figure from before the boundary is set aside (`context: set aside …`). After a plugin reload the figure is drawn with `~` until a request proves it, and Autopilot does not act on it. |
-| *Model window changed unexpectedly* | The context window Claude Code reports shrank under a model switch (a 1M model reported as 200k) while this context already holds more than the new window's handoff point. Handing off at once would repeat in every fresh context, so Autopilot holds; the alert (above the status bar, and at the top of Overview) names the previous and new window and model. **Use Claude Code's limit** (`/cr window accept`) measures against the new window from now; **Switch back** (`/cr window back`) runs Claude Code's own `/model` to the previous model; **Pause Autopilot** (`/cr window pause`). The hold also lifts by itself once the session is back on the previous model and window. Project Sentinel never forces a 1M window Claude Code does not report. Claude Code 2.1.323 changed its default window for a model it does not know from 200K to 1M; an older bundled engine likely reads Fable 5.2 as 200K. The debug log: `context: window change held …`, with Claude Code's version. Tested with synthetic readings only. |
+| *Model window changed unexpectedly* | The context window Claude Code reports shrank under a model switch (a 1M model reported as 200k) while this context already holds more than the new window's handoff point. Handing off at once would repeat in every fresh context, so Autopilot holds; the alert (above the status bar, and at the top of the Dashboard) names the previous and new window and model. **Use Claude Code's limit** (`/cr window accept`) measures against the new window from now; **Switch back** (`/cr window back`) runs Claude Code's own `/model` to the previous model; **Pause Autopilot** (`/cr window pause`). The hold also lifts by itself once the session is back on the previous model and window. Project Sentinel never forces a 1M window Claude Code does not report. Claude Code 2.1.323 changed its default window for a model it does not know from 200K to 1M; an older bundled engine likely reads Fable 5.2 as 200K. The debug log: `context: window change held …`, with Claude Code's version. Tested with synthetic readings only. |
 | The handoff seems stuck at "Handing off" | Every step moves on when its turn starts or ends. `claude --debug-file <path>` traces each step (`autopilot: … → …`, `turn … started (handoff)`) to see where it stopped. A turn you queued runs first; the `/clear` waits for it. |
 | *Handoff written · waiting for background work* | The handoff turn ended while finite work it left running (a render, a build, a test run) was still in flight, as Claude Code's Stop listed it. The fresh context starts by itself once that work ends (its notification starts a turn, Claude records the result, the notes are checked), or when the wait's limit passes (Context → Autopilot → *Wait for background work*, 20 minutes by default): then the work keeps running and its result reaches the fresh context, which is told. A server or watcher (a Vite preview, a `--watch`) is never waited for (1.7.0). To end the wait now: **Hand off now** (Context or the status bar), type "handoff now", or `/cr handoff now`; **Stop & hand off** or `/cr handoff stop`; **Keep waiting** or `/cr handoff wait 30m`; **Call off** or `/cr handoff cancel`. The debug log says `background: not waited for (…)`, `supervisor: …`, `autopilot: turnComplete · handoff → waiting-background`, then `→ verifying`. |
 | Stuck at "Claude is writing the handoff" after the handoff turn ended (1.6.2) | 1.6.2 counted the turn a background task's notification starts as yours, so a handoff that waited for background work never moved on, `/cr fresh` said *No written handoff is waiting* and `/cr handoff` said *Handing off* without doing anything. Fixed in 1.6.3. A session left in that state by 1.6.2 recovers after the update with `/cr fresh` (or **Start fresh context** in Context): it checks that the notes were written for this handoff and that nothing is in flight, then clears and continues as a handoff would. |
 | `/cr fresh` keeps the context | It says why: finite background work still running (it names it; `/cr fresh now` starts the fresh context anyway and leaves that work running, its result arriving there), `NEXT_SESSION_PROMPT.md` missing, empty or not written since this handoff began (run `/cr handoff`), no notes written in this context and no handoff under way (run `/cr handoff`; since 1.8 notes written in this context are enough), or a handoff already finishing by itself (checking the notes, starting the fresh context). A server alone never keeps it: the fresh context starts and is told the server runs. It never clears a context whose notes it could not verify by itself: `/cr fresh force` asks first (*Start fresh anyway* / *Keep this context*), and clears nothing in a session with no one to ask. |
 | A server I started (Vite, `npm run dev`, `--watch`) and a handoff | Since 1.7.0 a server, watcher, tunnel or log follower is never waited for: the handoff goes on, the server keeps running (Claude Code keeps background work across `/clear`), and the fresh context's first message says it runs, so Claude reuses it instead of starting another. The debug log says `background: not waited for (b7x: a preview server …)`. |
-| Something I typed while the handoff waited was not sent | While a handoff is under way, a short instruction about it is acted on and not sent: "handoff now", "don't wait for the background process", "start the fresh session now", "keep waiting", "stop the server and hand off", "cancel the handoff" (the debug log: `handoff guard: "…" read as "…"`). Any other message, once the handoff is written or being written, is asked about: give it to the fresh context (it waits in the Mission Queue, Activity → Operations, and goes first thing), send it here, or back to the prompt box. A longer sentence of work is never taken for an instruction. |
+| Something I typed while the handoff waited was not sent | While a handoff is under way, a short instruction about it is acted on and not sent: "handoff now", "don't wait for the background process", "start the fresh session now", "keep waiting", "stop the server and hand off", "cancel the handoff" (the debug log: `handoff guard: "…" read as "…"`). Any other message, once the handoff is written or being written, is asked about: give it to the fresh context (it waits in the Mission Queue, Run → Operations, and goes first thing), send it here, or back to the prompt box. A longer sentence of work is never taken for an instruction. |
 | The alert line reads *Handoff: The handoff turn ended without Sentinel seeing it end* (or Context → Autopilot names what holds the handoff, and for how long) | The Handoff Supervisor looks every 30 s at a handoff under way and says what holds it: finite work within its wait, work that outlasted the wait (it goes on by itself), a task nothing recognises (after a minute a small isolated classifier is asked once what it is, from its command and description only), a question waiting for you, or a step whose event never came (each with its ways out). It never moves a step on a timer except at the wait's end, and never under a running turn. The debug log has one `supervisor: <step> for 12m · stalled · …` line per change. |
 | *Last handoff* shows items missing | It counts what it saw in tool calls: *Project docs updated* needs a documentation file edited in the handoff turn, *Validation recorded* a check run in that context, and *Project docs read* a documentation file opened by the fresh context. `○` marks an item that was not needed (no milestones to save, CLAUDE.md left alone). The handoff itself went ahead; the list says what the fresh context may lack. |
 | "Compaction failed: … not available in a headless (-p / SDK) session" (before 1.5.0) | Desktop and other SDK sessions compact only inside a turn, so the *Compact* continuation (and the fallback when `/clear` is refused) stopped there. Autopilot now runs `/compact` as a command in those sessions and carries on when Claude Code has compacted; the debug log says `autopilot: this session compacts only inside a turn: running /compact`. If nothing compacts within ten minutes it waits for you. |
@@ -319,7 +319,7 @@ after each turn, at most every 15 seconds, so a change you make by hand shows af
 
 ## Operations
 
-Activity → Operations, `/cr queue list`, `/cr watchers`, `/cr decisions` and `/cr budget` show
+Run → Operations, `/cr queue list`, `/cr watchers`, `/cr decisions` and `/cr budget` show
 the layer in words; `claude --debug-file <path>` traces each step (`ops: Q-1 queued`, `ops: W-1
 due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
 
@@ -348,13 +348,13 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
 | No Agents view in Activity, or no band above the status bar | Both show only while subagents run (the view also for ten minutes after the last one ended, and while it is open). No percent is shown for an agent unless it keeps its own task list or milestones: then its plan is drawn as a track. |
 | *No subagents in this context*, but Claude Code ran agents (before 1.8), or no subagent shown | Project Sentinel shows an agent only from Claude Code's own evidence: its spawn, Claude Code's agent list, its SubagentStart and SubagentStop hooks (1.8: a row for an agent whose spawn was not seen, such as one begun before a reload), and its own calls. The engine's own forks (compaction, memory) make calls with agent ids and no SubagentStart, so no row is made from calls alone: such loops are counted instead (*No subagent Control Room has a record of, but Claude Code reported calls from 1 loop it cannot name …*), and *No subagents in this context* is said only when nothing at all was seen. What it cannot see: a subagent's context usage (Claude Code reports none per agent; its own compactions are shown), its cost, and whether it stopped on a turn limit (Claude Code's end reasons are an answer, aborted, a refusal or an error). The debug log: `agents: SubagentStart for …`, `agents: a call from loop …`. |
 | Claude says it does not know who stopped an agent | Claude Code tells the conversation that an agent was *stopped by Claude* even when you pressed **Stop**. Since 1.6.2 Claude is told, with its next tool results or your next message, what you did from the Agents panel. |
-| A chip or `/cr watchers` opened Operations, but not at its card | Since 1.6.2 it scrolls to the card once the panel has drawn it, trying again for about two seconds; a card near the end of Operations shows where the panel's end allows. If it stays at the top, `claude --debug-file <path>` says why: `ops: scroll to card-ops-watchers refused (try 1): …` with Claude Code's reason. (`/cr agents` and the agents chip open Activity → Agents since 1.7.0.) |
+| A chip or `/cr watchers` opened Operations, but not at its card | Since 1.6.2 it scrolls to the card once the panel has drawn it, trying again for about two seconds; a card near the end of Operations shows where the panel's end allows. If it stays at the top, `claude --debug-file <path>` says why: `ops: scroll to card-ops-watchers refused (try 1): …` with Claude Code's reason. (`/cr agents` and the agents chip open the Agents section since 1.7.0.) |
 | `/cr queue` opened Operations, but typing went to the prompt box | Before 1.6.2, with the panel already open, the prompt box kept the keyboard and Claude Code refused to focus the field. Now the panel asks for the keyboard first; Claude Code gives it only while the prompt box is empty. The trace says so if it is refused: `ops: focus ops-queue-input refused (try 1): …`. |
 | "Run 41 left open work" | An ended run of this project left watchers, queued work or open decisions. Nothing moves by itself: resume that session to carry it on there, or **Bring them here**. |
 
 ## Permission Policy
 
-- **"Control Room Permission Policy: … is set to Deny"**: change that category in Guardrails →
+- **"Control Room Permission Policy: … is set to Deny"**: change that category in Security →
   Permissions. Deny categories are refused before any dialog, in every permission mode.
 - **A question "Run it / Don't run it" in bypass or auto mode:** a category set to **Ask** asks
   you even where the mode would allow the call: Project Sentinel asks in Claude Code's question
@@ -377,7 +377,7 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
   `top` and `sysctl`. On Linux it reads `/proc`. Policies that block these programs stop the
   readings, and the static policy still applies. On a Windows installed in a language other than
   English, `typeperf` knows its counters by other names and finds none, so the readings stay
-  unavailable there; Guardrails → Machine load shows the reason (`the sampler exited: Error: No
+  unavailable there; Runtime → Machine shows the reason (`the sampler exited: Error: No
   valid counters.` or its translation).
 - **Readings look high:** they are machine-wide totals, including other programs. That is
   intended, because the goal is to keep the machine responsive. Project Sentinel never stops or
@@ -427,7 +427,7 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
   effort change likely rebuilds it, and a rebuild seen on this machine is remembered. Thinking
   settings are not documented either way: they are only traced.
 - **A subagent did not run on the model I set**: the Agent Model Policy is off by default
-  (Behavior → Models, `/cr models on`). A model Claude names in its Agent call is kept, a fork runs
+  (Agents → Policy, `/cr models on`). A model Claude names in its Agent call is kept, a fork runs
   on its parent's model, and a workflow's agents keep the script's. *Fable* applies only once a
   Fable model was seen answering in this session, and a model Claude Code refused for a subagent
   is not asked for again that session: those agents keep their own model. The kind of work is read

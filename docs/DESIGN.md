@@ -16,9 +16,11 @@ This page records the decisions behind the UI, so later changes keep it that way
 3. **Plain words.** "Hands off at 70%", "Watching for early stops", "Memory 91%". No internal
    names, codes or all-caps labels in the UI. The same helpers (`app/views.ts`) give the status
    bar, the panel, the status line and `/cr status` one voice.
-4. **One question per section.** Overview: how is this session doing? Context: when does Claude
-   hand off? Behavior: how does Claude work? Guardrails: what may it do? Activity: how far is the
-   run, and what needs a look? Setup: profiles, display, about.
+4. **One question per section, one home per setting.** Dashboard: what is Claude doing, and what
+   needs me? Run: how far is it, and what is planned? Context: how full is it, what did the cache
+   do, what did it cost? Agents: who else works? Runtime: what happened, what runs? Security: what
+   may Claude do? Extensions: what has it access to? Settings: how does it work? Everywhere else
+   links to a setting's home; it is never set in two places.
 5. **Progressive disclosure.** A system is one switch; its finer settings appear only while it is
    on. A choice shows its value, and its options open in place, each with one line on what it means.
 6. **Direct manipulation.** Every control takes one click or one Enter. There are no popups in the
@@ -77,7 +79,7 @@ says what it does ("Hold Claude to senior-engineer standards") and holds its swi
 nothing in it yet (only an empty-state line: "Claude has not changed any files yet.") draws the
 line alone, aligned with a box's inside, not a box around one line. Live readings are not rows: they are
 fields, a dim label in a fixed column and the reading after it, so a block of them reads as one
-calm table (the top of Overview).
+calm table (Run → Mission).
 
 In the terminal an action row (`[ Hand off now ]`) keeps a blank line above it, so it never sits
 flush under text. A page is at most 80 columns wide: in a wider frame (the frame above the prompt
@@ -105,20 +107,28 @@ padding: `spaced()` joins them with three spaces in the terminal and ` · ` else
 gaps come from boxes (`columnGap`), never from blanks inside a text. A test walks every page and
 the status bar on the `desktop` surface and fails on any text that would trip the rule.
 
-Section accents: Overview orange (`claude`), Context blue (`ide`), Behavior purple (`autoAccept`),
-Guardrails teal (`planMode`), Activity periwinkle (`suggestion`), Setup gray (`inactive`). They mark
-where you are (the tab's underline, a breadcrumb) and nothing else. Until 1.7.0 every card title
-took its section's accent and Overview repeated them on its per-section cards: six hues on one
-page, a rainbow that said nothing about state.
+Section accents (`ACCENT` in `ui/theme.ts`) mark where you are (the section column, the view row) and
+nothing else. Card titles are structure and stay gray.
 
-**Two levels of navigation never look alike.** The section bar is the first: six labels (native
-buttons on Desktop) with the current one's accent underline. A section with several views
-(Activity) has a second level, `subNav`: a breadcrumb in words (`Activity › Summary`) over a
-captioned row (`View  [ Summary ]  Operations  Agents (2)  Tool calls`), the current view bracketed
-in the section's accent and bright, the others dim until focused; on Desktop the breadcrumb over a
-bordered group of the app's buttons, the current one primary. Until 1.7.0 the views were drawn
-with `segmented`, the marks of a setting's choice (`● Summary  ○ Operations`), and read as random
-buttons. A view switch is never a setting's control, and a setting is never drawn as navigation.
+**Two levels of navigation never look alike** (`ui/nav.ts` is the one list of sections and views).
+The first is the eight sections: from 100 columns a column beside the page, with an icon on Desktop;
+below that one row of names when all fit, else equal cells in rows of four (three under 44 columns),
+so nothing moves as the panel narrows. The current one is the page's one primary button on Desktop and
+a filled chip in the terminal; what waits in a section is counted beside its name. The second is
+`subNav`, the section's views on one line after its name in its accent: the current one bracketed in
+the terminal, a gray button on Desktop. Neither is ever drawn with a setting's marks (`● A  ○ B`).
+
+**Two columns of cards** (`twoUp`) from 98 columns of page: each card is built for the width it gets.
+Narrower, they stack in an order given for that, the most telling first.
+
+**The panel stays still while nothing it shows changes.** A page names the models it draws from
+(`needs` in `ui/nav.ts`), and the panel's models carry no running clock (`app/panelViews.ts`): times
+are cut to the minute, the machine's load comes a few times a minute, and only Runtime → Machine reads
+it live. Until 2.0 every section was drawn again at each reading of the machine, every two seconds.
+
+**Charts** (`ui/charts.tsx`) have one scale each, and their figures in words beside them. Three hues
+tell kinds apart (`SERIES`), because no fourth stays apart from them for every kind of color vision;
+amber and red mean what they mean everywhere else. A day nobody recorded is left empty and said to be.
 
 ## Components (`hooks/ui/primitives.tsx`)
 
@@ -131,8 +141,11 @@ buttons. A view switch is never a setting's control, and a setting is never draw
 | `link` | `No limit ›`, goes to the section that owns it | native button | native button |
 | `meterBar` | thin line `━━━━──┃──` with the threshold tick | SVG bar | SVG bar |
 | `spark` | `▁▂▄▆█` | SVG area chart with a dashed ceiling | SVG |
-| `subNav` | a breadcrumb (`Activity › Summary`) over `View  [ Summary ]  Operations  …`, the current view bracketed in the accent, the others dim | the breadcrumb over a bordered group of native buttons, the current one primary | same as Desktop |
-| `navBar` | labels with the section's accent underline under the current one | native buttons in one row with an even gap when all fit; otherwise three equal cells per row, each button centred | same as Desktop |
+| `subNav` | `Run ›  [ Mission ]   Operations   Handoffs` on one line, the current view bracketed in the section's accent, the others dim | the same line, the current view a gray button, the others plain names | same as Desktop |
+| `navBar` | the section names, the current one a filled chip; equal cells in rows of four where one row is too narrow | plain names, the current one a primary button; the same cells | same as Desktop |
+| `sideNav` | the sections in a column beside a wide page, the current one filled with its accent at the edge | the same, each with its icon | same |
+| `twoUp`, `metrics` | cards in two columns where there is room; figures side by side, as many to a row as fit | the same; a figure a size larger where Claude Code draws sizes | same |
+| `dayChart`, `growthChart`, `barList` | block glyphs in rows | SVG | SVG |
 | `workTrack` | a track of milestones, one stop each: `●` done (blue), `◉` the one under way (bold), `○` to come, joined by `─`; scaled past its width, with `4 of 7` beside it. A track of stops, never a filling bar, so it cannot be read as the context meter | SVG circles on a line, the current one pulsing unless *Reduce motion* is on | SVG |
 | `cacheClock` | the prompt cache's state as a status line: a dot emptying as its time runs out (`●` `◕` `◑` `◔` `○`) in blue, and its words beside it | the same glyph, as Context's own status reads (a drawn clock face read as a selected radio button there) | same |
 | `stateLine` | what the run is doing with its state's mark (the status bar's glyph), wrapping, a dim detail line under it | the status bar's 16-pixel icon, set on the first line | same as Desktop |
@@ -202,7 +215,7 @@ name (`✗ Lint failing`, red; not counted again as an issue), calls that need a
 (`▲ 2 issues`), the guard keeping Claude going, a busy machine in the terminal (`▲ RAM 92%`, amber
 near a ceiling, red at it; Desktop has its Machine cell instead), running agents, the Quest log's
 level. The orchestration layer adds four, each only while it has something to say, each a control
-that opens Activity → Operations at its own card (the agents chip too, at Agents): its mark in its tone, then its words as the button's label (Claude
+that opens what it is about: Operations at its own card, the agents, an incident's evidence, Runtime: its mark in its tone, then its words as the button's label (Claude
 Code 2.1.289 takes a button's label only; a button with styled text inside is refused there, and the
 whole status bar with it). `▲ Review 2` (an amber mark: decisions waiting for the person; when one
 blocks the run the headline says it instead), the run budget near or at a limit, `◷ Watcher 1h 42m`
@@ -266,7 +279,7 @@ limit**, **Switch back**, **Pause Autopilot**). None of them while a turn runs, 
 its model, what it is doing in a few words, its own plan's count when it keeps one, for how long:
 `researcher · Sonnet · reading docs · plan 2/4 · 3m`), up to three; past
 three, one line counting them by what they do (`5 agents · 2 reading · 2 editing · 1 checking`).
-Each line is a control that opens Activity → Agents. It is gone the moment no agent runs.
+Each line is a control that opens the Agents section. It is gone the moment no agent runs.
 
 **Quiet grays are theme colors, not dim text.** Terminals draw dim text very differently (one
 draws it as plain gray), and a dim block reads as a slab. The empty part of a graphic and the
@@ -298,11 +311,11 @@ components (`AskUserQuestion`, `UserMessage`, `AssistantMessage`, `ToolUse`, `To
 `ToolGroup`, `ToolProgress`, `CommandOutput`, `Spinner`, `TurnDuration`, `InfoNotice`,
 `SessionMode`, `PromptHint`, `AbovePrompt`, `Pane`) include nothing for it, so a plugin can
 neither hide nor move it. Project Sentinel draws no Git UI on Desktop; its Git line is
-terminal-only (Overview and `/cr status`).
+terminal-only (the Dashboard and `/cr status`).
 
 ## Kit, the companion
 
-Off by default: a status bar is calm first. Turned on (Setup → *Companion*), Kit, a small
+Off by default: a status bar is calm first. Turned on (Settings → Display → *Companion*), Kit, a small
 Claude-orange creature with pointed ears, a tail, a cream belly and big eyes, shows by what it does
 what the headline says in words. It never carries information the bar does not; it is company, not
 a reading.
@@ -365,25 +378,16 @@ click lands where it looks. VS Code, which draws no surface module, shows the mo
 module ever fails to draw, it says so and is left out until the plugin reloads; the status bar
 draws without it.
 
-## Overview
+## Dashboard
 
-Overview reads in the order the eye needs it. What needs the person sits on top (a callout with
-its buttons), and once after a fresh install a short **Sentinel is on** card: Autopilot protecting
-the context at its point, Frontier Max's policy, where Guardrails live, Activity's views, and
-that Work carries across handoffs while Context starts over, each with a way there, until *Got
-it*. Then the run: its number and session, its whole cost and its objective, and in the terminal
-the Git branch with the uncommitted files (`main · 3 uncommitted · 2 ahead`; Desktop shows Git
-itself), and right under it, unboxed, what is happening now (the status bar's headline in full,
-with its state's mark, and a failing check or calls that need a look). An **Operations** card
-only while something is in it (`Review 1` with whether it blocks the run, `Watcher · wakes in 1h
-42m`, `Queued 2`, `Agents 1 active`, the budget), linking to Activity → Operations. Then the three
-lifecycles as cards, in the order they last: **Work** (the track; carries across handoffs),
-**Context** (the meter and Autopilot's switch; starts over at each handoff) and **Cache** (its
-state after a dot that empties as its time runs out, what it holds and Keep warm's switch; starts
-over with each fresh context and lapses when left idle). Each card's footnote says how it starts
-over, which is the one thing that tells the three apart. Then one card per remaining section
-(Behavior, Guardrails, Activity, Setup with the profile). Overview shows only live summaries:
-nothing of the orchestration layer while it is empty.
+The Dashboard reads in the order the eye needs it. What needs the person sits on top: a callout with
+its buttons, then an incident not seen to yet, which stays across contexts until it is, and once after
+a fresh install a short **Sentinel is on** card. Then the **mission** (the run and session, its cost,
+the status bar's headline with its mark, the milestones' track, the one under way and the next), the
+**open items** (failing checks, decisions, a watcher, queued work, agents, the budget) only while there
+are any, the **vital signs** (the context meter against its handoff point, then the figures), what one
+may want to do now, and every **system** with its state. Nothing is set here: each line leads to the
+place its system is set.
 
 ## The prompt cache
 
@@ -466,8 +470,8 @@ Activity is the run in detail, signal before noise. Its summary reads top to bot
    build folders, `.claude`, the handoff notes, anything outside the project) fold into one row. A
    file with no reported diff says `diff unavailable`, never `+0 −0`.
 
-Activity's views are a second level of navigation (`subNav`): *Summary · Operations · Agents ·
-Tool calls*. **Operations** (its label carries a count while something waits for the person) is
+Milestones, checks and the Quest card are in Run → Mission; the turn, Attention and Changes in Runtime
+→ Activity. **Run → Operations** (the section counts what waits for the person) is
 the run over time, leading with what needs the person:
 
 1. Callouts, only while they apply: an ended run of this project that left open work (**Bring them
@@ -489,14 +493,13 @@ the run over time, leading with what needs the person:
    read only. Then the form: *Waiting for*, *Wake* (`in 2h`, `at 14:00`, or **In 30m** · **1h** ·
    **2h** · **4h**; an ambiguous time offers both readings), *Resume* (Smart, Keep warm, Fresh); the
    switches; the footnote that watchers live in Claude Code's process.
-5. **Agents**: one line leading to Activity → Agents, its own view while agents run or ran in the
-   last ten minutes: the main conversation first, then each agent under its parent (a workflow's
+The **Agents** section, Now: the main conversation first, then each agent under its parent (a workflow's
    under its run) with its type, model, status and elapsed time, what it is doing now (its latest
    call, and when it last acted), its calls, its own plan as a work track when it keeps a task list
    or milestones (never a percent made up from time or calls), its result or failure, **Stop** and
    **Message** only where Claude Code takes them. An agent shows from its spawn (*starting* until
    Claude Code lists it); one missing from the list for a moment keeps its status. *What Claude may
-   start ›* goes to Guardrails, whose Subagents card links back. Since 1.8 an agent whose spawn was
+   start ›* goes to Agents → Policy, which links back. Since 1.8 an agent whose spawn was
    not seen shows from Claude Code's SubagentStart, a row carries the effort its requests went
    with and its own compactions, and a finished subagent this session saw end offers **Resume**
    (a message Claude Code resumes it with; never a workflow's agent, a fork or a teammate). *No
@@ -513,9 +516,9 @@ A status bar chip, `/cr agents` and `/cr decisions` open Operations at their car
 top once the panel has drawn it; `/cr queue` and `/cr watch` alone focus the field to type in.
 An empty card is one line; a row's details open in place; every form field is one line.
 
-Every tool call, newest first, is the last view (*Tool calls*).
+Every tool call, newest first, is Runtime → Tool log.
 
-Context draws the run's sessions as columns, each its peak context against the handoff line, once
+Run → Handoffs draws the run's sessions as columns, each its peak context against the handoff line, once
 a run has two or more: the sawtooth of a long run, at a glance.
 
 ## Answer styles
@@ -543,7 +546,7 @@ effort where the model takes one; it never switches the model. *Reached Claude i
 read from the requests themselves (the policy ledger), never from what Claude says; a model with
 no effort setting is said so.
 
-Behavior's **Models** card (1.8) answers one question: which model does what? It leads with the
+The **Models** card (1.8) answers one question: which model does what? It leads with the
 main conversation, shown and never switched: *Main conversation* is Claude Code's (chosen with
 `/model`), and *Cache protection* says whether a switch over 100k or more warm cached tokens is
 asked about, as a link to Context, where that setting lives. Then the Agent Model Policy's switch
@@ -554,7 +557,7 @@ debugging and security on Opus; general on the agent's own), and a picker per ki
 in place: *Agent's own*, *Session model*, *Haiku*, *Sonnet*, *Opus*, and *Fable* once the session
 has seen it answer. *Per agent* lists overrides by agent type, and *Latest agent* says what the
 policy did last. The footnote says why: a prompt cache belongs to one model, and a subagent's
-fresh context costs the main cache nothing. Overview carries one row, *Agent models*.
+fresh context costs the main cache nothing. It is in Agents → Policy.
 
 The card ends with the **Advisor** row: the setting as Claude Code reads it back, never what was
 asked, and whether Claude consulted it in this context (subagents' calls counted apart). Claude
@@ -562,9 +565,9 @@ Code does not tell a plugin which advisor models an account has, so the document
 offered with the hint *if this account has it: Claude Code says if not* until `/advisor`'s own reply
 names this account's; with no `/advisor` in the session the row reads *Not available*.
 
-## Guardrails
+## Permissions
 
-Guardrails say what Project Sentinel adds to Claude Code's own permissions, and by default that is
+Security → Permissions (Guardrails until 2.0) says what Project Sentinel adds to Claude Code's own permissions, and by default that is
 nothing (1.8). Each category's row says its value in words: *Claude Code decides (its permission
 mode and rules)* for Default; for Ask or Deny what it does, then *Project Sentinel adds this on top
 of Claude Code*, as the row's quiet subtitle. Until 1.8 a value that differed from the default was
@@ -576,10 +579,10 @@ and that shell commands are matched by pattern: it narrows what Claude does, it 
 
 ## Moving around
 
-The section bar sits at the top of the pane, which scrolls as one. Choosing a section starts the
-new page at its top, and every page ends with a quiet `↑ Sections` that brings the bar back. A
-section's views sit right under the bar, as the second level (see Hierarchy and rhythm); Tab walks
-the section bar, then the views, then the page's controls. The
+The sections sit at the top of the pane (beside the page when it is wide), which scrolls as one.
+Choosing a section or a view starts the new page at its top, a section opens again at the view it was
+left at, and every page ends with a quiet `↑ Sections`. Nothing else ever moves the scroll. Tab walks
+the sections, then the views, then the page's controls. The
 mod API has no pinned region inside a pane; drawing one over the scroll position would fight the
 engine's own scrolling and keyboard focus, so it is not done.
 

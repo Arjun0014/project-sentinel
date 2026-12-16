@@ -18,8 +18,23 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 - **A handoff never compacts by itself.** When the fresh context cannot be started, Autopilot keeps this one, with its run
   and notes, and waits. *If clearing fails, compact* is off in the defaults and every stock profile; an install on a stock
   profile is moved once and told, and a profile the person saved keeps what they saved.
+- **The panel has eight sections**: Dashboard, Run, Context, Agents, Runtime, Security, Extensions, Settings (it had six:
+  Overview, Context, Behavior, Guardrails, Activity, Setup). Every setting has one home and the rest links to it. A wide panel
+  sets the sections beside the page and its cards in two columns. Controls keep their keys.
+- **The panel is drawn again only when something it shows changed.** It was drawn again at every reading of the machine,
+  every two seconds, whichever page was open. (Whether that is why the wheel sometimes pulls back on Desktop is not proven.)
+- The turn's strip tells three kinds of work apart (look, change, run) in colors that stay apart for every kind of color
+  vision; a failed call is taller as well as red.
 
 ### Added
+
+- **Context → Analytics**: incidents with their evidence until they are seen, figures, how each context grew, what each day
+  held, why the cache was rebuilt, what Project Sentinel itself cost, for this context, the run, the project or all time.
+  Retention, an export and a deletion that asks first. An incident also shows on the status bar and the Dashboard.
+- The status bar in three sizes (Settings → Display): one line, standard, expanded. Its chips open what they are about.
+- A search over every setting; a profile's changes shown before it is applied; Settings → Modules, with what each optional
+  part costs and what stops when it is off.
+- `/cr open <section> [view]`.
 
 - **A costly cache rebuild is explained from evidence.** When the conversation writes 20k cached tokens or more again,
   Project Sentinel reads what this machine recorded of it: Claude Code's own comparison, its record of the two requests,
@@ -32,14 +47,13 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 - **Analytics & History.** Counts per context, run, project and for all time, on this machine only. A context's first
   request is an initialization, never a rebuild; each request is counted once; sessions open at once add up. What was never
   recorded is said to be unavailable. `/cr history [context|run|project|all]`, `export`, `forget`, `keep <days>`, `on|off`.
-  The panel's pages for it are not built yet.
 - A reload or a resume that costs the cache is now seen: the first request after it is compared with the one before.
 - **A setting that would rewrite a large warm cache asks first.** One question for the whole change (a profile is one
   change): at the next fresh context (recommended, it costs nothing there), now, or cancel. What costs nothing applies at
   once, and nothing that restricts is ever held back. What waits survives a reload and a restart, is checked again at the
   boundary and applied once, before the first request. `/cr change [later|now|cancel]`.
 - Claude Code's own reading of the cache is kept beside Project Sentinel's (Claude Code 2.1.333 or newer). It informs that
-  question and never reaches Keep warm. The panel does not show it yet.
+  question, shows in Context → Cache, and never reaches Keep warm.
 - A limit on Project Sentinel's own small model requests (an unclear early stop, an unrecognised background task): they can
   be turned off, and a run makes at most 24 of them, counted across handoffs. Past that, rules decide.
 - After a handoff, Claude is told which tools rebuilt the cache here when loaded late, so it loads them first if the work
@@ -47,12 +61,15 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 
 ### Added (developers)
 
+- `ui/nav.ts` (sections, views, and the models each view reads), `ui/charts.tsx`, `ui/settingsIndex.ts`, `app/panelViews.ts`
+  (the panel's models, with no running clock). The panel no longer reads the status bar's model.
 - `app/historian.ts` (the one writer of history and incidents), `app/historyCommands.ts`, and `updateStore` in
   `app/persist.ts` (compare-and-set where the engine has it).
 - `app/changes.ts`: every control, profile and `/cr` setting that touches what Claude is sent goes through
   `Runtime.request`; `Runtime.update` is for changes that cost the cache nothing. `Runtime.mayAskModel` is the one gate in
   front of small model requests.
-- `core/modules.ts`, `features/extensions.ts`, and the settings for every 2.0 module: tested, not yet shown.
+- `core/modules.ts` (shown in Settings → Modules), `features/extensions.ts` and the settings for the modules to come: tested,
+  not yet shown.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md): which engine calls were seen working on 2.1.348 and 2.1.289, and how a newer
   event is used without stopping the plugin from loading on the older one.
 - `core/migrations.ts`: settings from older versions are brought forward in one pure step.
