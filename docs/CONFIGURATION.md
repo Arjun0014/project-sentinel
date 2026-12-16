@@ -26,7 +26,7 @@ for 1.7.0; absent before 1.7.0, read as 1). At the first load after an update:
 
 | What the store holds | What happens |
 | --- | --- |
-| no `settings.v1`, and nothing else of Project Sentinel's (no run, run counter, cache memory or Quest log) | a fresh install: the defaults are saved (Normal, so the panel never reads "Normal · edited"), the first-run card shows in Overview until *Got it*, and one toast says what is on |
+| no `settings.v1`, and nothing else of Project Sentinel's (no run, run counter, cache memory or Quest log) | a fresh install: the defaults are saved (Normal, so the panel never reads "Normal · edited"), the first-run card shows on the Dashboard until *Got it*, and one toast says what is on |
 | no `settings.v1`, but runs, a run counter, cache memory or a Quest log | an install used before that never changed a setting (settings are saved only when one changes): **Classic** is saved, so its behaviour is unchanged and no card shows |
 | `settings.v1` without a `defaults` marker (saved before 1.7.0) | every value is kept, read against Classic so a group an older version never saved is not switched on by the new defaults; a profile named Normal is relabelled **Classic** (the values were Normal's before 1.7.0, so it does not read "edited" against the new Normal); then the Guardrails step in the next row |
 | `settings.v1` with a marker below 3 (saved by 1.7.0, or the row above) | Guardrails, once: only permissions exactly equal to the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push and resets, and dangerous commands Deny) under Normal or Classic move to Default, and one note says so (*Guardrails now leave every action to Claude Code's own permissions (Default). Your earlier built-in Ask/Deny set is the Guarded profile (Settings → Profiles), if you want it back.*). A value you changed, a stricter profile (Frontier Max, Low Resource, Release / QA) and custom profiles are kept as they are. Then marker 3 is saved |
@@ -187,7 +187,7 @@ In the panel: **Settings → Behavior**.
 
 Run progress is counted from Claude's task list: TodoWrite or the Task tools where Claude Code
 offers them, else Project Sentinel's `milestones` tool. Where a task list exists, nothing is added
-and Behavior reads *Automatic*. Off, Claude is offered no tool and no progress is shown.
+and Settings → Behavior reads *Automatic*. Off, Claude is offered no tool and no progress is shown.
 Switched on mid-session, the tool is offered at once. Switched off mid-session, the policy goes
 and Claude is told; a tool already offered stays until the session ends, and answers that
 tracking is off. Progress is milestones done of the total Claude listed, never an estimate, and
@@ -214,7 +214,7 @@ A style governs Claude's messages only, never code, commands, file contents or c
 built-in profiles use Standard. Changed mid-session, Claude is told at its next request.
 
 When you have chosen one of Claude Code's own output styles (`/config`), that style is in charge:
-Project Sentinel adds no answer-style rules, and Behavior reads *Paused* until you set it back to
+Project Sentinel adds no answer-style rules, and Settings → Behavior reads *Paused* until you set it back to
 Default.
 
 **Quest log XP.** Only outcomes Project Sentinel counts itself earn XP: a milestone Claude marked done

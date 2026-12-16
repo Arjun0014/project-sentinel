@@ -190,6 +190,12 @@ Work                       Context · hands off at 70%    Cache              Mac
 ●━●━◉─○─○─○  2 of 10       ▬▬▬▬▬▬▬▬▬┃▬▬▬  24%             ◔ warm · 345k      CPU ▮ 34%  RAM ▮ 85%      ▂▂▂ 63% · 2h14m
 ```
 
+**Its height** is the size the person chose (one line, the two above, or a third line with what comes next, the checks and, in
+the terminal, the machine) and does not change by itself. Claude Code gives the bar a number of rows (`maxRows`: three beside a
+floating panel in a terminal of 46) and scrolls a taller one, so in the terminal the bar leaves out, in this order, Kit, the top
+edge, the third line, the agents and the readings; never the headline or what needs the person. A detail that would be cut to a few
+letters is left out whole.
+
 **The headline** says what the run is doing in words a person would use, with a mark for its
 state (`app/headline.ts`), so it never says one thing while another is true:
 
@@ -588,6 +594,12 @@ raises its voice. The footnote's actions set every category at once: **All to De
 decides)** and **Use the Guarded set** (Project Sentinel's Ask/Deny set before 1.8), each shown only
 while it would change something. The footnote says what Default means (not "allow everything"),
 and that shell commands are matched by pattern: it narrows what Claude does, it is not a sandbox.
+
+## Fields and lists
+
+- A button that shows a field gives it the keyboard (`Runtime.focusField`): a click alone leaves the keys with the prompt box.
+- A sentence that would be the same on every row belongs under the card, once. A row says only what is its own.
+- What happened is said once: a rebuild's title is its cause, the line under it what changed and what would avoid it.
 
 ## Moving around
 

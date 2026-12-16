@@ -530,7 +530,15 @@ Sentinel does next.
 
 * Threshold: exact tokens or % of the live window, against this context's
   proven size (Context epochs, above); clamped below Claude
-  Code's own auto-compact threshold (warned in the UI).
+  Code's own auto-compact threshold (every place then names the point in force
+  and says why).
+* **That point moves** (2.0): it is saved per model, starts over at a clear,
+  and Claude Code raises a conversation's own. `refreshFill` reads it (a local
+  summary) with a context's first answer, after a change of model, once a minute
+  from nine tenths of the handoff point (`isCompactPointDue`), at each step while
+  a handoff is announced, and at that turn's end before it begins. A step over
+  the point waits for a read that is due or under way; a raised point calls off
+  what has not begun (`dropPending`).
 * **Room for a fresh context** (`handoffPoint`, `roomOf`). A context after
   a handoff or a clear is *orienting* until it starts working: Project Sentinel
   sees it record its milestones or task list, edit a file or start an agent,

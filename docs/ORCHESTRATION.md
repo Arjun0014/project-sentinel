@@ -16,7 +16,7 @@ How Project Sentinel orchestrates a long run over time: work queued for later, d
 leaves for the person, runs parked until a result is due, the cost of coming back to a cold cache,
 the agents actually running, and an optional budget. This page is the design record of that layer:
 what each part is, where it lives, what it may do by itself and what it never does. The UI decisions
-are summarised in [DESIGN.md](DESIGN.md#operations), the mechanisms in
+are summarised in [DESIGN.md](DESIGN.md#activity), the mechanisms in
 [ARCHITECTURE.md](ARCHITECTURE.md#10-the-orchestration-layer).
 
 ## One layer, not seven features
@@ -368,9 +368,8 @@ agents that take messages) and, since 1.8, **Resume** (the same delivery to a fi
 which Claude Code resumes from its transcript: offered for one this session saw end, never for a
 workflow's agent, a fork or a teammate), only where Claude Code accepts them; its refusal is shown
 as it words it. No percent complete made up from time or calls, no cost per agent (Claude Code reports none), no
-invented status. The view is in Activity's second row only while agents run or ran in the last ten
-minutes; Operations keeps one line leading to it, as do the agents chip, `/cr agents` and
-Agents → Policy. After a reload the ledger is kept (`$.state`) and the list read again; an agent first
+invented status. The page is Agents → Now; a finished agent stays there for ten
+minutes, and the agents chip, the band's lines and `/cr agents` lead to it. After a reload the ledger is kept (`$.state`) and the list read again; an agent first
 seen in the list after a reload shows with its start not known. Agents → Policy says what Claude may
 start; Agents shows what runs.
 

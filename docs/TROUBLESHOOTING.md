@@ -134,26 +134,26 @@ reading (`plan usage: five-hour 32%, resets 2026-10-13T09:20:00.000Z`).
 
 | Symptom | Cause and fix |
 | --- | --- |
-| Setup reads **Classic** after the update; I had Normal | Normal changed in 1.7.0 (Autopilot and Frontier Max on). Your saved Normal kept every value and is now called Classic, so it does not read "edited" against the new Normal. To take the new defaults, pick Normal in Setup (`/cr profile normal`). |
-| Autopilot and Frontier Max are on, and I never turned them on | A fresh install (no settings and no runs in the store) starts on the new Normal. Turn either off in Context / Behavior, or pick **Classic**. |
+| The profile reads **Classic** after the update; I had Normal | Normal changed in 1.7.0 (Autopilot and Frontier Max on). Your saved Normal kept every value and is now called Classic, so it does not read "edited" against the new Normal. To take the new defaults, pick Normal in Settings → Profiles (`/cr profile normal`). |
+| Autopilot and Frontier Max are on, and I never turned them on | A fresh install (no settings and no runs in the store) starts on the new Normal. Turn Autopilot off in Context → Autopilot and Frontier Max in Settings → Behavior, or pick **Classic** (Settings → Profiles). |
 | A card *Sentinel is on* at the top of the Dashboard | A fresh install's one-time summary of what is on and where things live. **Got it** dismisses it for good (`onboarding.v1` in the store). An install that was used before never shows it. |
 | An install that never changed a setting kept the old behaviour | Settings are saved only when one changes, so its store held runs but no settings: Project Sentinel saved Classic for it rather than treat it as new (`settings: none saved, earlier use found: Classic kept`). |
-| Frontier Max no longer turns the lazy-exit guard on | Since 1.7.0 the switch does only what it says. The Frontier Max profile still sets both; or turn the guard on in Behavior. |
-| My Guardrails changed to Default after the update (1.8) | Guardrails now leave every action to Claude Code by default: Default means Project Sentinel does not override it, and Claude Code's own permission mode and rules decide (not "allow everything"). An install whose permissions were exactly the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push, resets and dangerous commands Deny) under Normal or Classic moved to Default once, with one note (`settings: defaults generation 2 → 3; permissions were the untouched built-in set …`). To have that set back: Setup → **Guarded** (`/cr profile guarded`), or Guardrails → **Use the Guarded set**. |
+| Frontier Max no longer turns the lazy-exit guard on | Since 1.7.0 the switch does only what it says. The Frontier Max profile still sets both; or turn the guard on in Settings → Behavior. |
+| My Guardrails changed to Default after the update (1.8) | Guardrails now leave every action to Claude Code by default: Default means Project Sentinel does not override it, and Claude Code's own permission mode and rules decide (not "allow everything"). An install whose permissions were exactly the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push, resets and dangerous commands Deny) under Normal or Classic moved to Default once, with one note (`settings: defaults generation 2 → 3; permissions were the untouched built-in set …`). To have that set back: Settings → Profiles → **Guarded** (`/cr profile guarded`), or Security → Permissions → **Use the Guarded set**. |
 | My Guardrails did not change after the update (1.8) | Only the untouched built-in set moved. A value you changed, a stricter profile (Frontier Max, Low Resource and Release / QA keep the Ask/Deny set) and custom profiles are kept (`settings: … permissions kept as they were`). Guardrails → **All to Default (Claude Code decides)**, or pick Normal. |
-| Ask and Deny are no longer amber in Guardrails (1.8) | A stricter choice is yours, not a problem: it reads *Project Sentinel adds this on top of Claude Code*, quietly. |
+| Ask and Deny are no longer amber (1.8) | A stricter choice is yours, not a problem: it says what it does *on top of Claude Code*, quietly. |
 | I want to go back from 2.0 to 1.8 | It works over the same store: your threshold, Keep warm, permissions and profile stay, and so do runs and history. **Turn Frontier Max off first, or set its effort in 1.8's Behavior page at once**: 2.0 keeps no effort for it, and 1.8 then uses its own default, `max`, on every request. The switches 2.0 added (Security, Modules, notifications) are dropped at the first change you save in 1.8. |
 | My permissions were not changed to Default (1.7.0) | 1.7.0 kept the Ask/Deny set on purpose. Since 1.8 a fresh install starts on Default (see the rows above). |
 
 ## Answer styles and the Quest log
 
 - **Claude doesn't write in the chosen style:** one of Claude Code's own output styles (`/config`)
-  is in charge, and Behavior reads *Paused*. Set it back to Default. A change mid-session reaches
+  is in charge, and Settings → Behavior reads *Paused*. Set it back to Default. A change mid-session reaches
   Claude at its next request.
 - **No XP:** XP is earned only while the Quest log style is chosen, and only for outcomes Control
   Room can count: a milestone done (Claude must keep a task list), a check passing, a finished plan,
   a verified handoff. Each milestone pays once per run, and a check's first pass once per turn.
-- **Claude names points or levels:** it is asked not to. The numbers in Activity and the status bar
+- **Claude names points or levels:** it is asked not to. The numbers in Run → Mission and the status bar
   are Project Sentinel's own.
 
 ## The prompt cache
@@ -347,7 +347,7 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
 | An agent has no Stop or Message | Claude Code's `TaskStop` and `SendMessage` take background agents and teammates only; a foreground agent ends with its turn, and a workflow's agents end with their run. Since 1.6.2 a reload of the plugin keeps what the session saw of its agents (before, a running background agent lost both after a reload). **Resume** (1.8) shows only for a finished subagent this session saw end: Claude Code resumes it from its transcript when it is sent a message; never for a workflow's agent, a fork or a teammate. |
 | Claude Code shows agents running, but Project Sentinel said none (before 1.7.0) | Project Sentinel used to show only what Claude Code's agent list named, read before a spawn and polled only once it already showed a running agent: a foreground agent stayed invisible until its call returned, and a workflow's agents (which the list never names) never showed. Since 1.7.0 an agent shows from its spawn (*starting* until listed), the list is read every 2 s from any spawn while one is alive, and a workflow's agents are followed through their own calls. The debug log has `agents: <id> started (<type>: <description>…)` per spawn. |
 | An agent reads *no longer listed* | Claude Code's list stopped naming it for three looks over six seconds without Project Sentinel seeing it end. A brief gap keeps the last status; one that lasts reads so rather than inventing an end. |
-| No Agents view in Activity, or no band above the status bar | Both show only while subagents run (the view also for ten minutes after the last one ended, and while it is open). No percent is shown for an agent unless it keeps its own task list or milestones: then its plan is drawn as a track. |
+| No band above the status bar, or an agent gone from Agents → Now | The band shows only while subagents run; a finished agent stays under *Earlier* for ten minutes. No percent is shown for an agent unless it keeps its own task list or milestones: then its plan is drawn as a track. |
 | *No subagents in this context*, but Claude Code ran agents (before 1.8), or no subagent shown | Project Sentinel shows an agent only from Claude Code's own evidence: its spawn, Claude Code's agent list, its SubagentStart and SubagentStop hooks (1.8: a row for an agent whose spawn was not seen, such as one begun before a reload), and its own calls. The engine's own forks (compaction, memory) make calls with agent ids and no SubagentStart, so no row is made from calls alone: such loops are counted instead (*No subagent Control Room has a record of, but Claude Code reported calls from 1 loop it cannot name …*), and *No subagents in this context* is said only when nothing at all was seen. What it cannot see: a subagent's context usage (Claude Code reports none per agent; its own compactions are shown), its cost, and whether it stopped on a turn limit (Claude Code's end reasons are an answer, aborted, a refusal or an error). The debug log: `agents: SubagentStart for …`, `agents: a call from loop …`. |
 | Claude says it does not know who stopped an agent | Claude Code tells the conversation that an agent was *stopped by Claude* even when you pressed **Stop**. Since 1.6.2 Claude is told, with its next tool results or your next message, what you did from the Agents panel. |
 | A chip or `/cr watchers` opened Operations, but not at its card | Since 1.6.2 it scrolls to the card once the panel has drawn it, trying again for about two seconds; a card near the end of Operations shows where the panel's end allows. If it stays at the top, `claude --debug-file <path>` says why: `ops: scroll to card-ops-watchers refused (try 1): …` with Claude Code's reason. (`/cr agents` and the agents chip open the Agents section since 1.7.0.) |
@@ -484,7 +484,7 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
 
 ## Focus view
 
-It changes presentation only. Press `▸` on a row to expand it, or see everything in Activity
+It changes presentation only. Press `▸` on a row to expand it, or see everything in Runtime → Tool log
 (the summary, or *Tool calls*). `/cr focus off` restores Claude Code's own rows.
 
 ## Activity
