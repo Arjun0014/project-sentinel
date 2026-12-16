@@ -3,6 +3,11 @@
 Project Sentinel sits beside someone's work, all day. It has to be glanceable, quiet and obvious.
 This page records the decisions behind the UI, so later changes keep it that way.
 
+**There are two presentation systems over the same models** (the owner's decision of 16 December 2026). The *terminal's* is compact,
+calm and drawn in characters; everything on this page is about it unless a paragraph says otherwise. *Claude Desktop's* is its own:
+vibrant, layered glass with section colors and drawn figures ([Desktop: Sentinel Glass](#desktop-sentinel-glass)). They share every model,
+action, word helper and control key, never their drawing: a change of looks on one side does not touch the other.
+
 ## Principles
 
 1. **Calm by default.** Show what is happening, not every switch. The status bar carries the run
@@ -23,11 +28,13 @@ This page records the decisions behind the UI, so later changes keep it that way
    links to a setting's home; it is never set in two places.
 5. **Progressive disclosure.** A system is one switch; its finer settings appear only while it is
    on. A choice shows its value, and its options open in place, each with one line on what it means.
+   On Desktop routine guidance is not on the page at all: it waits behind an information mark.
+   Warnings, costs, errors and consequences are always in sight.
 6. **Direct manipulation.** Every control takes one click or one Enter. There are no popups in the
    terminal: Claude Code's terminal Select cannot be picked or closed with the pointer, so choices
    open in place instead.
-7. **Same tree, native look.** One element tree per view. The design system draws it natively on
-   each surface.
+7. **Same models, a look for each surface.** A view's facts and actions are worked out once. The terminal, VS Code and
+   the phones draw one tree natively; Desktop draws its own from the same facts.
 8. **Counted, never guessed.** Progress is milestones done of the total Claude listed, cost is
    what Claude Code reports, a check passed when its command did. A fact that cannot be known (a
    background command's outcome, a diff no tool reported) says so in words. A figure derived from
@@ -50,6 +57,47 @@ This page records the decisions behind the UI, so later changes keep it that way
    mode and rules decide; it never means "allow everything". A stricter choice (Ask, Deny, the
    Guarded profile) is the person's, said as what Project Sentinel adds on top, in plain text: a
    choice, not a problem, so never amber.
+
+## Desktop: Sentinel Glass
+
+Used on Claude Desktop from Claude Code 2.1.337 (`caps.card`). An older engine refuses a whole drawing for one prop it does not know, so
+below that version, in VS Code and on the phones the panel keeps the plain native look described further down. The pilot is the frame
+(header, sections, views), the Dashboard and Run → Operations; the other pages keep the plain cards, on the same ground, until the owner
+approves the pilot.
+
+**Rules**
+
+1. **Color says where you are.** Each section has one hue (Dashboard violet, Run coral, Context sky, Agents purple, Runtime amber,
+   Security mint, Extensions pink, Settings steel): its icon, the light on the ground, the tint of its glass. State keeps its own words and
+   marks: green, amber and red are never the only sign of anything.
+2. **Glass is light, not gray.** A surface is a tinted, see-through fill over a lit ground, a brighter edge at the top left, and a glow
+   in its hue. No gray box with a gray line around it.
+3. **One loud thing.** A page has at most one primary (coral) button: what one would most likely do next. The others are quiet glass.
+4. **Figures are drawn.** A share of something is a dial or a bar with its limit marked, its number large and its unit small.
+5. **A page is full or it is short, never half empty.** Wide: the run across the top, then tiles, then columns of equal height. Narrow: the
+   same order in one column. A card with nothing in it says so in a line and stays small.
+6. **Guidance waits.** A routine explanation sits behind an information mark: it shows while the pointer rests on it, and a press (or Enter)
+   opens it in place, for the keyboard, touch and screen readers. What costs tokens, refuses, deletes or went wrong is never behind one.
+7. **The person's appearance is theirs.** Nothing sets the session's theme (`$.theme.set` changes the whole app and stands alone). The panel
+   draws its own ground, and follows the theme in force: see the ink below.
+8. **Still unless it lives.** The only motion is a pulse on what is under way, gone with *Reduce motion* and when nothing runs.
+
+**How it is drawn** (`ui/desk/`; read from the app's renderer, measured in Chrome)
+
+- *The layer.* A `Box` has no gradient and one radius, so glass is an `Svg`. An absolute `Box` on all four edges, a row that stretches its
+  children, holds an `Svg` wider than any pane (`width={4096}`): the app limits an image to its box's width and the row stretches its
+  height, so the drawing fills the card exactly, whatever its size. The drawing has no `viewBox`: its units are pixels, its shapes are in
+  percent, and what belongs at the right edge sits in a nested `<svg x="100%">`.
+- *Above the layer.* In CSS an absolute box paints over what is not positioned, wherever it comes in the tree. The app positions a `Box`
+  that has an absolute child, so the content beside a layer holds an empty one (`raised`).
+- *The ink.* The app gives each `Svg` the text's color. Every color is worked out from it (`oklch(from currentColor …)`): the same drawing is
+  night glass under light text and frosted glass under dark text. Text keeps theme keys. Nothing asks which theme is on.
+- *Pressable things* are a plain `Button` around a `Box`, so the drawing is ours and the focus ring, the keyboard and the press are the app's.
+  Such a `Button` may hold nothing absolute: its layer is beside it, under it.
+- *Information marks* open upward, inside their own card's width: what comes later in the tree paints over what came before, and the pane
+  clips what leaves it.
+- *Wide fields.* The app draws a one-line field as wide as a browser's default, whatever its place; one of two lines or more takes the whole row.
+- A drawing's source is kept short (a card's under 1 KB): the app asks for the page again at each row scrolled.
 
 ## Hierarchy and rhythm
 
