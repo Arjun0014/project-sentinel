@@ -92,8 +92,9 @@ export function healthOf(f: HealthFacts): Check[] {
     {
       id: 'runState',
       label: 'Run state saved',
-      state: !f.hasPlan ? 'none' : f.isPlanUpdated ? 'ok' : 'missing',
-      detail: !f.hasPlan ? 'No milestones in this run' : f.isPlanUpdated ? 'Milestones sent again' : 'Milestones not updated',
+      // Every milestone settled already: the run has it, and there is nothing to send again.
+      state: !f.hasPlan ? 'none' : f.isPlanUpdated ? 'ok' : f.isPlanSettled ? 'none' : 'missing',
+      detail: !f.hasPlan ? 'No milestones in this run' : f.isPlanUpdated ? 'Milestones sent again' : f.isPlanSettled ? 'Every milestone settled before' : 'Milestones not updated',
     },
     {
       id: 'milestone',
@@ -205,6 +206,8 @@ export function continuityOf(f: ContinuityFacts, handoff: HandoffRecord): Check[
   } else {
     milestone = { id: 'milestone', label: 'Milestone picked up', state: 'missing', detail: short(`Not resumed: ${handoff.currentSubject ?? 'the milestone'}`) }
   }
+  // A finished list carries over by itself: there is nothing for the fresh context to take up again.
+  const wasAllDone = handoff.total > 0 && handoff.done >= handoff.total
   return [
     {
       id: 'notesRead',
@@ -215,8 +218,8 @@ export function continuityOf(f: ContinuityFacts, handoff: HandoffRecord): Check[
     {
       id: 'runState',
       label: 'Run state restored',
-      state: handoff.total === 0 ? 'none' : f.isPlanUpdated ? 'ok' : 'missing',
-      detail: handoff.total === 0 ? 'No milestones to restore' : f.isPlanUpdated ? `${f.done} of ${f.tasks.length} milestones` : 'Milestones not recorded yet',
+      state: handoff.total === 0 ? 'none' : f.isPlanUpdated ? 'ok' : wasAllDone ? 'none' : 'missing',
+      detail: handoff.total === 0 ? 'No milestones to restore' : f.isPlanUpdated ? `${f.done} of ${f.tasks.length} milestones` : wasAllDone ? 'Every milestone was done' : 'Milestones not recorded yet',
     },
     milestone,
     {

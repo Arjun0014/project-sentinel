@@ -508,7 +508,9 @@ describe('resume: health and the preview', () => {
 
   test("a failed pickup by the last handoff's fresh context counts until the notes are written again", () => {
     const failed = { items: [{ id: 'notesRead', state: 'missing' as const }], at: 55 * MIN }
-    expect(resumeHealthOf(resumeInput({ continuity: failed })).problems).toEqual(["The last handoff's fresh context did not pick up its notes or its run state"])
+    expect(resumeHealthOf(resumeInput({ continuity: failed })).problems).toEqual(["The last handoff's fresh context did not pick up its notes"])
+    const both = { items: [...failed.items, { id: 'runState', state: 'missing' as const }], at: 55 * MIN }
+    expect(resumeHealthOf(resumeInput({ continuity: both })).problems).toEqual(["The last handoff's fresh context did not pick up its notes or its run state"])
     expect(resumeHealthOf(resumeInput({ continuity: failed, notes: { size: 4000, mtimeMs: 56 * MIN } })).isHealthy).toBe(true)
   })
 

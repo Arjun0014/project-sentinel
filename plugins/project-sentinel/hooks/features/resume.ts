@@ -57,7 +57,8 @@ export function resumeHealthOf(i: ResumeInput): ResumeHealth {
   // The last fresh context did not pick up its notes or its run state, and nothing was written since.
   const failed = i.continuity?.items.filter(c => (c.id === 'notesRead' || c.id === 'runState') && c.state === 'missing') ?? []
   if (failed.length > 0 && i.continuity !== null && (i.notes === null || i.notes === undefined || i.notes.mtimeMs < i.continuity.at)) {
-    problems.push("The last handoff's fresh context did not pick up its notes or its run state")
+    const what = failed.map(c => (c.id === 'notesRead' ? 'its notes' : 'its run state')).join(' or ')
+    problems.push(`The last handoff's fresh context did not pick up ${what}`)
   }
   return { isHealthy: problems.length === 0, problems }
 }

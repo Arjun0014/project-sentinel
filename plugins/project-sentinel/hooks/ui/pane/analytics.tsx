@@ -292,7 +292,7 @@ function overheadCard(kit: Kit, hist: HistoryView): RenderElement {
         { key: 'hooks', label: 'Per event', value: t.hookCalls === 0 ? G.none : `${(t.hookMs / t.hookCalls).toFixed(1)} ms`, sub: `${fmt.tokens(t.hookCalls)} events` },
         { key: 'calls', label: 'Model checks', value: String(t.auxCalls), sub: 'small model' },
         { key: 'refreshes', label: 'Keep warm', value: String(t.refreshes), sub: t.refreshes === 0 ? 'no refresh' : `${t.refreshHits} read the cache` },
-        { key: 'notes', label: 'Notes to Claude', value: String(t.notes), sub: `${fmt.tokens(t.noteChars)} characters` },
+        { key: 'notes', label: 'Notes added', value: String(t.notes), sub: `${fmt.tokens(t.noteChars)} characters` },
         t.loadSamples === 0 ? null : { key: 'machine', label: 'Machine, mean', value: `${Math.round(t.cpuSum / t.loadSamples)}% CPU`, sub: `${Math.round(t.ramSum / t.loadSamples)}% memory` },
       ]),
     ],
@@ -348,9 +348,7 @@ function keepCard(kit: Kit, hist: HistoryView): RenderElement {
 export function analyticsPage(kit: Kit, pane: PaneShell, hist: HistoryView | undefined): RenderElement {
   const { Box } = kit.ui
   if (hist === undefined) return note(kit, 'Loading…', 'analytics-loading')
-  const a = pane.settings.autopilot
-  const window = hist.contexts.find(c => c.window !== null)?.window ?? null
-  const threshold = !a.enabled ? null : a.thresholdMode === 'tokens' ? a.thresholdTokens : window === null ? null : (window * a.thresholdPercent) / 100
+  const threshold = hist.handoffAt
   const isWide = hist.scope === 'project' || hist.scope === 'all'
   return (
     <Box flexDirection="column">

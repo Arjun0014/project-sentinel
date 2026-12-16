@@ -227,6 +227,9 @@ describe('the integrated chaos test of 2.0', () => {
     // The history counts three contexts and the one rebuild; a context's first write is none.
     const history = unpackProject(kept.store[`${STORE_ENTRIES.historyPrefix}${projectKey('/work')}`])
     expect(history?.total.c).toMatchObject({ contexts: 3, handoffs: 2, compactions: 0 })
+    // What Project Sentinel gave the two fresh contexts is counted as its own cost.
+    expect(history?.total.c.notes).toBeGreaterThanOrEqual(2)
+    expect(history?.total.c.noteChars).toBeGreaterThanOrEqual(second.length + third.length)
     // The journal tells it in order, once each.
     const titles = rt.journal.list().map(e => e.title)
     expect(titles.filter(t => t.startsWith('GitHub token'))).toHaveLength(1)

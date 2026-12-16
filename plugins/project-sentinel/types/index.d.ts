@@ -1574,6 +1574,8 @@ export type HistoryContextRow = {
 
 export type HistoryView = {
   isOn: boolean
+  /** Where this context hands off, in tokens; null with Autopilot off or the window unknown. */
+  handoffAt: number | null
   keepDays: number
   scope: HistoryScope
   /** Days shown in the charts of Project and All time. */

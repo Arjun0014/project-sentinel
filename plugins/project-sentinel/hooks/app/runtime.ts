@@ -1413,6 +1413,7 @@ export class Runtime {
   takeFreshContext(): string | null {
     const text = this.freshContext
     this.freshContext = null
+    if (text !== null) this.historian.add({ notes: 1, noteChars: text.length })
     return text
   }
 
@@ -1509,6 +1510,7 @@ export class Runtime {
     this.memoText = null
     // A fresh context has no cache to protect: the next request is compared with nothing.
     this.models.lastMain = null
+    this.compactReadAt = null
     this.advisor = { ...this.advisor, uses: 0, agentUses: 0, lastUsedAt: null }
     this.models.confirmedSwitch = null
     this.publisher.forgetPublished()
@@ -1726,11 +1728,27 @@ export class Runtime {
     this.noteNativeCache(usage)
     this.applyUsage(usage)
     this.notePlanUsage(usage.rateLimits, isAfterAnswer)
-    if (withSummary) {
-      this.noteFill(usage.context.breakdown)
-      const at = usage.context.breakdown?.autoCompactThreshold
-      this.autoCompactAt = usage.context.breakdown?.isAutoCompactEnabled === false ? undefined : at
-    }
+    if (withSummary) this.noteBreakdown(usage.context.breakdown)
+  }
+
+  /** What Claude Code's own summary says: what every request carries, and where it would compact by itself. */
+  private noteBreakdown(breakdown: SessionUsage['context']['breakdown']): void {
+    this.noteFill(breakdown)
+    if (breakdown === undefined || breakdown === null) return
+    this.compactReadAt = this.clock()
+    const at = breakdown.isAutoCompactEnabled === false ? undefined : breakdown.autoCompactThreshold
+    if (at === this.autoCompactAt) return
+    this.trace(`context: Claude Code compacts by itself at ${at === undefined ? 'no point' : fmt.tokens(at)} (was ${this.autoCompactAt === undefined ? 'unknown' : fmt.tokens(this.autoCompactAt)})`)
+    this.autoCompactAt = at
+    this.configureAutopilot()
+    this.publisher.mark('hud', 'pane')
+  }
+
+  /** When Claude Code's auto-compact point was last read (or asked for); null: not in this context, or not for this model. */
+  private compactReadAt: number | null = null
+
+  private isCompactPointDue(tokens: number): boolean {
+    return this.settings.autopilot.enabled && Autopilot.isCompactPointDue({ readAt: this.compactReadAt, now: this.clock(), tokens, threshold: this.autopilot.threshold })
   }
 
   /** Claude Code's estimate of what each request carries besides the conversation. */
@@ -1745,8 +1763,9 @@ export class Runtime {
 
   /** That estimate, read once in a context after its first answer, and when a page that shows it opens. It is local and costs nothing. */
   async refreshFill(): Promise<void> {
+    this.compactReadAt = this.clock()
     const usage = await this.host?.usageSummary().catch(() => null)
-    if (usage !== null && usage !== undefined) this.noteFill(usage.context.breakdown)
+    if (usage !== null && usage !== undefined) this.noteBreakdown(usage.context.breakdown)
   }
 
   /** Claude Code's own word on the prompt cache, where it gives one: read only, beside the figures derived here. */
@@ -1945,6 +1964,15 @@ export class Runtime {
       return
     }
     this.heldTraced = ''
+    // Over the handoff point, as far as a reading that may be old says: Claude Code's compaction point is read again first.
+    if (this.autopilot.state === 'armed' && tokens >= (this.autopilot.threshold ?? Number.POSITIVE_INFINITY) && this.isCompactPointDue(tokens)) {
+      const session = this.sessionId
+      void this.refreshFill().then(() => {
+        // The turn's own end looks again; another context has nothing to do with this size.
+        if (this.sessionId === session && this.turn.isRunning === isInTurn) this.autopilotContext(tokens, isInTurn, this.clock())
+      })
+      return
+    }
     this.stepAutopilot({ kind: 'context', tokens, window: this.usage.window, isInTurn, now, epoch: this.epochFacts() })
   }
 
@@ -3183,6 +3211,8 @@ export class Runtime {
       void this.refreshFill()
       // What is offered, once in a context: the suggestions and Automatic rest on it. Skipped where nothing is suggested.
       if (this.settings.extensions.smart !== 'manual') void this.extensions.refresh()
+    } else if (tokens < (this.autopilot.threshold ?? 0) && this.isCompactPointDue(tokens)) {
+      void this.refreshFill()
     }
     this.showUsage()
     if (this.run !== null) this.run = Chain.measure(this.run, { tokens, window: this.usage.window, costUsd: undefined }, Date.now())
@@ -3907,6 +3937,8 @@ export class Runtime {
     const last = this.models.lastMain
     this.models.lastMain = { model, effort, at: now }
     if (last === null) return
+    // Claude Code keeps the size it compacts at per model.
+    if (last.model !== model) this.compactReadAt = null
     const cache = this.cache.state
     const verdict = ModelGuard.requestChange({
       last,

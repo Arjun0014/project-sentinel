@@ -151,6 +151,17 @@ describe('this turn and now', () => {
     expect(lines).toEqual(['Changed 2 files · 1 in code, 1 in tests', 'Ran tests twice, passing after a fix', 'Read 2 files · 1 search', '1 failure recovered', 'Finished 1 milestone'])
   })
 
+  test('a turn of plain commands did something: they are counted, apart from the checks (seen live in 2.0: “no tools used” after one)', () => {
+    const t = turnOf([
+      { tool: 'Bash', input: { command: 'git status' }, status: 'ok' },
+      { tool: 'Bash', input: { command: 'node build.mjs' }, status: 'ok' },
+    ])
+    const of = (items: readonly ActivityItem[]) => turnSummaryOf({ items, changed: [], groupOf: p => groupOf(p, ctx), validation: [], attention: [], milestonesDone: 0 })
+    expect(of(t.items)).toEqual(['Ran 2 commands'])
+    const u = turnOf([{ tool: 'Read', input: { file_path: `${ROOT}/src/a.ts` }, status: 'ok' }, { tool: 'Bash', input: { command: 'git log -1' }, status: 'ok' }])
+    expect(of(u.items)).toEqual(['Read 1 file · 1 command'])
+  })
+
   test('now: a running check, else the milestone in Claude’s words, else the running call, else thinking', () => {
     const plan = fromTodoWrite(emptyPlan(), [{ content: 'Optimise the population simulation', status: 'in_progress', activeForm: 'Optimising population simulation' }], 1, 1)
     const t = new ActivityTracker()

@@ -369,6 +369,19 @@ export function resolveThreshold(input: {
   return { threshold, isClamped }
 }
 
+/**
+ * Whether Claude Code's auto-compact point should be read again before it is relied on. It moves: each context starts
+ * from the window saved for the model, and Claude Code raises a conversation's own when what every request carries fills
+ * most of it. Read once at load it went stale, so a handoff came far too early or Claude Code compacted first. The read
+ * is local; it is done in a context's first minutes, and then only as the context nears the point.
+ */
+export function isCompactPointDue(i: { readAt: number | null; now: number; tokens: number; threshold: number | null }): boolean {
+  if (i.threshold === null || i.threshold <= 0) return false
+  if (i.readAt === null) return true
+  const share = i.tokens / i.threshold
+  return i.now - i.readAt >= (share >= 0.9 ? 60_000 : share >= 0.5 ? 600_000 : Number.POSITIVE_INFINITY)
+}
+
 const BUSY: readonly AutopilotState[] = ['requested', 'handoff', 'waiting-background', 'verifying', 'clearing', 'compacting', 'resuming']
 
 /** States in which the autopilot wants Claude to stop rather than continue. */

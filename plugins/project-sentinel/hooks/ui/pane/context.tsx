@@ -77,6 +77,12 @@ function planCard(kit: Kit, g: GlanceModel): RenderElement {
   })
 }
 
+const setAt = (s: PaneShell['settings']['autopilot']): string => (s.thresholdMode === 'percent' ? `${s.thresholdPercent}%` : fmt.tokens(s.thresholdTokens))
+
+/** Why the handoff comes before the point that was set, and what moves it. */
+const clampWords = (s: PaneShell['settings']['autopilot'], compactsAt: number): string =>
+  `You set ${setAt(s)}, but Claude Code would compact this conversation by itself at ${fmt.tokens(compactsAt)}, so the handoff comes before that. Claude Code’s /autocompact moves its point.`
+
 /** The state in words, the meter with its threshold, the numbers under it: the same on Now and on Autopilot. */
 function sizeBlock(kit: Kit, pane: PaneShell, live: LiveModel, g: GlanceModel): RenderElement {
   const { Box, Text } = kit.ui
@@ -105,7 +111,7 @@ function sizeBlock(kit: Kit, pane: PaneShell, live: LiveModel, g: GlanceModel): 
         left: a.tokens === null ? 'Waiting for the first response' : `${fmt.tokens(a.tokens)}${a.window === null ? '' : ` of ${fmt.tokens(a.window)}`} tokens used`,
         right: s.enabled && a.threshold !== null ? `hands off at ${fmt.tokens(a.threshold)}` : undefined,
       })}
-      {a.isClamped && a.autoCompactAt !== null ? <Text dimColor wrap="wrap">{`Kept below Claude Code's own compaction point (${fmt.tokens(a.autoCompactAt)}).`}</Text> : null}
+      {a.isClamped && a.autoCompactAt !== null ? <Text dimColor wrap="wrap">{clampWords(s, a.autoCompactAt)}</Text> : null}
       {a.lastError === null ? null : (
         <Text color="warning" wrap="wrap">
           {a.lastError}
@@ -216,7 +222,7 @@ export function autopilotPage(kit: Kit, pane: PaneShell, live: LiveModel | undef
   const a = live.autopilot
   const s = pane.settings.autopilot
   const u = kit.actions.update
-  const at = s.thresholdMode === 'percent' ? `${s.thresholdPercent}%` : fmt.tokens(s.thresholdTokens)
+  const at = a.isClamped && a.threshold !== null ? fmt.tokens(a.threshold) : setAt(s)
   const threshold =
     s.thresholdMode === 'percent'
       ? stepper(kit, {
@@ -303,7 +309,7 @@ export function autopilotPage(kit: Kit, pane: PaneShell, live: LiveModel | undef
             label: 'Hand off before the context fills up',
             control: switchControl(k, { key: 'ap-enabled', isOn: s.enabled, onPress: () => u(d => void (d.autopilot.enabled = !d.autopilot.enabled)) }),
           }),
-          s.enabled && row(k, { key: 'ap-threshold', label: 'Hand off at', subtitle: s.thresholdMode === 'percent' ? 'Of the context window' : 'Tokens in the context', control: threshold }),
+          s.enabled && row(k, { key: 'ap-threshold', label: 'Hand off at', subtitle: a.isClamped && a.threshold !== null ? `In this conversation at ${fmt.tokens(a.threshold)}, before Claude Code compacts` : s.thresholdMode === 'percent' ? 'Of the context window' : 'Tokens in the context', control: threshold }),
           s.enabled &&
             row(k, {
               key: 'ap-mode',

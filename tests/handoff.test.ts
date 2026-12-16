@@ -138,6 +138,16 @@ describe('handoff health', () => {
     expect(continuityToast(lazy)).toContain('0 of 5: handoff notes read, run state restored')
   })
 
+  test('a run whose every milestone was done hands nothing back: not sending the list again is no failure (seen live in 2.0)', () => {
+    const settled = { ...facts, isPlanUpdated: false, current: null, isPlanSettled: true }
+    expect(healthOf(settled).find(c => c.id === 'runState')).toMatchObject({ state: 'none', detail: 'Every milestone settled before' })
+    const all = continuityOf({ ...picked, isPlanUpdated: false }, record({ currentKey: null, done: 3, total: 3 }))
+    expect(all.filter(c => c.state === 'missing')).toEqual([])
+    expect(all.find(c => c.id === 'runState')).toMatchObject({ state: 'none', detail: 'Every milestone was done' })
+    // One still open: the fresh context has to say where it stands.
+    expect(continuityOf({ ...picked, isPlanUpdated: false }, record({ currentKey: null, done: 2, total: 3 })).find(c => c.id === 'runState')?.state).toBe('missing')
+  })
+
   test('a stored record is validated: anything malformed reads as none', () => {
     const stored = JSON.parse(JSON.stringify(record({ continuity: continuityOf(picked, record()) })))
     expect(handoffRecordOf(stored)).toEqual(stored)

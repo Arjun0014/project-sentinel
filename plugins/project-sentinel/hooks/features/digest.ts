@@ -187,6 +187,9 @@ export function turnSummaryOf(input: {
     const n = input.items.filter(i => i.kind === kind).length
     if (n > 0) looked.push(`${n} ${n === 1 ? one : many}`)
   }
+  // Checks are said above; every other command is said as one, or a turn of commands alone would read as no work at all.
+  const commands = input.items.filter(i => i.kind === 'shell' && i.validation === null).length
+  if (commands > 0) looked.push(looked.length === 0 ? `Ran ${plural(commands, 'command')}` : plural(commands, 'command'))
   if (looked.length > 0) lines.push(looked.join(' · '))
   const failed = input.attention.filter(a => a.kind === 'failed')
   const fixed = failed.filter(a => a.state === 'recovered').length

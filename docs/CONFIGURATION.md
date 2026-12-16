@@ -72,7 +72,13 @@ In the panel: **Context**.
 
 The effective threshold is capped at 97% of the window. It is also kept below Claude Code's own
 auto-compact point (minus 5% of the window), so the handoff runs before Claude Code would
-compact. The Context section says when this clamp applies.
+compact. Claude Code is moving that point to near 400k tokens on most models with a 1M window, so a
+threshold of 70% may take effect at about 317k: Context and the status bar show the point in force and
+say why, and Claude Code's own `/autocompact` sets how large a conversation may grow. The point can
+change while Claude Code runs (a fresh context starts from the size saved for its model, and Claude
+Code raises a conversation's own when what every request carries fills most of it), so Project
+Sentinel reads it again in each context, after a change of model, and before it acts on it (2.0;
+until then it was read once, at load).
 
 The threshold is measured against this context's own size (1.8): after a handoff or a `/clear` the
 size is unknown until a request made in the new context is answered (a compaction or a resume

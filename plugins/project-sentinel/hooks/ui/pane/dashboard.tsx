@@ -206,7 +206,8 @@ function vitalsCard(kit: Kit, g: GlanceModel): RenderElement {
       pair(k, {
         key: 'ctx-under',
         left: g.autopilot.isOn ? g.autopilot.text : 'Autopilot is off',
-        right: g.autopilot.isOn && ctx.threshold !== null ? `at ${fmt.tokens(ctx.threshold)} tokens` : undefined,
+        // In tokens, unless the words on the left name them already.
+        right: g.autopilot.isOn && ctx.threshold !== null && !g.autopilot.text.includes(fmt.tokens(ctx.threshold)) ? `at ${fmt.tokens(ctx.threshold)} tokens` : undefined,
       }),
       metrics(k, 'vital-figures', list),
       five.kind === 'limited' ? listItem(k, { key: 'plan-limit', glyph: G.warn, tone: 'bad', text: planWords(five, true) ?? '', detail: planDetail(g.plan, k.now) }) : null,

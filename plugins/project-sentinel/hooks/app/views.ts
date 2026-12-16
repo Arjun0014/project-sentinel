@@ -95,9 +95,10 @@ const LEVEL_NAME: Record<string, string> = { off: 'Off', low: 'Low', medium: 'Me
  */
 const awaitingTone = (rt: Runtime): Tone => (rt.autopilot.lastError === null ? 'warn' : 'bad')
 
-/** "70%" or "700k": the threshold as the person set it. */
+/** "70%" or "700k": the threshold as the person set it, or the one in force where Claude Code would compact before that. */
 export function thresholdText(rt: Runtime): string {
   const a = rt.settings.autopilot
+  if (rt.autopilot.isClamped && rt.autopilot.threshold !== null) return fmt.tokens(rt.autopilot.threshold)
   return a.thresholdMode === 'percent' ? `${a.thresholdPercent}%` : fmt.tokens(rt.autopilot.threshold ?? a.thresholdTokens)
 }
 
@@ -507,7 +508,7 @@ function hudActivityOf(rt: Runtime, now: number): HudModel['activity'] {
   const [first, second] = lines.map((line, i) => (i === 0 && line.startsWith('Changed ') ? (line.split(' · ')[0] ?? line) : line))
   return {
     state: 'done',
-    text: first === undefined ? 'Replied, no tools used' : second === undefined ? first : `${first} · ${second}`,
+    text: first === undefined ? (items.length === 0 ? 'Replied, no tools used' : `Used ${fmt.plural(items.length, 'tool')}`) : second === undefined ? first : `${first} · ${second}`,
     source: 'summary',
     milestone,
     runningMs: null,
@@ -780,6 +781,7 @@ export function historyOf(rt: Runtime): HistoryView {
     selected: ui.selected === null ? null : (h.incidents.find(i => i.id === ui.selected) ?? null),
     costlyTools: History.costlyLoads(h.loads).map(name => ({ name, loads: h.loads[name]!.loads, rebuilt: h.loads[name]!.rebuilt })),
     confirming: ui.confirming,
+    handoffAt: rt.settings.autopilot.enabled ? handoffPoint(rt.autopilot) : null,
     exported: ui.exported,
   }
 }
@@ -790,7 +792,7 @@ function firstRunOf(rt: Runtime): PaneModel['firstRun'] {
   if (o === null || o.dismissedAt !== null) return null
   const s = rt.settings
   const a = s.autopilot
-  const at = a.thresholdMode === 'percent' ? `${a.thresholdPercent}%` : fmt.tokens(a.thresholdTokens)
+  const at = thresholdText(rt)
   const asks = PERMISSION_CATEGORIES.filter(c => s.permissions[c] === 'ask').length
   const denies = PERMISSION_CATEGORIES.filter(c => s.permissions[c] === 'deny').length
   return {
