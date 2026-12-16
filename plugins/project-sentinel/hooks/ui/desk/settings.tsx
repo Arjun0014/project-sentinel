@@ -75,12 +75,17 @@ export function glassProfiles(kit: Kit, pane: PaneShell): RenderElement {
   return (
     <Box key="profiles-page" flexDirection="column" gap="sm">
       {card(kit, { key: 'profiles', title: 'Profile', footer: 'A profile sets everything at once. Change anything afterwards and the profile shows as edited.', rows: grid })}
-      {twoUp(
-        kit,
-        'profiles-cards',
-        k => [previewCard(k, pane)],
-        k => [changesCard(k, pane)],
-      )}
+      {/* One of the two alone takes the row: never half a row with nothing beside it. */}
+      {previewCard(kit, pane) === null
+        ? changesCard(kit, pane)
+        : changesCard(kit, pane) === null
+          ? previewCard(kit, pane)
+          : twoUp(
+              kit,
+              'profiles-cards',
+              k => [previewCard(k, pane)],
+              k => [changesCard(k, pane)],
+            )}
     </Box>
   )
 }

@@ -86,7 +86,10 @@ export function resumePreviewOf(i: ResumeInput): ResumeView {
       : current.status === 'waiting'
         ? `Check ${current.detail ?? current.subject}, then continue`
         : current.status === 'blocked'
-          ? `Get ${current.detail ?? 'what blocks it'} from you, then continue`
+          ? // Claude says what blocks it in its own words ("needs the API key", "your answer"): quoted, never built into a sentence.
+            current.detail === null
+            ? 'Settle with you what blocks it'
+            : `Settle with you what blocks it: ${current.detail}`
           : (current.activeForm ?? current.subject)
   return {
     isHealthy: health.isHealthy,

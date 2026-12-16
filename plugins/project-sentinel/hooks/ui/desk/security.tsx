@@ -68,7 +68,7 @@ export function glassSecurity(kit: Kit, v: SecurityView | undefined): RenderElem
         key: 'security',
         section: 'security',
         hue,
-        figure: { element: art(kit, figures.beacon('security', hue, v.isOn, px), px, px), px },
+        figure: { element: art(kit, figures.beacon(hue === 'red' || hue === 'amber' ? 'breach' : 'security', hue, v.isOn, px), px, px), px },
         head: k => {
           const { Text } = glassUi(k)
           return [

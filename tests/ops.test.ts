@@ -522,6 +522,10 @@ describe('resume: health and the preview', () => {
     expect(previewLine(p)).toBe("Claude restores run 41's 3 milestones (1 done; now: Build it), reads NEXT_SESSION_PROMPT.md, README.md, 2 queued items, 1 open decision")
     const waiting = resumePreviewOf(resumeInput({ tasks: [{ subject: 'Run S-002', status: 'waiting', detail: 'the S-002 score' }] }))
     expect(waiting).toMatchObject({ current: 'Waiting for the S-002 score', next: 'Check the S-002 score, then continue' })
+    // What blocks it is in Claude's own words, a noun or a verb: quoted, so the line reads either way.
+    const blocked = (detail: string | null) => resumePreviewOf(resumeInput({ tasks: [{ subject: 'Deploy', status: 'blocked', detail }] })).next
+    expect(blocked('needs the API key')).toBe('Settle with you what blocks it: needs the API key')
+    expect(blocked(null)).toBe('Settle with you what blocks it')
     const done = resumePreviewOf(resumeInput({ tasks: [{ subject: 'All', status: 'completed', detail: null }] }))
     expect(done.next).toBe('Every milestone is done: check the work and wrap up')
   })
