@@ -8,8 +8,8 @@ published or released**; the manifests still say 1.8.0. Specification: [PROJECT_
 2.0 is built, and everything that can be checked without the Desktop app or a paid model has been. Four things are open, and each
 needs the owner:
 
-1. **The Desktop app.** Nothing of the new panel has been seen there, and the wheel that pulls back is not traced. The app loads a
-   test build only from the owner's own settings file, so this waits for an answer (D-1 in the Decision Inbox).
+1. **The Desktop app.** The owner has now looked at it there: the structure and the functions are good, **the visual design is not
+   approved**, and the wheel still pulls back at times. The redesign and its order: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
 2. **CI.** It has not run on this branch: it starts on a pull request, or by hand once the branch is pushed. macOS and Linux are
    therefore untested for 2.0.
 3. **A real model.** Every live session was answered by a stand-in for the API. What Anthropic's service does with the cache was
