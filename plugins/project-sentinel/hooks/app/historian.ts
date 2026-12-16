@@ -432,7 +432,8 @@ export class Historian {
   }
 
   private put(incident: Incidents.Incident): Promise<void> {
-    if (incident.status === 'open') this.rt.journal.add({ type: incident.kind === 'cache' || incident.kind === 'keep-warm' ? 'cache' : incident.kind === 'security' ? 'security' : 'handoff', outcome: 'warn', title: incident.title, detail: incident.verdict?.headline ?? incident.detail })
+    // Security writes its own line, with what was done about it.
+    if (incident.status === 'open' && incident.kind !== 'security') this.rt.journal.add({ type: incident.kind === 'cache' || incident.kind === 'keep-warm' ? 'cache' : 'handoff', outcome: 'warn', title: incident.title, detail: incident.verdict?.headline ?? incident.detail })
     return this.change(list => Incidents.upsert(list, incident))
   }
 
