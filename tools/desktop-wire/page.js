@@ -133,7 +133,20 @@ function swap(next) {
 }
 
 const state = { told: 0, count: 0, own: null, frame: 0, busy: false, waiting: null, redraw: null, pressed: false, held: null }
-const measure = () => ({ offset: Math.max(0, Math.round(scroller.scrollTop / ROW)), contentRows: Math.max(0, Math.ceil((scroller.scrollHeight - 1) / ROW)), bodyRows: window.BODY })
+/** Where each control lies, in rows: the only places the app tells the engine, so the only ones `$.ui.scroll` finds by key. */
+function keyed() {
+  const base = scroller.getBoundingClientRect().top - scroller.scrollTop
+  const out = []
+  for (const e of host.querySelectorAll('[data-press-key]')) {
+    const at = e.getBoundingClientRect()
+    if (!e.dataset.plugin || !e.dataset.pressKey || (at.width === 0 && at.height === 0)) continue
+    const top = Math.max(0, Math.floor((at.top - base) / ROW))
+    out.push({ plugin: e.dataset.plugin, key: e.dataset.pressKey, top, bottom: Math.max(top + 1, Math.ceil((at.bottom - base) / ROW)) })
+    if (out.length === 512) break
+  }
+  return out
+}
+const measure = () => ({ offset: Math.max(0, Math.round(scroller.scrollTop / ROW)), contentRows: Math.max(0, Math.ceil((scroller.scrollHeight - 1) / ROW)), bodyRows: window.BODY, keyed: keyed() })
 
 function setTop(px) {
   const to = Math.min(Math.max(0, px), scroller.scrollHeight - scroller.clientHeight)
@@ -147,7 +160,7 @@ async function draw(offset) {
   if (state.redraw !== null) return void (state.redraw.next = offset)
   state.redraw = { next: null }
   const m = measure()
-  const r = await window.wire({ subtype: 'ui_render', surface: 'desktop', component: 'Pane', instance_id: 'control-room', props: { title: 'Control Room', isFocused: false, bodyColumns: window.COLUMNS, placement: 'dock', scroll: { offset, bodyRows: window.BODY }, view: {} }, viewport: { columns: 170, rows: 50, isFullscreen: true }, content_rows: m.contentRows, keyed: [] })
+  const r = await window.wire({ subtype: 'ui_render', surface: 'desktop', component: 'Pane', instance_id: 'control-room', props: { title: 'Control Room', isFocused: false, bodyColumns: window.COLUMNS, placement: 'dock', scroll: { offset, bodyRows: window.BODY }, view: {} }, viewport: { columns: 170, rows: 50, isFullscreen: true }, content_rows: m.contentRows, keyed: m.keyed })
   const next = state.redraw.next
   state.redraw = null
   if (r.response?.tree) {
@@ -155,13 +168,16 @@ async function draw(offset) {
     if (state.pressed) state.held = r.response.tree
     else swap(r.response.tree)
   }
-  if (next !== null) void draw(next)
+  // Laid out otherwise than it was asked for with: the app asks again, which is how the engine learns where things are now.
+  const now = measure()
+  const isMoved = now.contentRows !== m.contentRows || JSON.stringify(now.keyed) !== JSON.stringify(m.keyed)
+  if (next !== null || isMoved) void draw(next ?? now.offset)
 }
 window.redraw = () => draw(measure().offset)
 
 async function send(report) {
   state.busy = true
-  const r = await window.wire({ subtype: 'ui_scroll', component: 'Pane', instance_id: 'control-room', offset: report.offset, by: report.by, body_rows: window.BODY, content_rows: report.contentRows, keyed: [] })
+  const r = await window.wire({ subtype: 'ui_scroll', component: 'Pane', instance_id: 'control-room', offset: report.offset, by: report.by, body_rows: window.BODY, content_rows: report.contentRows, keyed: report.keyed })
   state.busy = false
   const next = state.waiting
   state.waiting = null
@@ -174,7 +190,7 @@ function look() {
   state.frame = 0
   const m = measure()
   if (m.offset === state.told) return
-  const report = { offset: m.offset, by: m.offset - state.told, contentRows: m.contentRows, n: ++state.count }
+  const report = { offset: m.offset, by: m.offset - state.told, contentRows: m.contentRows, keyed: m.keyed, n: ++state.count }
   state.told = m.offset
   if (state.busy) state.waiting = state.waiting === null ? report : { ...report, by: state.waiting.by + report.by }
   else void send(report)

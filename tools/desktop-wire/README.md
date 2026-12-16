@@ -5,13 +5,24 @@ no account (the API is the stand-in of [tools/stub-api](../stub-api)). For fault
 
 - `wire.mjs`: attach as a desktop client that docks panes, open the panel, ask for a drawing, press, report a scroll.
 - `scroll.mjs`: the app's scroller as a model, over those requests; counts each answer that would move the page back.
+- `cards.mjs`: opens the panel at a card, as a chip or a command does, and says whether the page stands at it then.
+- `app.mjs`: **the app's own pane**, its code and its styles, in a Chromium of the lab's own. The files are read out of the installed
+  package while it runs and served to that page; nothing of the app is copied, changed or touched. It is the nearest one gets to the app
+  without the app, whose own window no session can be given control of.
+- `look.mjs`: a picture of the panel as `app.mjs` draws it, a run under way. `turns.mjs`: a real wheel over it in many ways, each move back
+  told apart (set by the app's code, the page became shorter, neither).
 - `wheel.mjs` with `page.js`: the app's pane in a real Chromium (its scroller and its swap of the whole tree, written again from
-  its bundle), turned with real wheel events; reports every time the page went back while the wheel went on.
+  its bundle), turned with real wheel events (`chromium.mjs` starts it); reports every time the page went back while the wheel went on.
 
 ```bash
 node tools/desktop-wire/scroll.mjs
 node tools/desktop-wire/wheel.mjs      # CHROME, COLUMNS_, BODY
+node tools/desktop-wire/cards.mjs      # exits with 1 when a card was missed
+node tools/desktop-wire/look.mjs .build/dashboard.png 690 1400 dashboard --light
+node tools/desktop-wire/turns.mjs plugins/project-sentinel 1.25 6
 ```
 
 The requests and the app's logic are read from Claude Desktop 19.9903.1 and are not public API: they may change with any version.
-`page.js` leaves out what the app does with the focus. The app itself has the last word.
+`app.mjs` names the bundle's files and exports by their minified names: for a new version of the app they are to be found again
+(`$O` is the pane, `Iw` its scroll and focus link, `iq` the list of panes). `page.js` leaves out what the app does with the focus. The app itself
+has the last word: its window, its graphics card and a person's own mouse are in none of these.

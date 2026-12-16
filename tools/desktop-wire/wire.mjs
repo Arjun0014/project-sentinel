@@ -78,6 +78,8 @@ export async function open({ folder, plugin, port = 8799, bin = process.env.CLAU
   return {
     ask,
     say,
+    /** A message whose turn is not waited for. */
+    begin: text => void claude.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`),
     pushes,
     onPush: l => void listeners.add(l),
     attach: () => ask({ subtype: 'ui_attach', surface: 'desktop', viewport: { columns: 170, rows: 50, isFullscreen: true }, draws: ['Theme', 'ClientFocus', 'PartCell', 'Placed'], later_answers: true }),

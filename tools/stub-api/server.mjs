@@ -5,7 +5,7 @@
 //
 // Point Claude Code at it with ANTHROPIC_BASE_URL=http://127.0.0.1:<port> and any ANTHROPIC_API_KEY. The answers come from
 // <folder>/script.json, read again for each request: a list of replies, each { text?, thinking?, tools?: [{ name, input }], usage?,
-// when?: "words the last user message must hold" }. A reply with `when` is taken whenever it fits; the others in order, the
+// when?: "words the last user message must hold", waitMs?: how long the answer takes }. A reply with `when` is taken whenever it fits; the others in order, the
 // last one for good. With no script every answer is "ok".
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
@@ -55,7 +55,7 @@ function record(path, body) {
 const server = createServer((req, res) => {
   let raw = ''
   req.on('data', c => (raw += c))
-  req.on('end', () => {
+  req.on('end', async () => {
     const path = (req.url ?? '').split('?')[0]
     let body = {}
     try {
@@ -75,6 +75,7 @@ const server = createServer((req, res) => {
     }
     record(path, body)
     const reply = replyFor(body)
+    if (reply.waitMs > 0) await new Promise(done => setTimeout(done, reply.waitMs))
     const input = Math.round(raw.length / 4)
     const usage = { input_tokens: 12, cache_creation_input_tokens: input, cache_read_input_tokens: 0, output_tokens: 20, ...reply.usage }
     const id = `msg_stub_${served}`
