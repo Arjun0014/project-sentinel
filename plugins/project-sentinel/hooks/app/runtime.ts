@@ -4275,6 +4275,17 @@ export class Runtime {
   }
 
   /**
+   * A button in the panel showed a field: the keyboard goes to it. In the terminal a click leaves the keys with the prompt
+   * box, so the words meant for an agent went to Claude (seen live in 2.0); the panel is handed them first.
+   */
+  async focusField(key: string): Promise<void> {
+    const host = this.host
+    if (host === null) return
+    if (this.surfaces.includes('terminal')) await this.openPane(true)
+    this.onceDrawn(`focus ${key}`, () => host.focusPane(key), 1)
+  }
+
+  /**
    * Acts on an element of the panel once it is drawn. A panel opened a moment ago may not have
    * drawn Operations yet, so a refusal is tried again, up to `tries` times and a little later each
    * time; never once the person moved the panel themselves. Each refusal goes to the debug trace.

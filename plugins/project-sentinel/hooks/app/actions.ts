@@ -198,6 +198,7 @@ export function actionsOf(rt: Runtime): Actions {
     ruleOpen: id => {
       rt.ui.security.editing = id
       rt.publisher.mark('security')
+      if (id !== null) void rt.focusField(`rule-${id}-name`)
     },
     ruleChange: (id, { isHereOnly, ...change }) => {
       rt.ui.openPicker = null
@@ -229,7 +230,7 @@ export function actionsOf(rt: Runtime): Actions {
     copy: (text, surface) => void rt.host?.copy(text, surface),
     dismissOnboarding: () => rt.dismissOnboarding(),
 
-    openOps: section => void rt.openOps(undefined, section),
+    openOps: (section, focusKey) => void rt.openOps(focusKey, section),
     openAgents: () => void rt.openAt('agents', 'now'),
     openAt: (tab, view) => void rt.openAt(tab, view),
     acceptEvidence: key => void rt.acceptEvidence(key).then(text => rt.sayToPerson(text)),
@@ -252,6 +253,7 @@ export function actionsOf(rt: Runtime): Actions {
     editQueue: id => {
       rt.ui.ops.editing = id
       rt.publisher.mark('ops')
+      if (id !== null) void rt.focusField(`q-${id}-text`)
     },
     queueEdit: (id, text) => {
       rt.ops.queueEdit(id, { text })
@@ -329,6 +331,7 @@ export function actionsOf(rt: Runtime): Actions {
     editWatch: id => {
       rt.ui.ops.rescheduling = id
       rt.publisher.mark('ops')
+      if (id !== null) void rt.focusField(`w-${id}-when`)
     },
     watchPause: id => rt.ops.pause(id),
     watchResume: id => rt.ops.resume(id),
@@ -360,6 +363,7 @@ export function actionsOf(rt: Runtime): Actions {
     budgetOpen: isOpen => {
       rt.ui.ops.budgetOpen = isOpen
       rt.publisher.mark('ops')
+      if (isOpen) void rt.focusField('budget-cost-input')
     },
     budgetCost: text => {
       const t = text.trim()
@@ -399,6 +403,7 @@ export function actionsOf(rt: Runtime): Actions {
     editMessage: id => {
       rt.ui.ops.messaging = id
       rt.publisher.mark('ops')
+      if (id !== null) void rt.focusField(`agent-${id}-text`)
     },
     agentMessage: (id, text) => {
       void rt.ops.messageAgent(id, text)

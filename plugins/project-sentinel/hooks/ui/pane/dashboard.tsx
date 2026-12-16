@@ -266,8 +266,8 @@ function actionsCard(kit: Kit, g: GlanceModel, pane: PaneShell): RenderElement {
         [
           { key: 'do-handoff', label: 'Hand off', onPress: kit.actions.handoff, isHidden: pane.settings.autopilot.enabled && !g.canHandoff },
           { key: 'do-fresh', label: 'Start fresh context', onPress: kit.actions.fresh, isPrimary: true, isHidden: !g.canFresh },
-          { key: 'do-queue', label: 'Queue work', onPress: () => kit.actions.openOps('ops-queue') },
-          { key: 'do-watch', label: 'Set a watcher', onPress: () => kit.actions.openOps('ops-watchers'), isHidden: !pane.settings.ops.watchers },
+          { key: 'do-queue', label: 'Queue work', onPress: () => kit.actions.openOps('ops-queue', 'ops-queue-input') },
+          { key: 'do-watch', label: 'Set a watcher', onPress: () => kit.actions.openOps('ops-watchers', 'ops-watch-label'), isHidden: !pane.settings.ops.watchers },
           { key: 'do-budget', label: 'Budget', onPress: () => kit.actions.openOps('ops-budget') },
         ],
         'do-actions',

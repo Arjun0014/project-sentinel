@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'claude-code/testing'
 
 import type { OpsView } from '../types'
+import { actionsOf } from '../hooks/app/actions'
 import { COLD } from '../hooks/app/operations'
 import { budgetText } from '../hooks/app/opsCommands'
 import { Runtime } from '../hooks/app/runtime'
@@ -1162,6 +1163,37 @@ describe('Agent Command Center', () => {
     await advance(5000)
     expect(kept.traces.filter(t => t.startsWith('ops: scroll'))).toEqual(['ops: scroll to card-ops-watchers refused (try 1): the window moved meanwhile'])
     expect(kept.scrolledTo).toEqual(['card-ops-watchers'])
+  })
+
+  test('a button that shows a field gives it the keyboard: what is typed next is for the agent, the item or the budget, not for Claude (seen live in 2.0)', async () => {
+    const { rt, kept, live, advance } = await started()
+    live.isPaneOpen = true
+    const a = actionsOf(rt)
+    const shown: [() => void, string][] = [
+      [() => a.editMessage('a1'), 'agent-a1-text'],
+      [() => a.editQueue('Q-1'), 'q-Q-1-text'],
+      [() => a.editWatch('W-1'), 'w-W-1-when'],
+      [() => a.budgetOpen(true), 'budget-cost-input'],
+      [() => a.ruleOpen('r1'), 'rule-r1-name'],
+      [() => a.openOps('ops-queue', 'ops-queue-input'), 'ops-queue-input'],
+    ]
+    for (const [press, key] of shown) {
+      kept.opens.length = 0
+      press()
+      await advance(1000)
+      expect(kept.focused.at(-1), key).toBe(key)
+      expect(kept.opens, key).toEqual([{ id: 'control-room', isFocus: true }])
+    }
+    // Closing a field, or a chip that only shows a card, takes nothing.
+    kept.opens.length = 0
+    const n = kept.focused.length
+    a.editMessage(null)
+    a.editQueue(null)
+    a.budgetOpen(false)
+    a.openOps('ops-review')
+    await advance(1000)
+    expect(kept.focused).toHaveLength(n)
+    expect(kept.opens).toEqual([])
   })
 
   test('/cr queue and /cr watch alone focus their field, handing the open panel the keyboard first (seen live: the prompt box kept it, and the focus was refused)', async () => {

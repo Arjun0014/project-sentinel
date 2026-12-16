@@ -31,15 +31,13 @@ publish or release without the owner's review. Each line here is done and tested
 | Run supervision by rules; system notifications; `/cr module`, `/cr notify` | `features/signals.ts`, `app/notifier.ts`, Settings → Notifications | `signals.test.ts`, `notify.test.ts`; a signal and the notify answers seen in the real CLI on both versions (headless: `no-surface`; 2.1.289: not available) |
 | The 2.0 chaos test and the overhead tests (an idle hour, every module off, no timer left at the end) | `tests/chaos2.test.ts`, `tests/overhead.test.ts` | themselves; hook time per call measured: about 0.2 ms with every module off, 0.35 ms as it comes, 0.8 ms with every module on (2.1.348) |
 | README, the plugin's own README (the directory's disclosure), CONFIGURATION, ORCHESTRATION, ARCHITECTURE §11, DESIGN, TROUBLESHOOTING, SECURITY brought up to milestones 5 to 8 | `docs/`, `SECURITY.md` | read against the code; no second reading yet |
+| Claude Code's compaction point followed as it moves; the bar in the rows it is given; a rebuild's evidence across a handoff; the waiting page; commands counted; Code Mode scripts | `Autopilot.isCompactPointDue`, `Runtime.noteBreakdown`, `refreshFill`, `autopilotContext`; `partsLeftOut` in `ui/hud.tsx`; `Historian.explain`; `features/activity.ts` | `compactpoint`, `ui`, `historian`, `handoffwait`, `signal`, `handoff`, `codemode.test.ts`; all but the last found and seen fixed in the real CLI |
+| The real terminal: every section at 150 columns, the main ones at 80, 100 and 200, the wheel, clicks, pickers, the three bar sizes, Kit, an agent, a finding, the cache question, handoffs by hand and by itself | `.build/desk` (scripts below) | pictures in `docs/images`, the rest in `.build/desk/walk` |
+| The regression matrix | [REGRESSION-2.0.md](REGRESSION-2.0.md) | read against the tests |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Not done
 
-- **The regression matrix (spec 13.2) is not written down**: the tests by area were listed and cover it; a table of area, tests and
-  real checks is still to be made. The final report (spec 15) is not begun.
-- **The real terminal was only begun**: a 150-column console ran the 2.0 copy (`cr-test`) against the stand-in, the scripted turn
-  (`/demo`) played, the status bar and the docked Dashboard drew as designed. Not yet looked at there: the other sections, 80, 100
-  and 200 columns, the mouse wheel. How to open it again: NEXT_SESSION_PROMPT.md.
 - **Desktop waits for the person's choice (D-1 in the Decision Inbox)**: only their own `~/.claude/settings.json` can name a test
   build (`CLAUDE_CODE_PLUGIN_DIRS` is ignored in a project's settings, seen in the debug log). Do not write there unasked.
 - **Nothing of the new panel was seen in the Desktop app.** To look at there: the section column and its
@@ -49,12 +47,15 @@ publish or release without the owner's review. Each line here is done and tested
 - The scroll bug: the needless redraws are gone; its cause is not traced (below).
 - A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
 - No page draws `run.aux` (small model checks used of the run's allowance); Analytics counts them.
-- Never exercised live: the evidence read after a real rebuild (the engine's calls for it were probed one by one, ranged
-  `$.fs.read` excepted: the probe's transcript was not on disk yet).
-- A notification was never seen to appear: the live sessions had no terminal or app attached (`no-surface`).
+- The evidence of a rebuild was read live, from a real Claude Code's own request records, but every rebuild was the stand-in's
+  (it reports no cache read). One on Anthropic's service has not happened with 2.0 running.
+- Code Mode was not run: it does not start against a stand-in, and turning it on for a real account is the person's choice.
+- Security was not run beside AI Traffic Control itself (only its rules and samples are here).
+- A notification was never seen to appear: headless sessions answer `no-surface`, and the Windows console has no channel Claude Code
+  knows (the page says so).
 - CI has not run on this branch. `session.load` was not tried interactively; it rejects from a command and outside the
   terminal, and the decision is to stay on `/clear`.
-- The README's pictures are 1.x's, and say so.
+- The README's Desktop pictures are the preview's, and say so.
 
 Reference files kept for development (git-ignored, `.build/dev2`): `docs` (the public mod declarations, the engine
 interface read in full, the caching docs, the changelog), `evidence/store.json` (the plugin's store right after the
@@ -130,7 +131,23 @@ compiles to it and the page is then skipped at run time. The type check does not
 - Project Sentinel stops no program outside Claude Code's own tasks, so nothing has to verify a process before a stop.
 - Checkpoints and the journal live in the run record (bounded), not under keys of their own.
 
+## Looking at it in a real terminal (`.build/desk`, git-ignored)
+
+`node tools/stub-api/server.mjs .build/desk/api 8796` first, then `restart.sh <columns> <lines> <font size>`: a clean session of a
+frozen copy (`cr-test`, its own store and configuration), with the demo driver. `con.sh send|read|shot`, `click.sh "<text>" [nth]`,
+`walk.sh <tag> <x> <y> "<section view>"...` (every page top to bottom), `pic.sh <name> <cells>`, `montage.py`. The stand-in's answers
+are in `api/script.json` (`when`: words of the last user message; `usage` sets the context's size). After a new snapshot the plugin
+takes about ten seconds to load again: a `/cr` before that gets no answer. A server a scripted turn starts outlives the console.
+
 ## Facts about the engine
+
+- Auto-compaction: near 400k tokens on most 1M models (rolling out; Claude Code's changelog), per model, `/autocompact` sets it. Claude Code
+  raises a conversation's own when what every request carries fills more than half of it. `usage({ breakdown: 'summary' })` gives the
+  point (`autoCompactThreshold`); it is raised with the request after the answer that showed the size.
+- `AbovePrompt` gets `maxRows`; a taller tree scrolls in a window with a *more* row. Beside a floating pane in 46 rows it is three.
+- `/clear` changes the transcript's path: note the path when something happens, not when its record is read.
+- `$.ui.focus` works only while the pane holds the keyboard, and a click on a pane's button does not give it: `$.ui.open` with
+  `focus` first (`Runtime.focusField`).
 
 - Claude Code merges the settings when a session starts and when a settings file or the loaded plugins change, not at
   `/clear`. The skill list is asked about (`prompt.attachment`, `skill_listing`) at each context's start, on 2.1.289 too.

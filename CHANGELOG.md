@@ -31,7 +31,8 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 - **Context → Analytics**: incidents with their evidence until they are seen, figures, how each context grew, what each day
   held, why the cache was rebuilt, what Project Sentinel itself cost, for this context, the run, the project or all time.
   Retention, an export and a deletion that asks first. An incident also shows on the status bar and the Dashboard.
-- The status bar in three sizes (Settings → Display): one line, standard, expanded. Its chips open what they are about.
+- The status bar in three sizes (Settings → Display): one line, standard, expanded (in the terminal with CPU and memory).
+  Its chips open what they are about.
 - A search over every setting; a profile's changes shown before it is applied; Settings → Modules, with what each optional
   part costs and what stops when it is off.
 - `/cr open <section> [view]`.
@@ -97,7 +98,26 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 
 ### Fixed
 
+- **The handoff follows Claude Code's own compaction point as it moves.** Claude Code is moving that point to near 400k
+  tokens on most models with a 1M window; it goes back at `/clear`, differs by model, and can be raised in mid-conversation.
+  It was read once, when the plugin loaded, so a handoff could come far below the threshold that was set, or only after
+  Claude Code had compacted. It is now read again in each context, after a change of model and before it is acted on; a
+  handoff announced and not begun is called off when the point moves past it. The panel and the status bar name the point in
+  force and say why it is lower than the one set (Claude Code's `/autocompact` moves it).
+- The status bar fits the rows Claude Code leaves it. With the panel floating in a short terminal its lower rows were
+  scrolled out of sight; now the least important part is left out instead.
+- A rebuild on the last request before a handoff keeps its evidence: it is read from the transcript of the context it
+  happened in.
+- A handoff that waits for background work says the notes are written as soon as they are, not *missing* until its next look.
+- A button that shows a field (an agent's *Message* and *Resume*, *Edit* on queued work and watchers, *Set a budget*, *Queue
+  work*) gives that field the keyboard. In the terminal the keys stayed with the prompt box after a click, so words meant for an
+  agent went to Claude.
+- A turn of plain commands says so (*Ran 2 commands*), where it read *Replied, no tools used*.
+- A run whose milestones are all done is not told that it failed to hand them over.
 - A recursive delete of a system folder written with a slash at its end (`rm -rf /var/`) counts as dangerous, as without it.
+- In Code Mode (experimental in Claude Code), what a script's own calls give back is not counted as filling the context, the
+  script is not called slow beside the call it waits for, and Security looks at the script's output. Written from the
+  documentation: no real Code Mode session was run.
 
 ### Added (developers)
 
@@ -110,6 +130,8 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   front of small model requests.
 - `core/modules.ts` (shown in Settings → Modules); `app/services.ts`, `app/journal.ts`, `app/checkpoints.ts`,
   `app/extensions.ts` and the pure modules beside them; `core/mask.ts`.
+- [docs/dev/REGRESSION-2.0.md](docs/dev/REGRESSION-2.0.md): each area of the 2.0 specification, the tests that cover it, what
+  was seen in a real Claude Code, and what is not verified.
 - `tools/stub-api`: a stand-in for the Messages API, to see what a real Claude Code sends with no model and no usage;
   `drive.mjs` holds one running conversation against it, as Desktop does.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md): which engine calls were seen working on 2.1.348 and 2.1.289, and how a newer

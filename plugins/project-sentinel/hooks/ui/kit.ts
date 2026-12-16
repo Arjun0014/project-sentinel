@@ -148,7 +148,7 @@ export type Actions = {
   dismissOnboarding: () => void
   copy: (text: string, surface: RenderSurface) => void
   /** Opens the panel at Run → Operations, at one of its cards when given (`ops-review`, `ops-budget`, ...). */
-  openOps: (section?: string) => void
+  openOps: (section?: string, focusKey?: string) => void
   /** Opens the panel at Agents (the agent band, the agents chip). */
   openAgents: () => void
   /** Opens the panel at any place (a status bar chip, a reading). */
