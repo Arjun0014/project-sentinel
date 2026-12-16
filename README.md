@@ -12,7 +12,8 @@ opens it. An existing install moves over by itself (see [Coming from Control Roo
 ![Claude Code 2.1.289 or newer](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.289-d97757)
 
 <p align="center">
-  <img src="docs/images/desktop-overview.png" width="460" alt="The Control Room panel's Overview in Claude Desktop's Code tab: the context meter with its handoff tick, cost, CPU and memory, the profile, then one card per section with each system's switch">
+  <img src="docs/images/desktop-dashboard-preview.png" width="860" alt="The Control Room panel's Dashboard at full width, as the Desktop preview draws it: eight sections in a column with an icon each, Context and Runtime counting one thing to look at; on top an 844k-token cache rebuild with its likeliest cause and See the evidence; then the run with two of ten milestones, the open item Lint failing, the context at 24% with its handoff point at 70%, the cache, the five-hour usage, what one may do now, and every system with its state">
+  <br><sub>The Dashboard, drawn by the Desktop preview over made-up data.</sub>
 </p>
 
 One plugin gives you:
@@ -57,7 +58,7 @@ One plugin gives you:
 > Windows 11, and in CI on Linux and macOS. See [Compatibility](#compatibility).
 
 <p align="center">
-  <img src="docs/images/cli-status-bar.png" alt="The status bar in a 150-column terminal, mid-turn. Kit, a small orange creature, works away on the bar's top edge. The headline reads Documenting the helpers, step 4 of 4, with a red Lint failing chip and the Control Room button on the right. Below: WORK, a track of four milestones with three done and the fourth under way, 3/4; CONTEXT, a green bar at 48% with an orange notch at the 80% handoff point; CACHE rebuilt 446k in amber after a model switch; RUN $0.00+ on the right">
+  <img src="docs/images/cli-status-bar.png" alt="The status bar in a 150-column terminal, mid-turn. Kit, a small orange creature, works on the bar's top edge. The headline reads Adding orbitalPeriod, step 3 of 4, with a red Lint failing chip and the Control Room button on the right. Below: WORK, a track of four milestones with two done and the third under way, 2/4; CONTEXT, a green bar at 47% with an orange notch, hands off at 70%; CACHE rebuilt 446k in amber after a model switch">
 </p>
 
 ---
@@ -88,89 +89,68 @@ Further reading: [Configuration](docs/CONFIGURATION.md) ·
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/cli-overview.png" alt="Overview in the terminal: Run 29, Session 2 and the objective; a Work card with all four milestones done on a track; a Context card at 51% with the handoff tick at 800k and Autopilot on; a Cache card, warm with 506k tokens cached and 86% read from the cache, rebuilt 446k, with Keep warm on; and Now, with the turn's summary and lint failing"></td>
-    <td width="50%"><img src="docs/images/cli-activity.png" alt="Activity: run progress with all four milestones done on a track, This turn as a strip colored by read, edit, check and failed calls with its legend, five counted lines, and Attention naming a lint script that is missing and a test failure that a later run fixed"></td>
+    <td width="50%"><img src="docs/images/cli-dashboard.png" alt="Dashboard in the terminal: run 1, session 1 with all four milestones done on a track, what changed and how the checks went; one open item, Lint failing; vital signs with the context at 51% of a million tokens, its handoff point at 70%, the cache rebuilt, CPU and memory; buttons to hand off, queue work, set a watcher or a budget"></td>
+    <td width="50%"><img src="docs/images/cli-activity.png" alt="Runtime, Activity: the turn as a strip colored by look, change, run and failed, five counted lines, Attention with a missing lint script unresolved and a test failure recovered, then What happened, entry by entry, each with the milestone it was for"></td>
   </tr>
   <tr>
-    <td>Overview: the run, then its three lifecycles (work, context and the prompt cache), each with how it starts over.</td>
-    <td>Activity leads with the run: its milestones, where the turn's time went, and what needs a look, with the line of output that says why.</td>
+    <td>Dashboard: what Claude is doing, what needs you, how much is left.</td>
+    <td>Runtime → Activity: where the turn's time went, what failed and whether it was fixed, and what happened in the run.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/cli-context.png" alt="Context in the terminal: the context meter at 51% with the handoff tick at 70%, the handoff in three numbered steps with a Hand off now button, and Autopilot's settings"></td>
-    <td width="50%"><img src="docs/images/cli-cache.png" alt="Context's Cache card: warm, 506k tokens cached over 9 requests, 86% read from the cache, Keep warm on with its next refresh due to learn the cache's lifetime, Stop after 2 hours idle, Ask before a model switch on, Keep policies stable on. Below, Cache health: one rebuild, a model change from sonnet-5-5 to opus-5-5 that re-cached 446k tokens, preventable, with what would have avoided it"></td>
+    <td width="50%"><img src="docs/images/cli-autopilot.png" alt="Context, Autopilot while a written handoff waits: the notes are written, it waits for Render the preview frames and goes on by itself at 20:07 at the latest; the preview server on port 5199 keeps running and is not waited for; buttons Hand off now, Stop and hand off, Keep waiting, Call off"></td>
+    <td width="50%"><img src="docs/images/cli-handoff.png" alt="Run, Handoffs after it: what the old context left, six of six, with one background task finished and its result in the notes; what session 2 picked up: the notes read, the run state restored, the milestone under way, the docs; the preview server left running. Below, Ready to resume"></td>
   </tr>
   <tr>
-    <td>Context: when Claude hands off, and what happens when it does.</td>
-    <td>Further down Context, the prompt cache: what it holds and for how long, Keep warm, and each rebuild with what would have avoided it.</td>
+    <td>A handoff that waits for a render and not for a server, with the ways out.</td>
+    <td>Run → Handoffs: what one context left and what the next one picked up, counted from its tool calls.</td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/cli-activity-checks.png" alt="Activity, further down: Validation with tests passing after one failure (a red dot, then two green) and lint failing, then Changes grouped as code, tests and docs, each file with five diffstat squares"></td>
-    <td width="50%"><img src="docs/images/cli-answer-style.png" alt="Behavior's Answer style card with its choices open in place: Standard, Brief, Plain technical (Simplified Technical English), Mission control (status calls GO, NO-GO, HOLD) and Quest log (XP and levels for verified progress)"><br><img src="docs/images/cli-quest.png" alt="The Quest card in Activity: Level 4 with its progress line, 340 XP to level 5, the run's awards (full clear 100 XP, three milestones at 50 XP, a comeback at 30 XP), and the achievements First green, Comeback and Full clear earned"></td>
+    <td width="50%"><img src="docs/images/cli-analytics.png" alt="Context, Analytics: five incidents of this run, all seen, and one opened: a 21k-token cache rebuild whose cause is not observable from here. Ruled out: the model, the effort, the system prompt and tools, the beta flags and the cache lifetime and markers stayed the same; the earlier conversation was sent exactly as before. Not observable: why the API held no entry. Around it: the message and the background task before it"></td>
+    <td width="50%"><img src="docs/images/cli-cache.png" alt="Context, Cache: warm, 506k tokens cached over 9 requests, 86% read from the cache, the switches for Keep warm, the model-switch question and stable policies. Cache health: one rebuild, Model changed, full, 446k sent again, from opus-5-5 to sonnet-5-5, with what would have avoided it and a link to the evidence. Below, the Cold Resume Guard"></td>
   </tr>
   <tr>
-    <td>Further down Activity: each check's runs as dots, and every changed file by kind with its diffstat, each opening its diff in place.</td>
-    <td>Answer styles: how Claude writes to you, each with a line on what it means. The Quest log: XP only for progress Project Sentinel can count, never for lines or tool calls.</td>
+    <td>Context → Analytics: a cache rebuild from its evidence: what is known, what is ruled out, what cannot be seen.</td>
+    <td>Context → Cache: what it holds, what protects it, and why it was rebuilt.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/cli-processes.png" alt="Runtime, Processes: two background tasks. Render the preview frames, which a handoff waits up to 20 minutes for; Preview server on port 5199 with its address and 50 MB, which keeps running across a handoff; Output, Copy address and Stop"></td>
+    <td width="50%"><img src="docs/images/cli-packs.png" alt="Extensions, Packs: what the Minimal coding pack would change, thirteen skills from Auto to Manual, with a button to use it; below, the packs Everything, Minimal coding, Frontend and more"></td>
+  </tr>
+  <tr>
+    <td>Runtime → Processes: what runs in the background and what a handoff does with it.</td>
+    <td>Extensions → Packs: what a pack would change, before it does.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/cli-security.png" alt="Security, Overview, switched on: one critical finding, a GitHub token shown as ghp_ and dots with its length, told to you; buttons See the findings and Mark all as seen; below, what happens for each kind of finding"></td>
+    <td width="50%"><img src="docs/images/cli-operations.png" alt="Run, Operations: no decisions waiting; the Mission Queue with one item that goes into watcher W-1's fresh wake at 21:48; below, the watcher for the S-002 result, in two hours"></td>
+  </tr>
+  <tr>
+    <td>Security, once you turn it on: the value is kept masked.</td>
+    <td>Run → Operations: work queued for the fresh context a watcher will start.</td>
   </tr>
 </table>
 
 <p align="center">
-  <img src="docs/images/cli-status-bar-done.png" alt="The status bar after the turn: All 4 milestones done, Changed 4 files, Ran tests 3 times, passing after a fix, lint once, failing; a red Lint failing chip and the Control Room button; below, WORK 4/4 in green, CONTEXT at 51% with the handoff notch, CACHE rebuilt 446k and RUN $0.00. Kit, startled by the failing check, with a bead of sweat">
+  <img src="docs/images/cli-status-bar-done.png" alt="The status bar after the turn: All 4 milestones done, Changed 4 files, Ran tests 3 times, passing after a fix, lint once, failing; a red Lint failing chip and the Control Room button; below, WORK 4/4, CONTEXT at 51% with the handoff notch, CACHE rebuilt 446k"><br>
+  <img src="docs/images/cli-status-bar-sleeping.png" alt="The status bar while a watcher parks the run: Kit asleep with zZ above it; the headline reads Sleeping until 21:48, S-002 result, fresh wake, no keep-alive; a red GitHub token chip; WATCHER 2h on the right">
 </p>
 
-<sub>Control Room 1.3.0 in a 150-column Windows console (Claude Code 2.1.293), with the panel
-docked beside the conversation (the Answer style and Quest cards are from 1.1.0; they did not
-change). The work is a scripted turn played by the development-only
-[demo driver](tools/demo/README.md): Claude Code ran every tool call in it for real (a test that
-fails and is fixed, new code with its test, a lint script that does not exist), but no model wrote
-the words, and the token counts are scripted, a model switch halfway through included. Claude
-Code reports no cost for them, so the cost reads $0.00 (with a `+` after a cleared session whose
-cost was not reported).</sub>
+<sub>The 2.0 build in a 150-column Windows console (Claude Code 2.1.348), with the panel docked beside the
+conversation, captured 16 December 2026. No model wrote any of it: the first turn is played by the
+[demo driver](tools/demo/README.md) and the rest is answered by a stand-in for the API on the same
+machine (`tools/stub-api`). Claude Code ran every tool call, the two background tasks, the handoff and
+the `/clear` for real. The token counts are scripted, the stand-in never reports a cache read (so
+each of its requests counts as a rebuild), and the token Security found is made up.</sub>
 
 ### In Claude Desktop
 
-<table>
-  <tr>
-    <td width="33%"><img src="docs/images/desktop-context.png" alt="Context in Claude Desktop: the context meter at 23% with the handoff tick at 80%, the handoff steps, Autopilot's settings as native buttons, and a run of two sessions with one handoff"></td>
-    <td width="33%"><img src="docs/images/desktop-behavior.png" alt="Behavior in Claude Desktop: Frontier Max at extra-high effort, the lazy-exit guard with its strictness and limits, Release check and the model router"></td>
-    <td width="33%"><img src="docs/images/desktop-setup.png" alt="Setup in Claude Desktop: the profiles with Normal in use and edited, and the list of what changed from Normal"></td>
-  </tr>
-  <tr>
-    <td>Context, mid-run: one handoff behind it, $115.93 so far.</td>
-    <td>Behavior: each system on its own card.</td>
-    <td>Setup: exactly what changed since the profile.</td>
-  </tr>
-</table>
-
-<sub>Control Room 1.0.1 in Claude Desktop's Code tab, from real sessions. On Desktop the controls
-are native buttons and popups and the meters are drawn as graphics. What came after (the
-two-line status bar, Activity's charts, the answer styles, the Cache card and Kit) has not been
-photographed on Desktop yet.</sub>
-
-### Operations
-
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/cli-operations.png" alt="Activity, Operations in the terminal: Needs review with nothing waiting and the switch that offers Claude the decision tool; the Mission Queue with its field, Deliver at the next safe boundary, and two items, each reading Goes into W-1's fresh wake (17:41), with move, Edit, Deliver now and Delete; Watchers with W-1 for the S-002 result at 17:41, in 1h 55m, Fresh, with Wake now, Edit, Pause, Write notes first and Delete"></td>
-    <td width="50%"><img src="docs/images/desktop-operations-preview.png" alt="Activity, Operations as the desktop preview draws it: a decision Claude left, Postgres or SQLite for the cache store, with a button for each option, a field for your own words and Not needed; the Mission Queue with two items for after the handoff; the watcher form with quick times and the Smart strategy; Agents with Claude ready; a run budget at $1.25 of $30"></td>
-  </tr>
-  <tr>
-    <td>In the terminal: two items queued for the fresh context that watcher W-1 will start when it wakes the run at 17:41.</td>
-    <td>On Desktop, in the preview: a decision Claude left for you, a button per option and a field for your own words; below it the queue, the watcher form, the agents and a run budget.</td>
-  </tr>
-</table>
-
 <p align="center">
-  <img src="docs/images/cli-status-bar-sleeping.png" alt="The terminal status bar while the watcher parks the run: Kit curled up asleep with zZ above it; the headline reads Sleeping until 17:41, S-002 result, fresh wake, no keep-alive; below, WATCHER with a clock and 1h 55m, and RUN $0.00"><br>
-  <img src="docs/images/desktop-status-bar-review.png" alt="The Desktop status bar after a turn, as the preview draws it, with a Review 1 chip and its amber mark beside Lint failing and the Control Room button"><br>
-  <img src="docs/images/desktop-status-bar-sleeping.png" alt="The Desktop status bar while a watcher holds the cache, as the preview draws it: Sleeping until 17:34, S-002 result, cache held warm; the Cache cell reads held warm, 240k, and the fourth cell is the Watcher, 2h, 17:34">
+  <img src="docs/images/desktop-analytics-preview.png" width="420" alt="Context, Analytics for a project in a narrow pane, as the Desktop preview draws it: the scope and the days as buttons, two incidents with one not seen yet, eight figures, cost, rebuilt tokens and contexts day by day, and why the cache was rebuilt">
 </p>
 
-<sub>Project Sentinel 1.6.0. The terminal images are captures of Claude Code 2.1.295 in a 150-column
-Windows console, set up with `/cr` commands alone (`/cr queue --handoff`, `/cr watch in 2h … --fresh`,
-`/cr budget $30`), so no model turn ran. The Desktop images are drawn by
-[tools/desktop-preview](tools/desktop-preview/README.md) from the trees the plugin draws on the
-`desktop` surface, with the app's own layout rules; its font and colors are close guesses, and
-Operations has not been photographed in the app yet.</sub>
+<sub>This picture and the one at the top are drawn by [tools/desktop-preview](tools/desktop-preview/README.md) from the
+trees the plugin draws on the `desktop` surface, with the app's own layout rules, over a made-up record. Its font and
+colors are close guesses. **The 2.0 panel has not been seen in the Desktop app yet.**</sub>
 
 ## Features
 
@@ -383,9 +363,6 @@ Project Sentinel shows no Git UI on Desktop. In the terminal, the Dashboard and 
 branch and the uncommitted files.
 
 ### The Control Room panel
-
-> The pictures on this page are from 1.x. The 2.0 panel has eight sections and looks different; new ones follow once it
-> has been checked in the app.
 
 `/cr` (or `/control-room`) opens or closes it, and so does the status bar's button. In the
 fullscreen terminal from 110 columns it docks beside the conversation; otherwise it opens in a
