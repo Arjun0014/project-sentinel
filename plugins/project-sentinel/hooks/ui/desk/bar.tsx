@@ -219,7 +219,8 @@ function gaugeOf(kit: Kit, hud: HudModel, key: string): RenderElement | null {
       return art(kit, gauges.smallRing(left, hue, 'cache', GAUGE), GAUGE, GAUGE)
     }
     case 'machine':
-      return sleepingWatcher(hud) === null ? null : art(kit, gauges.stateSign('sleeping', 'violet', false, GAUGE), GAUGE, GAUGE)
+      // Read, it is two bars and no gauge (`levels`).
+      return art(kit, sleepingWatcher(hud) === null ? gauges.smallRing(-1, 'steel', 'chip', GAUGE) : gauges.stateSign('sleeping', 'violet', false, GAUGE), GAUGE, GAUGE)
     case 'plan': {
       const five = hud.plan.five
       const [at, hue]: [number, Hue] = five.kind === 'reading' ? [share(five.percent / 100), five.isHigh ? 'amber' : 'violet'] : five.kind === 'limited' ? [1, 'red'] : five.kind === 'reset' ? [0, 'violet'] : [-1, 'steel']
@@ -371,7 +372,7 @@ function cellEl(kit: Kit, hud: HudModel, cell: Cell, isLone: boolean): RenderEle
         </Box>
         <Box flexShrink={0}>{figure}</Box>
       </Box>
-      {span(kit, draw.milestones(scaleTrack(work.track.length === work.total ? work.track : fallbackTrack(work.done, work.total, work.current !== null), 40).join(','), false), 8, '')}
+      {span(kit, draw.milestones(scaleTrack(work.track.length === work.total ? work.track : fallbackTrack(work.done, work.total, work.current !== null), 24).join(','), false), 8, '')}
     </Box>
   ) : (
     <Box flexDirection="row" alignItems="center" columnGap={0.8} flexGrow={1} flexShrink={1} minWidth={0}>

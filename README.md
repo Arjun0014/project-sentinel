@@ -12,8 +12,8 @@ opens it. An existing install moves over by itself (see [Coming from Control Roo
 ![Claude Code 2.1.289 or newer](https://img.shields.io/badge/Claude%20Code-%E2%89%A5%202.1.289-d97757)
 
 <p align="center">
-  <img src="docs/images/desktop-dashboard-preview.png" width="860" alt="The Control Room panel's Dashboard at full width, as the Desktop preview draws it: eight sections in a column with an icon each, Context and Runtime counting one thing to look at; on top an 844k-token cache rebuild with its likeliest cause and See the evidence; then the run with two of ten milestones, the open item Lint failing, the context at 24% with its handoff point at 70%, the cache, the five-hour usage, what one may do now, and every system with its state">
-  <br><sub>The Dashboard, drawn by the Desktop preview over made-up data.</sub>
+  <img src="docs/images/desktop-dashboard.webp" width="860" alt="The panel's Dashboard on Claude Desktop at full width: dark glass lit in each section's color. The eight sections in a column with an icon each; across the top the run, Moving the bounds check out, step 2 of 6, its milestones as a bar, the buttons Queue work, Hand off, Set a watcher and Budget, and the context as a dial, 41% with the handoff point marked at 70%; under it four tiles, the prompt cache rebuilt, the five-hour usage, the processor at 28% and the memory at 76%; then what is open now, the automation and the access, each with its state">
+  <br><sub>The Dashboard on Claude Desktop, over made-up data. <a href="#in-claude-desktop">More of it, and how the pictures were made.</a></sub>
 </p>
 
 One plugin gives you:
@@ -145,19 +145,39 @@ each of its requests counts as a rebuild), and the token Security found is made 
 ### In Claude Desktop
 
 <p align="center">
-  <img src="docs/images/desktop-analytics-preview.png" width="420" alt="Context, Analytics for a project in a narrow pane, as the Desktop preview draws it: the scope and the days as buttons, two incidents with one not seen yet, eight figures, cost, rebuilt tokens and contexts day by day, and why the cache was rebuilt">
+  <img src="docs/images/desktop-status-bar.webp" width="836" alt="The status bar on Claude Desktop three times. Lit blue while Claude runs the regression tests, step 3 of 10: the work as a bar of ten pieces, the context as a small dial at 24%, the cache as a whole ring, warm, the processor and the memory as two bars, the five-hour usage as a ring at 36%. With two agents above it, a line each with what it does. Lit violet while a watcher has the run sleep, with a question above it: Frontier Max is not applied yet, the next request would send the 240k cached tokens again; At the next fresh context, Apply now, Cancel">
+  <br><img src="docs/images/desktop-status-bar-light.webp" width="836" alt="The same status bar under the app's light theme">
 </p>
 
-<sub>This picture and the one at the top are drawn by [tools/desktop-preview](tools/desktop-preview/README.md) from the
-trees the plugin draws on the `desktop` surface, with the app's own layout rules, over a made-up record. Its font and
-colors are close guesses. **The 2.0 panel has not been seen in the Desktop app yet.**</sub>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/desktop-mission.webp" alt="Run, Mission in a docked pane: the objective over the milestones as a bar, the milestones as a path with the one under way lit, one waiting and one blocked, the checks passing after two failures, the quest at level 1"></td>
+    <td width="50%"><img src="docs/images/desktop-agents.webp" alt="Agents, Now: Claude and two agents running, each on a card with what it does now, its own plan as a bar, Message, Stop and Details; below, one that finished with its answer and Resume"></td>
+  </tr>
+  <tr>
+    <td>Run → Mission: where the work stands, and what holds it.</td>
+    <td>Agents → Now: each with its own plan, and the ways to step in.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/desktop-cache.webp" alt="Context, Cache: warm, an hour left as a ring, 412k tokens cached, a third of what was sent read from it, three requests; Keep warm, off; one rebuild because the model changed; the protections and the Cold Resume Guard"></td>
+    <td width="50%"><img src="docs/images/desktop-security.webp" alt="Security, Overview, on: four open findings counted by weight, the gravest a GitHub token shown as ghp_ and dots, with See the findings and Mark all as seen; what happens to each kind"></td>
+  </tr>
+  <tr>
+    <td>Context → Cache: how long it stays warm, and why it was rebuilt.</td>
+    <td>Security, once you turn it on.</td>
+  </tr>
+</table>
+
+<sub>Made-up data, drawn by Claude Desktop's own pane code and styles outside the app
+([tools/desktop-wire](tools/desktop-wire/README.md)): not photographs of the app's window. This look needs Claude Code
+2.1.337 or newer, follows the app's light or dark theme and never sets one; older versions and VS Code get a plainer one.</sub>
 
 ## Features
 
 | System | What it does | Default |
 | --- | --- | --- |
 | **Status bar** | A mission HUD above the prompt. The headline says what the run is doing in words, with a mark for its state: working, thinking, running a check, waiting for you, waiting for a result that comes by itself (a background job, a scheduled wake-up), blocked, handing off, done. On its right, only what needs a look (a failing check, issues, a busy machine, agents), then the Control Room button. Below, the instruments, each its own shape: Work (a track of milestones), Context (a bar with Autopilot's handoff notch), Cache (a clock face, only while it matters) and **5H**, the plan's five-hour usage as Claude Code reports it (a thin bar, the percentage, the time to the window's reset). A handoff that needs you takes a line of its own above, with its buttons, and while subagents run the **agent band** sits above everything: a line per agent saying what it is doing, opening the Agents section. On Desktop the readings sit in a grid of cells and always keep their places. | On |
-| **Control Room panel** | Eight sections: Dashboard, Run, Context, Agents, Runtime, Security, Extensions, Settings. A wide panel sets them in a column beside the page and the page's cards in two columns; a narrow one sets them above it. A section with several views has a second level that never looks like a setting: `Run ›  [ Mission ]  Operations  Handoffs`. A section with something waiting says how much (`Context 1`), and Settings finds any setting by name. Color means something: green verified, amber waiting for you or worth a look, red a failure or a blocker, blue what is current or under way, gray the rest. In the terminal: switches, segmented choices, choices that open in place, and − / + steppers. Every control works with a click or with Tab and Enter, and there are no popups to get stuck in. On Desktop: native buttons and popups, plus graphical meters. | `/cr` opens it |
+| **Control Room panel** | Eight sections: Dashboard, Run, Context, Agents, Runtime, Security, Extensions, Settings. A wide panel sets them in a column beside the page and the page's cards in two columns; a narrow one sets them above it. A section with several views has a second level that never looks like a setting: `Run ›  [ Mission ]  Operations  Handoffs`. A section with something waiting says how much (`Context 1`), and Settings finds any setting by name. Color means something: green verified, amber waiting for you or worth a look, red a failure or a blocker, blue what is current or under way, gray the rest. In the terminal: switches, segmented choices, choices that open in place, and − / + steppers. Every control works with a click or with Tab and Enter, and there are no popups to get stuck in. On Claude Desktop the panel has a look of its own: glass in each section's color, dials and rings, and routine explanations behind an ⓘ that opens on hover or by a press. | `/cr` opens it |
 | **Autopilot** (Context Autopilot) | At a threshold (a % of the window, or tokens), Claude finishes the step it is on. Then it runs a handoff: it records the run's milestones, updates the project's docs, keeps CLAUDE.md for durable instructions only, runs a minimal validation and writes `NEXT_SESSION_PROMPT.md` in its own words. Project Sentinel then checks that the notes were written for this handoff (wherever they landed: the project root, the working directory or a Desktop worktree, the repository root, or where Claude's editing tool wrote them; proven by Claude's own write, a change since the handoff began, or the time), runs `/clear`, seeds the fresh context with the run's milestones and objective, and Claude continues on its own. The prompts name the exact path. Every step moves on when its turn starts or ends, never on a timer. A handoff turn that ends while finite background work it started still runs (a render, a test run) waits for that work as Claude Code reports it (20 minutes at most by default), takes its result into the notes, then clears and continues by itself; a server or watcher is never waited for, and work left running is handed to the fresh context, which is told what still runs and since which session. Such work stays a dependency of the run, across any number of handoffs, until Claude Code reports its end, and never holds a later handoff. A fresh context that starts close to the threshold gets room to work before it may hand off again. Each context is measured on its own: a new context's size is unknown until Claude Code reports it, and the old context's figure never carries over. After three handoffs into fresh contexts within 30 minutes the next one, or a fresh context at its handoff point within two turns without growing, is refused (*Handoff loop prevented*: Recheck, Continue here, Start fresh, Pause Autopilot). A window that shrinks under a model switch (a 1M model reported as 200k) while the context already holds more than the new handoff point holds the handoff (*Model window changed unexpectedly*) until you take Claude Code's limit, switch back, start fresh or pause Autopilot; Project Sentinel never forces a window Claude Code does not report. Compaction is a choice, or the fallback when clearing is refused (in Desktop and other SDK sessions it runs as `/compact`). A reload of the plugin mid-handoff carries the handoff on; it never starts a second one. A reload during Project Sentinel's own `/clear` lets the next load adopt the run and give the fresh context its continuation once. | On, at 70% (Classic: Off) |
 | **Handoff Supervisor** | Looks at a handoff under way every 30 seconds, with no model call and nothing added to the transcript: how long its step has stood and what holds it (finite work worth waiting for, work that outlasted its wait, a server beside it, a question open to you, a step whose event never came), the notes' state, the wait's deadline and what it does next. It shows in Context and on the line above the status bar with the ways out: *Hand off now* (leave the work running for the fresh context), *Stop & hand off*, *Keep waiting*, *Call off*; the same as `/cr handoff now\|stop\|wait\|cancel`, and typing "handoff now" or "don't wait for the server" works too. Only a task nothing recognises is asked about, once, by a small isolated classifier (its command and description only). | With Autopilot |
 | **Handoff Health and Continuity** | After each handoff, Run → Handoffs → *Last handoff* shows what it left for the fresh context (run state saved, the milestone under way, the notes, docs updated, validation recorded, whether the verified milestones' evidence is current, what it left running) and, once the fresh context's first turn ends, what it picked up (notes read, run state restored, milestone picked up, docs read, work resumed). Counted from tool calls, never from what Claude says. | With Autopilot |
@@ -327,12 +347,18 @@ the same in every terminal.
 
 On Desktop the same readings sit in a row of five cells: Work, Context, Cache, **Machine** (CPU and
 memory as slim level bars with their percentages, amber near a ceiling and red at it) and the
-plan's **5-hour usage** at the right edge (`Plan usage —` on an account with no five-hour window), each a quiet caption over its graphic and value, the button native.
+plan's **5-hour usage** at the right edge (`Plan usage —` on an account with no five-hour window), each a quiet caption over its value.
 The columns are weighted by what they hold (Work and Context wider), and the five always keep
 their places, a dim word standing in for one with nothing yet (`No milestones yet`, `—`). Width
 decides the detail: the labels and what the cache holds in a wide band, `CPU · RAM` in a narrower
 one, the bars alone in a compact one. The graphics (the state's mark, the track, the meter, the
 level bars, the clock, Kit) are drawn as images.
+
+From Claude Code 2.1.337 the bar is glass over the app's own card, lit in the color of what the run does (blue while it works,
+amber while it waits for you, red at a failure, violet while it sleeps). Rest the pointer on a reading, or move the focus to it, and a
+card says the rest: how many tokens and where Autopilot hands off, when the cache lapses, what comes next, each plan window.
+Pressed, it opens the panel at its place. The app shows twelve lines at most: where there is more to say than that, Kit steps aside
+first.
 
 ```
 (▸) Running tests · step 3 of 10                                           ✗ Lint failing   [ ◆ Control Room ]
@@ -700,6 +726,7 @@ tools/
   stub-api/                    a stand-in for the Messages API, to run a real Claude Code with no model and no account
   replay/                      rebuild evidence over this machine's own past sessions
   desktop-preview/             the status bar and the panel as Desktop lays them out, rendered as HTML
+  desktop-wire/                the same drawn by the app's own pane code in a browser of the lab's, and the wheel over it
   console/                     Windows only: drive Claude Code in a real console, read the screen, save a PNG
   demo/                        development only: a scripted turn of real tool calls, no model, for screenshots
 ```

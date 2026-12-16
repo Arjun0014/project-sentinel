@@ -35,20 +35,21 @@ publish or release without the owner's review. Each line here is done and tested
 | The real terminal: every section at 150 columns, the main ones at 80, 100 and 200, the wheel, clicks, pickers, the three bar sizes, Kit, an agent, a finding, the cache question, handoffs by hand and by itself | `.build/desk` (scripts below) | pictures in `docs/images`, the rest in `.build/desk/walk` |
 | The regression matrix | [REGRESSION-2.0.md](REGRESSION-2.0.md) | read against the tests |
 | The final report; going back to 1.8 | [REPORT-2.0.md](REPORT-2.0.md) | 1.8.0's own code run over a store 2.0 wrote |
-| Desktop's own look on every page of the panel (branch `sentinel-2.0-desktop`, not merged since the pilot; the status bar and the minimized panel are left) | `ui/desk/*`; facts shared through the pages in `ui/pane/` | `glass.test.ts`; the preview in both themes; every page on the other surfaces the same before and after. **Not seen in the app** |
+| Desktop's own look on every page of the panel, the status bar and the minimized panel | `ui/desk/*`; facts shared through the pages in `ui/pane/` | `glass.test.ts`; every page and the bar by the app's own pane code, in both themes; every page on the other surfaces the same before and after. **In the app the owner has seen the pilot (the Dashboard, Operations), and approved it; the rest not yet** |
 | The Desktop side without the app | `tools/desktop-wire` | a real CLI 2.1.348 attached to as the app attaches; the app's own pane code and styles in a Chromium; a real wheel |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Not done
 
-- **The Desktop look is approved** (17 December, after the owner tried the pilot), and built for every page of the panel; the status bar and the minimized panel are left.
-  Every other page is still plain cards. The plan for each, and the owner's words: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
+- **The Desktop look is approved** (17 December, after the owner tried the pilot) and built everywhere. What is left is their word on the
+  pages, the status bar and the minimized panel they have not seen: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md). The installed app
+  (19.9903.1) never asks for the minimized panel, so that one is drawn in the lab only.
 - **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
   build in a worktree of its own. A conversation keeps the version it was started with: on 17 December this one, open since the 16th at
   13:12, still ran 1.8.0 (its policy text names an effort, which 2.0 does not), while a newer one had written 2.0's entries to the store.
   So what the owner sees in a long conversation may be 1.8.0.
 - Seen in the app through their screenshots: every section draws, the section column's active row is a hard-edged block (no rounded
-  corners), fields are narrower than their placeholders. Not seen: the light theme, the status bar of 2.0, figures on real long runs.
+  corners), fields are narrower than their placeholders. Not seen: the light theme, figures on real long runs.
 - The scroll bug: the needless redraws are gone, **and the owner still sees it at times**. It could not be made to happen, not even in the
   app's own pane code (below). What is left is evidence from the owner's app: `/cr diagnostics` right after it happened.
 - **No session can be given control of the Claude app's window** (asked on 17 December: refused for good, by design). What only the app
@@ -63,7 +64,7 @@ publish or release without the owner's review. Each line here is done and tested
   knows (the page says so).
 - CI has not run on this branch. `session.load` was not tried interactively; it rejects from a command and outside the
   terminal, and the decision is to stay on `/clear`.
-- The README's Desktop pictures are the preview's, and say so.
+- The README's Desktop pictures are made-up data drawn by the app's own pane code outside the app, and say so (`.build/dev2/readme.sh`).
 
 Reference files kept for development (git-ignored, `.build/dev2`): `docs` (the public mod declarations, the engine
 interface read in full, the caching docs, the changelog), `evidence/store.json` (the plugin's store right after the
@@ -129,7 +130,14 @@ remembers where it stood on Desktop (`features/scrollTrace.ts`: what the app sen
 `/cr diagnostics` shows it. How to read a trace: rows that go back in small steps between the wheel's are a pull, *by itself* is our own
 scroll, a fall to one same row is a control held in view, a fall near the end is the page grown shorter.
 
-Next: the owner's trace, taken right after it happened. The version in the answer's first line tells nothing (both manifests say 1.8.0 until
+**Two viewers of one session** (a second window, a phone) were the last suspect nobody had tried: both scrolled at once, pages of unlike
+height, 40 reports each, then a short page beside a long one (session 12, `.build/dev2/twoviews.mjs`, 2.1.348). Claude Code keeps each viewer's
+place apart: no answer named another row, and nothing was sent to the other.
+
+Since session 12 the trace keeps a pull by itself (`ScrollTrace.caught`: three turns within three seconds), so it is there when the owner gets
+to it, not only right after.
+
+Next: the owner's trace. The version in the answer's first line tells nothing (both manifests say 1.8.0 until
 the release); *Panel scrolled* is there only where the pilot's code runs, so its absence says the conversation is an older one.
 
 ## What the panel may draw on each engine (probed with `claude plugin test` on both)

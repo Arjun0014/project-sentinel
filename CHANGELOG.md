@@ -29,9 +29,14 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   warm's a line; the handoff is three stages, milestones and checkpoints are paths, agents hang under the one that started them, the
   processor and the memory are rings with their last minutes. It follows the app's
   light or dark theme and never sets one. The terminal, VS Code, the phones and older versions keep theirs. Every control is where it was.
+  **The status bar has it too**, lit in the color of what the run does: the work as a bar of its milestones, the context as a small dial, the
+  cache as a ring that runs out, the machine as two levels, the plan's use as a ring. Rest on a reading, or move the focus to it, and a card
+  says the rest. Where the app's twelve lines do not hold everything, Kit steps aside first. The minimized panel is a glance in the same look.
   Icons that stand together are one picture, and lights and hover labels are none: the app reads each picture again at every redraw.
 - **`/cr diagnostics` on Claude Desktop also says where the panel stood** while it was scrolled last, row by row, for the wheel that at times
-  pulls back there. In memory only, read from what the app sends with each redraw anyway: no hook and no timer of its own.
+  pulls back there, and keeps by itself the last three times the page turned round as no person's wheel does. In memory only, read from what
+  the app sends with each redraw anyway: no hook and no timer of its own.
+- Ready to resume quotes what blocks a milestone in Claude's own words; it read "Get needs the API key from you".
 - The turn's strip tells three kinds of work apart (look, change, run) in colors that stay apart for every kind of color
   vision; a failed call is taller as well as red.
 

@@ -62,7 +62,7 @@ action, word helper and control key, never their drawing: a change of looks on o
 
 Used on Claude Desktop from Claude Code 2.1.337 (`caps.card`). An older engine refuses a whole drawing for one prop it does not know, so
 below that version, in VS Code and on the phones the panel keeps the plain native look described further down. Every page of
-the panel is drawn in it since 17 December; the status bar and the minimized panel are not yet (the plan and the state are in
+the panel, the status bar and the minimized panel are drawn in it since 17 December (the owner's words and the state are in
 [DESKTOP-REDESIGN.md](dev/DESKTOP-REDESIGN.md)).
 
 A page is written once where it can be: `Kit.glass` carries the shared parts (`ui/desk/shared.tsx`), and each part of
@@ -111,6 +111,27 @@ in lines of light, and a path of stops; `ui/desk/cards.ts` gives each card its s
   the plain look.
 - *A button that is its icon alone* holds something to show, a see-through dot: where a `Button` holds nothing, or white space, its label is
   shown instead.
+
+**The status bar** (`ui/desk/bar.tsx`, its drawings in `gauges.ts`)
+
+- *The ground.* The app sets the bar on a gray card of its own, with 10 pixels above and below and 8 at the sides. The glass goes that far
+  out, so the card is the glass. Its hue is what the run does (`STATE_HUE`); red, which may stand for hours, is a glow at the sign.
+- *The readings*, each a shape of its own: the work a bar of its milestones, the context its dial with the handoff point in coral, the
+  cache a ring that runs out, the machine two levels, the plan's use a ring with its window's name in it. The same cells, words, keys
+  and places as the plain bar's (`hudCells`, `CELL_PLACE`). Narrow (under 62 columns) the work has a row of its own.
+- *The rest is on a card.* In this one place the app lifts what a hover shows above everything, opens it for the keyboard too, and gives
+  it a ground of its own. So each reading has such a card (a hidden absolute `Box` beside its button, never in it) and the bar stays short.
+- *What needs the person* stands over it in its tone, its words whole at every width, its first way on the one loud button. The panel's
+  own button is coral glass: there to be found, not to compete.
+- *Twelve lines.* The app shows no more and scrolls the rest, so the bar leaves out Kit, then its last line, then the agents, then the
+  readings; never the headline or what needs the person.
+- *Few and short drawings, one that moves.* At most ten pictures, none over 4 KB, and shares drawn to the hundredth, so a token more is
+  no new picture. Only the sign of what is under way breathes. Measured in the lab: a redraw takes 16 ms of the page's time, 11 in the
+  plain look.
+- *Another plugin's bar.* Claude Code puts the bars together, each a part of its own, with 12 pixels between two; the glass ends inside them.
+
+**The minimized panel** is a glance in the same glass: what needs the person, what the run does, the context's dial, the work's bar. It
+holds no control, for a click may not reach it. Claude Desktop 19.9903 does not ask for it yet.
 
 ## Hierarchy and rhythm
 
@@ -291,7 +312,7 @@ blocks the run the headline says it instead), the run budget near or at a limit,
 an empty queue, no watcher and no budget draw nothing. Then the **Control Room** button: in the
 terminal a filled chip in the theme's quiet gray, brand orange while the panel is open; on
 Desktop the native primary button, the panel open or closed (the secondary one, gray on the bar's
-gray, read as a tag rather than a button).
+gray, read as a tag rather than a button). Desktop's glass draws it in coral, brighter while the panel is open.
 
 **The instruments**, each its own shape so they cannot be confused:
 

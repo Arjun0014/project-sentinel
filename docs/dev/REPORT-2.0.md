@@ -8,9 +8,10 @@ published or released**; the manifests still say 1.8.0. Specification: [PROJECT_
 2.0 is built, and everything that can be checked without the Desktop app or a paid model has been. Four things are open, and each
 needs the owner:
 
-1. **The Desktop app.** The owner has now looked at it there: the structure and the functions are good, **the visual design is not
-   approved**, and the wheel still pulls back at times. A pilot of a new look is built on the branch `sentinel-2.0-desktop`, drawn
-   so far by the app's own pane code in a lab, and waits to be seen in the app: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
+1. **The Desktop app.** The owner did not approve the first design there, then **approved the new one** (Sentinel Glass) after trying its
+   pilot on 17 December. Every page, the status bar and the minimized panel are now drawn in it; the owner has seen the Dashboard and
+   Operations in the app, the rest only a lab has, with the app's own pane code: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md). The wheel
+   still pulls back at times, and that was never reproduced.
 2. **CI.** It has not run on this branch: it starts on a pull request, or by hand once the branch is pushed. macOS and Linux are
    therefore untested for 2.0.
 3. **A real model.** Every live session was answered by a stand-in for the API. What Anthropic's service does with the cache was
@@ -19,9 +20,10 @@ needs the owner:
 
 ## What each label means
 
-**T** tests with a made-up host and clock (874, on Claude Code 2.1.348 and on 2.1.289, the oldest version supported).
+**T** tests with a made-up host and clock (890, on Claude Code 2.1.348 and on 2.1.289, the oldest version supported).
 **C** seen in a real Claude Code on Windows, with the stand-in: real tools, hooks, `/clear`, drawing; no model.
-**P** drawn by the Desktop preview, or by the app's own pane code outside the app. **D** seen in the Desktop app: nothing of 2.0 has this label.
+**P** drawn by the Desktop preview, or by the app's own pane code outside the app. **D** seen in the Desktop app by the owner: the Dashboard and
+Run → Operations, in the new look.
 
 ## The scope, item by item
 
@@ -38,7 +40,7 @@ needs the owner:
 | 3.1 | Claude Code's own cache reading, beside ours | Done, read only | T | Its values on a real cache |
 | 3.2 | Cache Change Guard | Done | T, C (asked at 248k, staged, applied at the clear) | |
 | 3.3 | Frontier Max without effort | Done | T, C | |
-| 4.1–4.3 | Eight sections, the design system, the Dashboard, the status bar in three sizes | Done | T, C (80 to 200 columns), P (dark and light) | D. Cards of one's own choice on the Dashboard were not built |
+| 4.1–4.3 | Eight sections, the design system, the Dashboard, the status bar in three sizes | Done | T, C (80 to 200 columns), P (dark and light), D (the Dashboard, Operations) | D for the rest. Cards of one's own choice on the Dashboard were not built |
 | 4.4 | The wheel that pulls back on Desktop | **Partly** | The needless redraws are gone (T); looked for in the app's own pane code over a real engine, with a real wheel, in 1.8.0 and 2.0; `/cr diagnostics` now keeps a trace of it (T, C) | Still seen by the owner, not reproduced, not fixed |
 | 5 | Context Intelligence, Activity | Done | T, C, P | Tokens per milestone are not shown: no figure there would be honest |
 | 6.1 | Skills: Auto, Light, Manual, Off, pins | Done | T, C on both versions | |

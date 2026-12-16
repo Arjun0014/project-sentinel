@@ -775,6 +775,7 @@ describe('glass bar', () => {
     expect(gauges.smallDial(0.24, 0.7, 'normal', 34)).toBe(gauges.smallDial(0.24, 0.7, 'normal', 34))
     for (const x of MADE.filter(x => x.length < 2_000)) expect(svgFault(x)).toBeNull()
     expect(gauges.barGlass('sky', 10).length).toBeLessThan(1_600)
+    expect(draw.milestones(Array.from({ length: 24 }, () => 'now').join(','), false).length).toBeLessThan(4_000)
   })
 })
 

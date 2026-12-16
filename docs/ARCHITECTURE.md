@@ -218,7 +218,10 @@ plugins/project-sentinel/
                                   (hud.tsx: the agent band, the alert line, the five-hour segment), Focus view
                                   rows, nav.ts (the eight sections, their views and the models each reads),
                                   charts.tsx, settingsIndex.ts (the settings search), pane/ (frame.tsx, then a
-                                  file per page or family of pages)
+                                  file per page or family of pages), desk/ (Claude Desktop's own look, Sentinel
+                                  Glass: shell.tsx the frame, bar.tsx the status bar and the minimized panel, a file
+                                  per section, shared.tsx the parts every page is made of, ink.ts, figures.ts and
+                                  gauges.ts the drawings; its facts come from pane/ and hud.tsx)
   types/index.d.ts                settings schema + PluginState contract (render view models)
 
 tests/                            claude plugin test suites + fixtures (fake host, engine world),

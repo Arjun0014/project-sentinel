@@ -2,8 +2,8 @@
 
 D-1 was answered on 16 December 2026, after the owner looked at 2.0 in the Desktop app. **The visual design there was not
 approved**; the information architecture and the functionality were. A pilot of the new look (the frame, the Dashboard, Run → Operations)
-is built on the branch `sentinel-2.0-desktop`, merged into `sentinel-2.0` on 17 December. **The owner approved its look the same day.** The app's own
-pane code has drawn it, in a lab; the app's window has not.
+was merged into `sentinel-2.0` on 17 December, and **the owner approved its look the same day**, in the app. Every other page, the status
+bar and the minimized panel followed; those only a lab has drawn, with the app's own pane code.
 
 ## The owner's words
 
@@ -63,6 +63,7 @@ The rules are in [DESIGN.md](../DESIGN.md#desktop-sentinel-glass). The code is `
 | `shell.tsx` | The frame: ground, sign, sections beside or above the page, the views, the profile |
 | `shared.tsx`, `cards.ts` | The shared parts of every page in the glass (`Kit.glass`), and each card's sign and hue by its key |
 | `lead.tsx`, `figures.ts` | The card that leads a page, rings, paths of stops; the sections' signs and the charts, as SVG source |
+| `bar.tsx`, `gauges.ts` | The status bar and the minimized panel, and their drawings. Cells, words, keys and places come from `ui/hud.tsx` |
 | `dashboard.tsx`, `operations.tsx`, `run.tsx`, `context.tsx`, `agents.tsx`, `runtime.tsx`, `security.tsx`, `extensions.tsx`, `settings.tsx` | The pages that have a layout of their own. Agents → Policy, Security → Rules and Exceptions, Settings → Behavior and Notifications are the plain pages, in the shared parts |
 
 Their facts, words, choices and actions come from the pages in `ui/pane/`, which the terminal draws from too.
@@ -79,7 +80,7 @@ costs the app a reading at every redraw, and an opened card was never scrolled t
 How heavy it is, in that same lab (a redraw of the page, at each row scrolled; the middle of some 45): Operations 12 ms plain, 60 ms in
 the glass as first built, 45 ms now; the Dashboard 11, 30 and 27 ms. The scrolling itself does not wait for it.
 
-**Not checked:** the app's own window, the status bar beside it (not redesigned), a screen reader.
+**Not checked:** the app's own window, a screen reader.
 
 ## What the platform allows (read in the app's renderer, 19.9903.1; probed on 2.1.289 and 2.1.348)
 
@@ -101,12 +102,14 @@ in the glass, each with a design of its own, the decisions ours; **the wheel fau
 **Every page is built** (17 December, session 11): Run, Context, Agents, Runtime, Security, Extensions, Settings, each with the lead
 the table below decided, on the branch `sentinel-2.0-desktop`, **not merged yet**. `tests/glass.test.ts` holds every page to the rules:
 each control of the plain page, 36 to 260 columns, one loud button, under 50 pictures, also in a crowded scene with everything on and
-open. The terminal, VS Code and the phones draw as before (560 drawings compared, the same but for measured times and ids).
-Seen in the app's own pane code from made-up data (`tools/desktop-wire/gallery.mjs`), at 690 and 1400 px, Context also light.
+open. Seen in the app's own pane code from made-up data (`tools/desktop-wire/gallery.mjs`), at 690 and 1400 px, dark and light.
 Run → Mission, Context → Now and Runtime → Activity were also drawn from a live Claude Code in the lab (`look.mjs`), right.
-**Not done:** the status bar and the minimized panel; the other pages looked at in light; the README's pictures; the merge.
 
-## The plan (decided from reading every page; built but for the status bar)
+**The status bar and the minimized panel are built too** (session 12), the bar looked at with `gallery.mjs --band` at 470 to 1240 px in both
+themes, alone and beside another plugin's, with an alert, with agents, asleep, with Kit. Looking at every page in light found three small
+faults, put right (a card alone in half a row, a tick on the shield while findings are open, a clumsy *Next*). The README has new pictures.
+
+## The plan (decided from reading every page; built)
 
 ### 1. The shared parts learn the glass
 

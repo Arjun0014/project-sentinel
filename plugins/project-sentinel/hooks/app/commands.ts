@@ -192,6 +192,7 @@ export function diagnosticsText(rt: Runtime): string {
   const cache = paneOf(rt).cache
   const first = rt.ledger.first
   const scrolled = stretches(rt.scrollTrace.places, fmt.clockSeconds)
+  const caught = rt.scrollTrace.caught.flatMap(c => stretches(c, fmt.clockSeconds)).reverse()
   return [
     `◆ Diagnostics · session ${rt.sessionId ?? '?'} · Project Sentinel ${VERSION}`,
     `Frontier Max     ${rt.settings.frontier.enabled ? 'on' : 'off'} · ${f.state}${f.method === null ? '' : ` via ${f.method}`}${f.effort === null ? '' : ` · Claude Code's effort ${f.effort}`}`,
@@ -204,6 +205,7 @@ export function diagnosticsText(rt: Runtime): string {
     'Keep warm refreshes (newest first)',
     ...(cache.keepWarm.log.length === 0 ? ['  none in this context'] : cache.keepWarm.log.map(refreshLine)),
     // Claude Desktop only: what the page did, should the wheel pull it back.
+    ...(caught.length === 0 ? [] : ['Panel pulled back, kept when it happened (newest first)', ...caught.map(s => `  ${s}`)]),
     ...(scrolled.length === 0 ? [] : ['Panel scrolled (newest first; the first row in view at each step)', ...scrolled.map(s => `  ${s}`)]),
   ].join('\n')
 }
