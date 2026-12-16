@@ -1143,6 +1143,50 @@ export type PermissionLogEntry = {
   outcome: 'denied' | 'approved' | 'declined' | 'refused-heavy'
 }
 
+/** Sentinel Security's pages (2.0): what was found, the rules, the exceptions, the last scan. Values are masked before they get here. */
+export type SecurityView = {
+  isOn: boolean
+  /** Open findings of this project, by weight; and how many stand open in others. */
+  counts: Record<SecuritySeverity, number>
+  elsewhere: number
+  total: number
+  findings: {
+    id: string
+    rule: string
+    name: string
+    category: SecurityCategory
+    severity: SecuritySeverity
+    confidence: 'sure' | 'likely'
+    evidence: string
+    at: number
+    lastAt: number
+    n: number
+    source: string
+    place: string | null
+    agent: string | null
+    outcome: string
+    status: 'open' | 'noted' | 'seen' | 'accepted'
+    advice: string
+    where: string
+    isHere: boolean
+  }[]
+  more: number
+  filter: { status: 'open' | 'all'; category: SecurityCategory | 'all'; where: 'project' | 'all' }
+  selected: string | null
+  actions: Record<SecurityCategory, SecurityAction>
+  /** One kind's built-in rules, while they are being looked at. */
+  builtin: { category: SecurityCategory; rules: { id: string; name: string; severity: SecuritySeverity; confidence: 'sure' | 'likely'; isOff: boolean }[] } | null
+  rules: (CustomSecurityRule & { error: string | null; isHere: boolean })[]
+  exceptions: { id: string; name: string; scope: string; reason: string; at: number }[]
+  scan: { kind: 'setup' | 'changed'; isRunning: boolean; at: number; files: number; found: number; skipped: number; words: string } | null
+  /** What the rules said of the text given to the tester; the text itself is not here. */
+  test: { chars: number; hits: { rule: string; name: string; severity: SecuritySeverity; evidence: string; action: SecurityAction; isAccepted: boolean }[] } | null
+  /** What looking cost in this session, and how often a text was too long to be read whole. */
+  cost: { looks: number; ms: number; worst: number; partial: number }
+  /** Another plugin that looks at the same calls, when one is on. */
+  other: string | null
+}
+
 export type PermissionsView = { recent: PermissionLogEntry[]; denied: number; asked: number }
 
 export type FocusModel = { isOn: boolean; tools: 'compact' | 'hidden'; results: boolean; diffs: boolean; expanded: string[] }
@@ -1612,6 +1656,7 @@ declare module 'claude-code' {
       chain: ChainView
       activity: ActivityView
       permissions: PermissionsView
+      security: SecurityView
       focus: FocusModel
       spinner: SpinnerModel
       autopilot: { record: AutopilotRecord | null }

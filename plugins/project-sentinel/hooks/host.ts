@@ -49,6 +49,7 @@ import type {
   PermissionsView,
   ResourcesView,
   RuntimeView,
+  SecurityView,
   SpinnerModel,
 } from '../types'
 import type { ConfigEnv } from './app/formerStore'
@@ -209,6 +210,7 @@ export type Host = {
   publishChain(value: ChainView): Promise<void>
   publishActivity(value: ActivityView): Promise<void>
   publishPermissions(value: PermissionsView): Promise<void>
+  publishSecurity(value: SecurityView): Promise<void>
   publishFocus(value: FocusModel): Promise<void>
   publishSpinner(value: SpinnerModel): Promise<void>
   publishOps(value: OpsView): Promise<void>

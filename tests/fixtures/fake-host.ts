@@ -397,6 +397,7 @@ export function fakeHost(
     publishChain: async v => void (kept.published.chain = v),
     publishActivity: async v => void (kept.published.activity = v),
     publishPermissions: async v => void (kept.published.permissions = v),
+    publishSecurity: async v => void (kept.published.security = v),
     publishFocus: async v => void (kept.published.focus = v),
     publishSpinner: async v => void (kept.published.spinner = v),
     publishOps: async v => void (kept.published.ops = v),

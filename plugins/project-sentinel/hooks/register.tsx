@@ -39,6 +39,7 @@ const EXTENSIONS = { plugin: 'project-sentinel', key: 'extensions' } as const
 const CHAIN = { plugin: 'project-sentinel', key: 'chain' } as const
 const ACTIVITY = { plugin: 'project-sentinel', key: 'activity' } as const
 const PERMISSIONS = { plugin: 'project-sentinel', key: 'permissions' } as const
+const SECURITY = { plugin: 'project-sentinel', key: 'security' } as const
 const FOCUS = { plugin: 'project-sentinel', key: 'focus' } as const
 const SPINNER = { plugin: 'project-sentinel', key: 'spinner' } as const
 const AUTOPILOT = { plugin: 'project-sentinel', key: 'autopilot' } as const
@@ -216,6 +217,7 @@ function hostOf($: EngineInterface): Host {
     publishChain: v => $.state.set(CHAIN, v).then(() => undefined),
     publishActivity: v => $.state.set(ACTIVITY, v).then(() => undefined),
     publishPermissions: v => $.state.set(PERMISSIONS, v).then(() => undefined),
+    publishSecurity: v => $.state.set(SECURITY, v).then(() => undefined),
     publishFocus: v => $.state.set(FOCUS, v).then(() => undefined),
     publishSpinner: v => $.state.set(SPINNER, v).then(() => undefined),
     publishOps: v => $.state.set(OPS, v).then(() => undefined),

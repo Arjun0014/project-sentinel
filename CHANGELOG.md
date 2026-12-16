@@ -75,6 +75,10 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 - After a handoff, Claude is told which tools rebuilt the cache here when loaded late, so it loads them first if the work
   needs them.
 
+### Fixed
+
+- A recursive delete of a system folder written with a slash at its end (`rm -rf /var/`) counts as dangerous, as without it.
+
 ### Added (developers)
 
 - `ui/nav.ts` (sections, views, and the models each view reads), `ui/charts.tsx`, `ui/settingsIndex.ts`, `app/panelViews.ts`

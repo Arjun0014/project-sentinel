@@ -166,7 +166,7 @@ const DISCARD = /^(?:\/dev\/null|nul|\$null|-)$/i
  * The value of an output option at `args[i]`: `-o FILE`, `-sSLo FILE`, `-oFILE`, `-qO-`, `--output FILE`,
  * `--output=FILE`. Null when `args[i]` is no such option; undefined when the option has no value.
  */
-function outputTarget(args: string[], i: number, short: string, long: string): string | undefined | null {
+export function outputTarget(args: readonly string[], i: number, short: string, long: string): string | undefined | null {
   const a = args[i]!
   if (a === long) return args[i + 1]
   if (a.startsWith(`${long}=`)) return a.slice(long.length + 1)
@@ -290,7 +290,11 @@ function classifyDangerous(seg: Segment, prev: Segment | undefined): string | nu
   const isRecursive = lowered.some(a => /^-[a-z]*r[a-z]*$/i.test(a) || a === '--recursive' || a === '-recurse' || a === '/s')
   const targets = args.filter(a => !a.startsWith('-') && !(a.startsWith('/') && a.length <= 3 && /^\/[a-z]$/i.test(a)))
   if ((cmd === 'rm' || cmd === 'remove-item' || cmd === 'ri' || cmd === 'rd' || cmd === 'rmdir' || cmd === 'del' || cmd === 'erase') && isRecursive) {
-    const hit = targets.find(t => ROOTISH.test(t.replace(/["']/g, '').replace(/[\\/]+$/, (m: string) => (m.length > 0 ? m[0]! : ''))))
+    // `/var/` is `/var`; the root and a drive keep their one slash.
+    const hit = targets.find(t => {
+      const bare = t.replace(/["']/g, '')
+      return ROOTISH.test(bare.replace(/[\\/]+$/, (m: string) => m[0]!)) || ROOTISH.test(bare.replace(/[\\/]+$/, ''))
+    })
     if (hit !== undefined) return `recursive delete of ${hit}`
   }
   if (cmd === 'rm' && lowered.includes('--no-preserve-root')) return 'rm --no-preserve-root'

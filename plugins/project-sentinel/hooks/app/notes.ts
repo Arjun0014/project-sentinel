@@ -28,7 +28,7 @@
  */
 
 /** What a note is about. A newer note of the same kind replaces a waiting one. */
-export type NoteKind = 'policies' | 'pressure' | 'resources' | 'autopilot' | 'settings' | 'queue' | 'answers' | 'budget' | 'agents'
+export type NoteKind = 'policies' | 'pressure' | 'resources' | 'autopilot' | 'settings' | 'queue' | 'answers' | 'budget' | 'agents' | 'security'
 
 export type Note = {
   kind: NoteKind

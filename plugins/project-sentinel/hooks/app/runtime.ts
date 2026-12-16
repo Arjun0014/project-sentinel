@@ -25,7 +25,7 @@ import type {
   TurnStepResult,
 } from 'claude-code'
 
-import type { ActivityView, HistoryScope, HistoryView, JournalQueryView, PermissionLogEntry, QueueTarget, RuntimeView, TabId, WatchStrategy } from '../../types'
+import type { ActivityView, HistoryScope, HistoryView, JournalQueryView, PermissionLogEntry, QueueTarget, RuntimeView, SecurityCategory, SecurityView, TabId, WatchStrategy } from '../../types'
 import { COMMAND, LIMITS, MIN_ENGINE, PANE_ID, PANE_TITLE, SHORT_COMMAND, STORE_ENTRIES } from '../constants'
 import { type Effective, POLICY_SECTION_ID, effective, policySections, policyText } from '../core/policy'
 import { applyProfile, findProfile, profileLabel } from '../core/profiles'
@@ -77,6 +77,7 @@ import { Checkpoints } from './checkpoints'
 import { Extensions } from './extensions'
 import { Historian } from './historian'
 import { Journal } from './journal'
+import { Security } from './security'
 import { ServiceWatch } from './services'
 import { handleCommand } from './commands'
 import { type FreshPurpose, Operations, isTurnOnlyCompact } from './operations'
@@ -287,6 +288,8 @@ export class Runtime {
     /** Context → Analytics: what is looked at. */
     /** Extensions: the words searched for, the pack being looked at, the kind of agent whose access is shown. */
     extensions: { search: '', pack: null as string | null, agentKind: 'explore' },
+    /** Security: which findings are listed, the one open, the kind of built-in rules being looked at. */
+    security: { status: 'open', category: 'all', where: 'project', selected: null, shows: null } as SecurityView['filter'] & { selected: string | null; shows: SecurityCategory | null },
     /** Runtime: what the journal shows, the task whose output is open, the tool log's search. */
     runtime: {
       query: { filter: 'all', scope: 'run', agent: null, milestone: null } as JournalQueryView,
@@ -325,6 +328,8 @@ export class Runtime {
   readonly services: ServiceWatch
   /** What Claude is offered in this project, by the person's choices (app/extensions.ts). */
   readonly extensions: Extensions
+  /** Local checks over calls, results and messages, off unless turned on (app/security.ts). */
+  readonly security: Security
   /** What happened in the run, grouped (app/journal.ts). */
   readonly journal: Journal
   /** How the run stood at its handoffs and verified milestones (app/checkpoints.ts). */
@@ -480,6 +485,7 @@ export class Runtime {
     this.changes = new ChangeGuard(this)
     this.services = new ServiceWatch(this)
     this.extensions = new Extensions(this)
+    this.security = new Security(this)
     this.journal = new Journal(this)
     this.checkpoints = new Checkpoints(this)
     this.cache = new CacheGuardian({
@@ -503,6 +509,11 @@ export class Runtime {
   /** Milliseconds since the epoch: the system clock, or a test's manual one. Every cache figure is timed by it. */
   clock(): number {
     return this.host?.time?.() ?? Date.now()
+  }
+
+  /** The system clock, for how long a piece of the plugin's own work took. */
+  now(): number {
+    return Date.now()
   }
 
   /**
@@ -3688,22 +3699,32 @@ export class Runtime {
     const engine = await host.checkTool(tool, input).catch(() => null)
     if (!isOwnQuestionNeeded(engine, this.permissionMode)) return null
     const what = callWords(tool, input, decision)
-    const id = ++this.approvalSeq
     this.permissionCounts.asked += 1
-    this.pendingApprovals = [...this.pendingApprovals, { id, label: PERMISSION_LABEL[category], what, since: Date.now() }]
-    this.publisher.mark('hud', 'activity', 'permissions')
-    let answer: string | null
+    this.publisher.mark('permissions')
+    const answer = await this.askPerson(PERMISSION_LABEL[category], what, approvalQuestion(decision, what), [APPROVE, DECLINE], 'Approve')
+    const isApproved = answer === APPROVE
+    this.logPermission({ tool, category, state: 'ask', evidence: clean(what, 120), outcome: isApproved ? 'approved' : 'declined' })
+    return isApproved ? null : declineMessage(decision, answer)
+  }
+
+  /**
+   * A question about a call, in Claude Code's own dialog, shown as waiting while it stands open. Null: dismissed, or nobody
+   * could be asked.
+   */
+  async askPerson(label: string, what: string, question: string, options: readonly string[], header = label): Promise<string | null> {
+    const host = this.host
+    if (host === null) return null
+    const id = ++this.approvalSeq
+    this.pendingApprovals = [...this.pendingApprovals, { id, label, what, since: Date.now() }]
+    this.publisher.mark('hud', 'activity')
     try {
-      answer = await host.ask(approvalQuestion(decision, what), [APPROVE, DECLINE], 'Approve')
+      return await host.ask(question, options, header)
     } catch {
-      answer = null
+      return null
     } finally {
       this.pendingApprovals = this.pendingApprovals.filter(p => p.id !== id)
       this.publisher.mark('hud', 'activity')
     }
-    const isApproved = answer === APPROVE
-    this.logPermission({ tool, category, state: 'ask', evidence: clean(what, 120), outcome: isApproved ? 'approved' : 'declined' })
-    return isApproved ? null : declineMessage(decision, answer)
   }
 
   // -------------------------------------------------------------------------
