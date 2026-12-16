@@ -1,6 +1,6 @@
 # Project Sentinel 2.0: final report for review
 
-16 December 2026. Branch `sentinel-2.0`, 32 commits on top of 1.8.0 (`1c245c6`), local only. **Nothing was pushed, tagged,
+16 December 2026. Branch `sentinel-2.0`, on top of 1.8.0 (`1c245c6`; `git log 1c245c6..` lists the commits), local only. **Nothing was pushed, tagged,
 published or released**; the manifests still say 1.8.0. Specification: [PROJECT_SENTINEL_2_0_SPEC.md](../../PROJECT_SENTINEL_2_0_SPEC.md).
 
 ## In short
@@ -68,7 +68,7 @@ needs the owner:
 
 ## Found late, by the real terminal
 
-The last session ran the build in a real Claude Code and found ten faults no test had caught. All are fixed, with tests; the list is
+The last session ran the build in a real Claude Code and found faults no test had caught. All are fixed, with tests; the list is
 in the matrix. Two matter most:
 
 - **Claude Code now compacts by itself near 400k tokens on most 1M models** (rolling out). Project Sentinel read that point once, at
@@ -87,7 +87,7 @@ in the matrix. Two matter most:
 | Per event, as the plugin timed itself live | 2.4 to 3.5 ms |
 | Security, off | nothing is looked at, loaded or timed |
 | Security, on | 0.35 ms per command; 0.4 ms for 20 KB read; 2.6 ms for 200 KB; with every rule on, 2 ms and 18 ms |
-| An idle hour | no redraw of the panel and no model call; no timer is left after the end |
+| An idle hour (simulated) | nothing is written, started or asked, and no model is called; no timer is left after the end |
 
 Figures are from this one Windows machine.
 
@@ -97,7 +97,10 @@ Figures are from this one Windows machine.
   off for installs on a stock profile; a profile the person saved keeps what it had.
 - Runs, history, the Quest log and the cache memory are kept. Security starts off. Notifications, run supervision, Services & Ports
   and Analytics start on; each has a switch in Settings → Modules.
-- Going back to 1.8.0 was not tested. 2.0 writes its history, incidents and extension choices under keys of their own.
+- **Going back to 1.8.0** was tried with its own code over a store 2.0 had written: it loads, and the threshold, Keep warm,
+  permissions and profile stay. **One catch: 1.8.0 finds no effort for Frontier Max and takes its own default, `max`**, so every
+  request would go out at that effort. Set it in 1.8.0's Behavior page, or turn Frontier Max off before going back. The switches
+  2.0 added are lost at the first change saved there; history, incidents and extension choices have keys of their own and stay.
 
 ## For the owner to know
 

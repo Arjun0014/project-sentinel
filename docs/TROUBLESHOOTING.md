@@ -130,7 +130,7 @@ reading (`plan usage: five-hour 32%, resets 2026-10-13T09:20:00.000Z`).
 | A milestone has no evidence | Only files edited through Claude's tools while it was under way (or outputs Claude named in the milestones tool) are its evidence; generated and temporary files and the handoff notes never are. A milestone with no files keeps its checks only. `/cr evidence` lists what each one stood on. |
 | What does it run? | `git hash-object --no-filters -- <the milestone's files>` and `git rev-parse --verify -q HEAD`, at a milestone's completion and when comparing; only blob ids come back. See [SECURITY.md](../SECURITY.md). The debug log's `evidence:` lines say each verdict. |
 
-## Fresh install and the updates (1.7.0, 1.8)
+## Fresh install and the updates (1.7.0, 1.8, 2.0)
 
 | Symptom | Cause and fix |
 | --- | --- |
@@ -142,6 +142,7 @@ reading (`plan usage: five-hour 32%, resets 2026-10-13T09:20:00.000Z`).
 | My Guardrails changed to Default after the update (1.8) | Guardrails now leave every action to Claude Code by default: Default means Project Sentinel does not override it, and Claude Code's own permission mode and rules decide (not "allow everything"). An install whose permissions were exactly the old built-in set (installs, downloads, edits outside the project, deletes, push and deploy Ask; force push, resets and dangerous commands Deny) under Normal or Classic moved to Default once, with one note (`settings: defaults generation 2 → 3; permissions were the untouched built-in set …`). To have that set back: Setup → **Guarded** (`/cr profile guarded`), or Guardrails → **Use the Guarded set**. |
 | My Guardrails did not change after the update (1.8) | Only the untouched built-in set moved. A value you changed, a stricter profile (Frontier Max, Low Resource and Release / QA keep the Ask/Deny set) and custom profiles are kept (`settings: … permissions kept as they were`). Guardrails → **All to Default (Claude Code decides)**, or pick Normal. |
 | Ask and Deny are no longer amber in Guardrails (1.8) | A stricter choice is yours, not a problem: it reads *Project Sentinel adds this on top of Claude Code*, quietly. |
+| I want to go back from 2.0 to 1.8 | It works over the same store: your threshold, Keep warm, permissions and profile stay, and so do runs and history. **Turn Frontier Max off first, or set its effort in 1.8's Behavior page at once**: 2.0 keeps no effort for it, and 1.8 then uses its own default, `max`, on every request. The switches 2.0 added (Security, Modules, notifications) are dropped at the first change you save in 1.8. |
 | My permissions were not changed to Default (1.7.0) | 1.7.0 kept the Ask/Deny set on purpose. Since 1.8 a fresh install starts on Default (see the rows above). |
 
 ## Answer styles and the Quest log
