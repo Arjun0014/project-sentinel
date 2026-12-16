@@ -10,12 +10,12 @@
  * titles are structure, so they stay gray; the brand's orange is kept for its
  * mark, the Control Room button and the handoff point.
  *
- * Navigation has two levels that never look alike: the section bar (six
- * sections, an accent underline under the current one) and, inside a section
- * with more than one view, `subNav` (a breadcrumb, `Activity › Summary`, over a
- * captioned row of views, the current one bracketed: `View  [ Summary ]
- * Operations  Agents (2)  Tool calls`; on Desktop a bordered group of buttons).
- * A view switch is never drawn as a setting's choice.
+ * Navigation has two levels that never look alike: the eight sections (a
+ * column at the side of a wide panel, rows of names above the page in a
+ * narrow one, the current one filled) and, inside a section with more than one
+ * view, `subNav` (a breadcrumb, `Run › Operations`, over a row of views, the
+ * current one bracketed; on Desktop a bordered group of buttons). A view
+ * switch is never drawn as a setting's choice.
  * A row reads like a settings list: the label (and a one-line description
  * under it) on the left, the control on the right edge, at every width.
  * Controls too wide for the right edge (a segmented choice) sit under the
@@ -32,7 +32,7 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { HudState, Tone } from '../../types'
+import type { HudState, TabId, Tone } from '../../types'
 import type { Kit } from './kit'
 import {
   CHECK_DOT,
@@ -48,6 +48,7 @@ import {
   svgColumns,
   svgDiff,
   svgRing,
+  svgSectionIcon,
   svgSpark,
   svgStateIcon,
   svgSwatch,
@@ -269,6 +270,89 @@ export function apart(kit: Kit, key: string, element: RenderElement): RenderElem
       {element}
     </Box>
   )
+}
+
+/** The narrowest a card reads well at: two columns of cards need twice this and the gap between them. */
+const CARD_MIN = 48
+const CARD_GAP = 2
+
+/** Whether a page this wide sets its cards in two columns. */
+export const isTwoUp = (kit: Kit): boolean => kit.columns >= CARD_MIN * 2 + CARD_GAP
+
+/**
+ * Cards in two columns where the page is wide enough, else one under another: `left`, then `right`, unless `stacked`
+ * gives them an order of their own. Each is built for the width it gets, so a card never has to guess.
+ */
+export function twoUp(kit: Kit, key: string, left: (k: Kit) => readonly Child[], right: (k: Kit) => readonly Child[], stacked?: (k: Kit) => readonly Child[]): RenderElement {
+  const { Box } = kit.ui
+  if (!isTwoUp(kit)) {
+    return (
+      <Box key={key} flexDirection="column">
+        {present(stacked !== undefined ? stacked(kit) : [...left(kit), ...right(kit)])}
+      </Box>
+    )
+  }
+  const width = Math.floor((kit.columns - CARD_GAP) / 2)
+  const half: Kit = { ...kit, columns: width }
+  return (
+    <Box key={key} flexDirection="row" columnGap={CARD_GAP} alignItems="flex-start">
+      <Box key={`${key}-left`} flexDirection="column" width={width} flexShrink={1} {...clip(kit)}>
+        {present(left(half))}
+      </Box>
+      <Box key={`${key}-right`} flexDirection="column" width={width} flexShrink={1} {...clip(kit)}>
+        {present(right(half))}
+      </Box>
+    </Box>
+  )
+}
+
+/** One figure: what it is, the figure, and at most a few quiet words about it. */
+export type Metric = { key: string; label: string; value: string; tone?: Tone; sub?: string }
+
+/** The widest a figure's column gets before another fits beside it. */
+const METRIC_WIDTH = 15
+
+/**
+ * Figures side by side in equal columns, as many to a row as fit: the caption quiet, the figure bold (a size larger on
+ * Desktop where this Claude Code can draw one), the words under it quiet.
+ */
+export function metrics(kit: Kit, key: string, list: readonly (Metric | null)[]): RenderElement {
+  const { Box, Text } = kit.ui
+  const shown = list.filter((m): m is Metric => m !== null)
+  const perRow = Math.max(1, Math.min(shown.length, Math.floor(kit.columns / METRIC_WIDTH)))
+  const rows: Metric[][] = []
+  for (let i = 0; i < shown.length; i += perRow) rows.push(shown.slice(i, i + perRow))
+  const width = `${Math.floor(100 / perRow)}%`
+  const large = isNative(kit) && kit.caps?.type === true ? { size: 'heading' as const } : {}
+  return (
+    <Box key={key} flexDirection="column" rowGap={1}>
+      {rows.map((r, i) => (
+        <Box key={`${key}-row-${i}`} flexDirection="row">
+          {r.map(m => (
+            <Box key={`metric-${m.key}`} width={width} flexDirection="column" flexShrink={1} {...clip(kit)}>
+              <Text dimColor wrap="truncate-end">
+                {m.label}
+              </Text>
+              <Text bold {...toneProps(m.tone ?? 'normal')} {...large} wrap="truncate-end">
+                {m.value}
+              </Text>
+              {m.sub === undefined || m.sub === '' ? null : (
+                <Text dimColor wrap="truncate-end">
+                  {m.sub}
+                </Text>
+              )}
+            </Box>
+          ))}
+        </Box>
+      ))}
+    </Box>
+  )
+}
+
+/** A line that opens something in place: its mark turns when open. The whole line is the control. */
+export function opener(kit: Kit, input: { key: string; label: string; isOpen: boolean; onPress: () => void; isDim?: boolean }): RenderElement {
+  const { Button } = kit.ui
+  return <Button key={input.key} label={`${input.isOpen ? G.down : G.arrow} ${input.label}`} plain dimColor={input.isDim === true && !input.isOpen} onPress={input.onPress} />
 }
 
 /** The width of a field's label column, in cells. */
@@ -943,171 +1027,157 @@ export function levelBadge(kit: Kit, input: { key: string; level: number; fracti
 // Navigation
 
 /**
- * The second level of navigation, inside a section with several views. Never drawn like a setting's
- * choice (`● A  ○ B`), so it cannot be read as one:
+ * The second level of navigation, inside a section with several views: the section's name in its accent, then its
+ * views on the same line, the current one bracketed (a filled gray button on Desktop), the others quiet names.
  *
- *   Activity › Summary
- *   View   [ Summary ]   Operations   Agents (2)   Tool calls
+ *   Run ›  [ Mission ]   Operations (2)   Handoffs
  *
- * The breadcrumb names where you are in words (the section in its accent, the view bold); the views sit
- * under a dim "View" caption, the current one bracketed in the section's accent and bright, the others
- * dim until focused. Desktop draws the breadcrumb over a bordered group of its own buttons (the current
- * one primary), so the group reads apart from the section bar's free-standing buttons. Each view keeps
- * the key `<key>:<value>`.
+ * Never drawn like a setting's choice (`● A  ○ B`), nor like the sections (whose current one is the one primary
+ * button), so neither can be taken for it. Each view keeps the key `view:<id>`.
  */
-export function subNav<T extends string>(
-  kit: Kit,
-  input: { key: string; section: string; accent: string; current: T; options: readonly { value: T; label: string }[]; onSelect: (value: T) => void },
-): RenderElement {
+export function subNav(kit: Kit, input: { section: string; accent: string; current: string; views: readonly { id: string; label: string }[]; onSelect: (view: string) => void }): RenderElement {
   const { Box, Text, Button } = kit.ui
-  const here = input.options.find(o => o.value === input.current)?.label ?? ''
-  const crumb = (
-    <Text key={`${input.key}-crumb`} wrap="truncate-end">
+  const name = (
+    <Text key="views-section">
       <Text color={input.accent}>{input.section}</Text>
-      <Text dimColor>{` ${G.chevron} `}</Text>
-      <Text bold>{here.replace(/ \(\d+\)$/, '')}</Text>
+      <Text dimColor>{` ${G.chevron}`}</Text>
     </Text>
   )
   if (isNative(kit)) {
     return (
-      <Box key={`${input.key}-nav`} flexDirection="column" marginTop={1} rowGap={1}>
-        {crumb}
-        <Box key={`${input.key}-group`} flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1} rowGap={1} borderStyle="round" borderColor="subtle" paddingX={1}>
-          <Text dimColor>View</Text>
-          {input.options.map(o => (
-            <Button key={`${input.key}:${o.value}`} label={o.label} variant={o.value === input.current ? 'primary' : 'secondary'} onPress={() => input.onSelect(o.value)} />
-          ))}
-        </Box>
+      <Box key="views" flexDirection="row" flexWrap="wrap" alignItems="center" columnGap={1} rowGap={1} marginTop={1}>
+        {name}
+        {input.views.map(v =>
+          v.id === input.current ? (
+            <Button key={`view:${v.id}`} label={v.label} variant="secondary" onPress={() => input.onSelect(v.id)} />
+          ) : (
+            <Button key={`view:${v.id}`} label={v.label} plain dimColor onPress={() => input.onSelect(v.id)} />
+          ),
+        )}
       </Box>
     )
   }
   return (
-    <Box key={`${input.key}-nav`} flexDirection="column" marginTop={1}>
-      {crumb}
-      <Box key={`${input.key}-views`} flexDirection="row" flexWrap="wrap" columnGap={3}>
-        <Text dimColor>View</Text>
-        {input.options.map(o =>
-          o.value === input.current ? (
-            <Box key={`${input.key}-at-${o.value}`} flexDirection="row" flexShrink={0}>
-              <Text color={input.accent}>[ </Text>
-              <Button key={`${input.key}:${o.value}`} label={o.label} plain onPress={() => input.onSelect(o.value)} />
-              <Text color={input.accent}> ]</Text>
-            </Box>
-          ) : (
-            <Button key={`${input.key}:${o.value}`} label={o.label} plain dimColor onPress={() => input.onSelect(o.value)} />
-          ),
-        )}
-      </Box>
+    <Box key="views" flexDirection="row" flexWrap="wrap" columnGap={2} marginTop={1}>
+      {name}
+      {input.views.map(v =>
+        v.id === input.current ? (
+          <Box key={`view-at-${v.id}`} flexDirection="row" flexShrink={0}>
+            <Text color={input.accent}>[ </Text>
+            <Button key={`view:${v.id}`} label={v.label} plain onPress={() => input.onSelect(v.id)} />
+            <Text color={input.accent}> ]</Text>
+          </Box>
+        ) : (
+          <Button key={`view:${v.id}`} label={v.label} plain dimColor onPress={() => input.onSelect(v.id)} />
+        ),
+      )}
     </Box>
   )
 }
 
-/** Native section buttons per row when they do not fit on one. */
-const NAV_PER_ROW = 3
+export type NavItem = { id: TabId; label: string; accent: string; badge?: number }
+
+/** "Context 1": a section with something waiting says how much. */
+const navLabel = (t: NavItem): string => (t.badge === undefined || t.badge === 0 ? t.label : `${t.label} ${t.badge}`)
 
 /**
- * The columns a native section bar needs to keep every tab on one row: each
- * label with a native button's padding, and a cell between buttons.
+ * The columns a row of section names needs. In the terminal each is a chip with a cell at either side; on Desktop a plain
+ * name takes a cell of padding and there is a gap between two, and the current one is a filled button, a little wider.
  */
-export const navRowColumns = (tabs: readonly { label: string }[]): number => tabs.reduce((n, t) => n + t.label.length + 3, 0) + tabs.length - 1
+export const navRowColumns = (tabs: readonly { label: string }[], isTerminal = false): number => tabs.reduce((n, t) => n + t.label.length + (isTerminal ? 2 : 1), 0) + (isTerminal ? 0 : tabs.length + 1)
+
+/** The current section's name as a filled chip in the terminal, a primary button on Desktop; the others as plain names. */
+function navButton(kit: Kit, t: NavItem, isCurrent: boolean, onSelect: (id: TabId) => void): RenderElement {
+  const { Box, Button } = kit.ui
+  const button =
+    isCurrent && kit.surface !== 'terminal' ? (
+      <Button key={`tab-${t.id}`} label={navLabel(t)} variant="primary" onPress={() => onSelect(t.id)} />
+    ) : (
+      <Button key={`tab-${t.id}`} label={navLabel(t)} plain dimColor={!isCurrent} onPress={() => onSelect(t.id)} />
+    )
+  if (kit.surface !== 'terminal') return button
+  return (
+    <Box key={`nav-at-${t.id}`} flexShrink={0} paddingX={1} {...(isCurrent ? { backgroundColor: 'subtle' } : {})}>
+      {button}
+    </Box>
+  )
+}
 
 /**
- * The section bar. Terminal: labels with the chosen one bright and its
- * section's accent underline beneath it (which doubles as the header's
- * rule); two rows when one will not fit. Native surfaces: one row of
- * buttons with an even gap when every label fits; otherwise three equal
- * cells per row spanning the page, each button centred in its cell. The
- * chosen one is primary.
+ * The sections above the page, where there is no room for a column beside it: one row when every name fits, else equal
+ * cells in rows of four (three in a very narrow panel), so the columns line up. The order never changes.
  */
-export function navBar<T extends string>(
-  kit: Kit,
-  input: { tabs: readonly { id: T; label: string; accent: string }[]; current: T; onSelect: (id: T) => void },
-): RenderElement {
-  const { Box, Button, Text } = kit.ui
-  if (kit.surface !== 'terminal') {
-    const tab = (t: { id: T; label: string }) => (
-      <Button key={`tab-${t.id}`} label={t.label} variant={t.id === input.current ? 'primary' : 'secondary'} onPress={() => input.onSelect(t.id)} />
-    )
-    // Room for all: one row at the labels' own widths with an even gap, as the page's other choices sit.
-    if (kit.columns >= navRowColumns(input.tabs)) {
-      return (
-        <Box key="nav" flexDirection="row" flexWrap="wrap" columnGap={1} rowGap={1}>
-          {input.tabs.map(tab)}
-        </Box>
-      )
-    }
-    // Narrow: three equal cells per row across the page, each button centred in its cell, so the columns line up.
-    const rows: (typeof input.tabs)[number][][] = []
-    for (let i = 0; i < input.tabs.length; i += NAV_PER_ROW) rows.push(input.tabs.slice(i, i + NAV_PER_ROW))
-    const cell = `${Math.floor(100 / NAV_PER_ROW)}%`
-    return (
-      <Box key="nav" flexDirection="column" rowGap={1}>
-        {rows.map((r, i) => (
-          <Box key={`nav-row-${i}`} flexDirection="row" justifyContent="space-between">
-            {r.map(t => (
-              <Box key={`nav-cell-${t.id}`} width={cell} flexDirection="row" justifyContent="center">
-                {tab(t)}
-              </Box>
-            ))}
-            {/* A short last row keeps its cells under the ones above. */}
-            {Array.from({ length: NAV_PER_ROW - r.length }, (_, j) => (
-              <Box key={`nav-pad-${i}-${j}`} width={cell} />
-            ))}
-          </Box>
-        ))}
-      </Box>
-    )
-  }
-  const widthAt = (gap: number) => input.tabs.reduce((n, t) => n + t.label.length, 0) + gap * (input.tabs.length - 1)
-  const gap = widthAt(3) <= kit.columns ? 3 : widthAt(2) <= kit.columns ? 2 : 0
-  const tab = (t: { id: T; label: string }) => <Button key={`tab-${t.id}`} label={t.label} plain dimColor={t.id !== input.current} onPress={() => input.onSelect(t.id)} />
-  const currentAccent = input.tabs.find(t => t.id === input.current)?.accent ?? 'claude'
-  if (gap === 0) {
-    const half = Math.ceil(input.tabs.length / 2)
+export function navBar(kit: Kit, input: { tabs: readonly NavItem[]; current: TabId; onSelect: (id: TabId) => void }): RenderElement {
+  const { Box, Text } = kit.ui
+  const isTerminal = kit.surface === 'terminal'
+  const rule = isTerminal ? (
+    <Text key="nav-rule" color="subtle">
+      {G.lineEmpty.repeat(Math.max(4, kit.columns))}
+    </Text>
+  ) : null
+  if (kit.columns >= navRowColumns(input.tabs.map(t => ({ label: navLabel(t) })), isTerminal)) {
     return (
       <Box key="nav" flexDirection="column">
-        <Box flexDirection="row" columnGap={2}>
-          {input.tabs.slice(0, half).map(tab)}
+        <Box key="nav-row" flexDirection="row" columnGap={isTerminal ? 0 : 1} alignItems="center">
+          {input.tabs.map(t => navButton(kit, t, t.id === input.current, input.onSelect))}
         </Box>
-        <Box flexDirection="row" columnGap={2}>
-          {input.tabs.slice(half).map(tab)}
-        </Box>
-        <Text color={currentAccent}>{G.lineEmpty.repeat(Math.max(4, kit.columns))}</Text>
+        {rule}
       </Box>
     )
   }
-  const underline: RenderElement[] = []
-  let used = 0
-  input.tabs.forEach((t, i) => {
-    if (i > 0) {
-      underline.push(
-        <Text key={`nav-gap-${i}`} dimColor>
-          {G.lineEmpty.repeat(gap)}
-        </Text>,
-      )
-      used += gap
-    }
-    const isCurrent = t.id === input.current
-    underline.push(
-      <Text key={`nav-line-${t.id}`} {...(isCurrent ? { color: t.accent } : { dimColor: true })}>
-        {(isCurrent ? G.lineFull : G.lineEmpty).repeat(t.label.length)}
-      </Text>,
-    )
-    used += t.label.length
-  })
-  if (kit.columns > used) {
-    underline.push(
-      <Text key="nav-rest" dimColor>
-        {G.lineEmpty.repeat(kit.columns - used)}
-      </Text>,
-    )
-  }
+  const perRow = kit.columns >= 44 ? 4 : 3
+  const rows: NavItem[][] = []
+  for (let i = 0; i < input.tabs.length; i += perRow) rows.push(input.tabs.slice(i, i + perRow))
+  const cell = `${Math.floor(100 / perRow)}%`
   return (
-    <Box key="nav" flexDirection="column">
-      <Box flexDirection="row" columnGap={gap}>
-        {input.tabs.map(tab)}
-      </Box>
-      <Text wrap="truncate-end">{underline}</Text>
+    <Box key="nav" flexDirection="column" rowGap={isTerminal ? 0 : 1}>
+      {rows.map((r, i) => (
+        <Box key={`nav-row-${i}`} flexDirection="row">
+          {r.map(t => (
+            <Box key={`nav-cell-${t.id}`} width={cell} flexDirection="row" flexShrink={1}>
+              {navButton(kit, t, t.id === input.current, input.onSelect)}
+            </Box>
+          ))}
+        </Box>
+      ))}
+      {rule}
+    </Box>
+  )
+}
+
+/** The columns the section column takes beside the page. */
+export const SIDE_NAV = 18
+
+/**
+ * The sections as a column beside the page, in a panel wide enough for both: an icon on Desktop, the current one filled
+ * and marked in its accent, what waits in a section counted at its right.
+ */
+export function sideNav(kit: Kit, input: { tabs: readonly NavItem[]; current: TabId; onSelect: (id: TabId) => void }): RenderElement {
+  const { Box, Text, Button, Svg } = kit.ui
+  return (
+    <Box key="nav" flexDirection="column" width={SIDE_NAV} flexShrink={0} marginTop={1} rowGap={isNative(kit) ? 1 : 0}>
+      {input.tabs.map(t => {
+        const isCurrent = t.id === input.current
+        return (
+          <Box key={`nav-at-${t.id}`} flexDirection="row" alignItems="center" columnGap={1} paddingX={isNative(kit) ? 1 : 0} {...(isCurrent ? { backgroundColor: 'subtle' } : {})}>
+            {Svg !== undefined ? (
+              <Box flexShrink={0}>
+                <Svg key={`nav-icon-${t.id}`} source={svgSectionIcon(t.id, isCurrent)} alt="" width={16} height={16} />
+              </Box>
+            ) : (
+              <Text color={isCurrent ? t.accent : undefined}>{isCurrent ? G.edgeLeft : ' '}</Text>
+            )}
+            <Box flexGrow={1} flexShrink={1} {...clip(kit)}>
+              <Button key={`tab-${t.id}`} label={t.label} plain dimColor={!isCurrent} onPress={() => input.onSelect(t.id)} />
+            </Box>
+            {t.badge === undefined || t.badge === 0 ? null : (
+              <Text key={`nav-badge-${t.id}`} color="warning">
+                {String(t.badge)}
+              </Text>
+            )}
+          </Box>
+        )
+      })}
     </Box>
   )
 }

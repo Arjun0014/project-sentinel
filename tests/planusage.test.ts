@@ -9,6 +9,7 @@ import { hudCells, hudSegments, planDetail, tiersOf } from '../hooks/ui/hud'
 import { fakeHost } from './fixtures/fake-host'
 import { SESSION, world } from './fixtures/world'
 import { bandProps } from './fixtures/band'
+import { go } from './fixtures/pane'
 
 // The status bar's 5H reading (1.7.0) replaces the run's cost there. Seen live on Claude Code 2.1.296: before
 // the session's first response `$.session.usage().rateLimits` is []; then [{five_hour 47%, resets 04:20Z},
@@ -269,10 +270,9 @@ describe('the 5H reading on the surfaces', () => {
     for (const key of ['cell-work', 'cell-ctx', 'cell-cache', 'cell-machine', 'cell-plan']) expect((await desktop.find({ key }))?.props.alignItems, key).toBe('flex-start')
     await desktop.unmount()
     const pane = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 40 }, view: {} }, viewport: { columns: 200, rows: 50, isFullscreen: true } })
-    await pane.press({ key: 'tab-context' })
-    await w.clock.advance(300)
+    await go(pane, w, 'context', 'now')
     const ctx = JSON.stringify(await pane.drawn())
-    expect(ctx).toContain('Plan usage')
+    expect(ctx).toContain('PLAN USAGE')
     expect(ctx).toContain('7-day 18%')
   })
 })

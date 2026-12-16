@@ -545,7 +545,7 @@ export function observations(contexts: readonly ContextEntry[]): { id: string; t
   const s = sumStats(contexts.map(c => c.stats))
   const k = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : `${Math.round(n / 1000)}k`)
   const unexpected = unexpectedOf(s.causes)
-  if (unexpected.n >= 1) out.push({ id: 'rebuilds', text: `${unexpected.n === 1 ? 'An unexpected cache rebuild' : `${unexpected.n} unexpected cache rebuilds`} wrote ${k(unexpected.tokens)} tokens again`, advice: 'Open its incident to see the evidence.' })
+  if (unexpected.n >= 1) out.push({ id: 'rebuilds', text: `${unexpected.n === 1 ? 'An unexpected cache rebuild' : `${unexpected.n} unexpected cache rebuilds`} wrote ${k(unexpected.tokens)} tokens again`, advice: unexpected.n === 1 ? 'Its incident has the evidence.' : 'Their incidents have the evidence.' })
   const based = contexts.filter(c => c.baseline !== null && c.window !== null && c.window > 0)
   const heavy = based.filter(c => c.baseline! / c.window! >= 0.1)
   if (based.length >= 2 && heavy.length === based.length) {

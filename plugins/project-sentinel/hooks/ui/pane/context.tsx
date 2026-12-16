@@ -1,36 +1,22 @@
 /**
- * Context: when Claude hands off to a fresh context, and what happened
- * across the run.
+ * Context: how full the conversation is, what its prompt cache did, when it hands off.
  *
- * 1. Where things stand: the state in words, the meter with its threshold,
- *    the numbers under it.
- * 2. What happens at the threshold, in three numbered steps, with the
- *    actions (hand off now, start fresh, later) right there.
- * 3. The Autopilot's settings, each row explaining itself.
- * 4. The prompt cache: how long it stays warm, Keep warm, its health.
- * 5. The last handoff: what it left behind, and what the fresh context picked up.
- * 6. The run: this run's sessions, then earlier runs by project.
+ *   Now         its size and how it grew, what the plan's windows hold, what is worth a look in it
+ *   Cache       how long it stays warm, Keep warm, what rebuilt it (ui/pane/cache.tsx)
+ *   Autopilot   the handoff: what happens at the threshold, what holds one up, its settings
+ *   Analytics   everything recorded, by context, run, project and in all (ui/pane/analytics.tsx)
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { AutopilotView, ChainRunView, ChainSessionView, ChainView, HudModel, OpsView, PaneModel } from '../../../types'
+import type { AutopilotView, GlanceModel, HistoryView, LiveModel, OpsView, PaneShell } from '../../../types'
 import * as fmt from '../../core/format'
+import { growthChart } from '../charts'
 import type { Kit } from '../kit'
-import { buttons, card, clip, columns, emptyState, listItem, meterBar, note, pair, row, segmented, spaced, steps, stepper, switchControl } from '../primitives'
+import { buttons, card, clip, emptyState, listItem, meterBar, metrics, note, pair, row, segmented, steps, stepper, switchControl, twoUp } from '../primitives'
 import { ACCENT, G, toneProps } from '../theme'
 import { planDetail, planWords } from '../hud'
 import { cacheCards, coldResumeCard } from './cache'
-import { handoffCard, resumeCard } from './handoff'
-
-const END: Record<string, string> = {
-  handoff: 'handed off',
-  clear: 'cleared',
-  exit: 'ended',
-  resume: 'resumed elsewhere',
-  logout: 'signed out',
-  other: 'ended',
-}
 
 const THEN_HINT: Record<string, string> = {
   clear: 'Clears the context, then carries on from the notes',
@@ -39,55 +25,6 @@ const THEN_HINT: Record<string, string> = {
 }
 
 const stepFor = (tokens: number): number => (tokens >= 1_000_000 ? 100_000 : tokens >= 200_000 ? 50_000 : 10_000)
-
-const projectOf = (root: string): string => root.split(/[\\/]/).filter(Boolean).pop() ?? root
-
-function sessionItem(kit: Kit, s: ChainSessionView, isActive: boolean): RenderElement {
-  const time = `${fmt.clock(s.startedAt)} → ${s.endedAt === null ? 'now' : fmt.clock(s.endedAt)}`
-  return listItem(kit, {
-    key: `session-${s.id}`,
-    glyph: isActive ? G.dot : s.end === 'handoff' ? G.chevron : G.ok,
-    tone: isActive ? 'info' : 'muted',
-    text: spaced(kit, [`Session ${s.index}`, time, s.peakTokens > 0 && `${fmt.tokens(s.peakTokens)} peak`, !isActive && (END[s.end ?? 'other'] ?? 'ended')]),
-    right: fmt.cost(s.costUsd),
-    isDim: !isActive,
-  })
-}
-
-function runItem(kit: Kit, r: ChainRunView, now: number): RenderElement {
-  return listItem(kit, {
-    key: `run-${r.id}`,
-    glyph: G.ring,
-    tone: 'muted',
-    text: spaced(kit, [projectOf(r.root), fmt.when(r.startedAt, now), r.sessions.length > 1 && `${r.sessions.length} sessions`]),
-    right: `${fmt.cost(r.costUsd)}${r.isCostPartial ? '+' : ''}`,
-    isDim: true,
-  })
-}
-
-/**
- * The run's shape: each session's peak context as a column, the handoff
- * point as a dashed line. Context saws up and down across handoffs while the
- * work carries on; this is where that shows.
- */
-function runChart(kit: Kit, run: ChainRunView, threshold: number | null, window: number | null): RenderElement | null {
-  const { Box, Text } = kit.ui
-  if (run.sessions.length < 2) return null
-  const values = run.sessions.map(s => {
-    const w = s.window ?? window
-    return w === null || w <= 0 ? 0 : s.peakTokens / w
-  })
-  const marker = threshold !== null && window !== null && window > 0 ? threshold / window : null
-  const isActive = run.status === 'active'
-  return (
-    <Box key="run-chart" flexDirection="column">
-      {columns(kit, { key: 'run-columns', values, marker, current: isActive ? values.length - 1 : undefined, alt: `Peak context of each of the run's ${run.sessions.length} sessions` })}
-      <Text dimColor wrap="truncate-end">
-        {marker === null ? 'Peak context per session' : `Peak context per session · hands off at ${Math.round(marker * 100)}%`}
-      </Text>
-    </Box>
-  )
-}
 
 /** WAIT_STEPS: how long a written handoff may wait for finite background work, in minutes (0: never waits). */
 const WAIT_STEPS = [0, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240] as const
@@ -98,7 +35,7 @@ const waitWords = (minutes: number): string => (minutes === 0 ? 'Never' : minute
 function supervisorLine(kit: Kit, a: AutopilotView): RenderElement | null {
   const d = a.supervisor
   if (d === null || d.status === 'idle') return null
-  const since = d.forMs >= 60_000 ? ` for ${fmt.duration(d.forMs)}` : ''
+  const since = d.forMs >= 60_000 ? ` for ${fmt.minutes(Math.floor(d.forMs / 60_000))}` : ''
   const goes = d.goesOnInMs === null || a.skipWait ? '' : d.goesOnInMs > 0 ? ` · goes on in ${fmt.countdown(d.goesOnInMs)} at most, leaving it running` : ' · going on, leaving it running'
   const tone = d.status === 'stalled' || d.status === 'needs-you' ? 'warn' : d.status === 'waiting' ? 'info' : 'muted'
   const { Box } = kit.ui
@@ -111,25 +48,147 @@ function supervisorLine(kit: Kit, a: AutopilotView): RenderElement | null {
   )
 }
 
-/** The plan's windows in Context → Run: the status bar's 5H reading, with each window's use and reset spelled out. */
-function planRow(kit: Kit, hud: HudModel): RenderElement {
-  const five = hud.plan.five
-  const tone = five.kind === 'limited' ? 'bad' : five.kind === 'reading' && five.isHigh ? 'warn' : five.kind === 'reading' ? 'normal' : 'muted'
-  return row(kit, { key: 'run-plan', label: 'Plan usage', value: planWords(five, true) ?? G.none, valueTone: tone, subtitle: planDetail(hud.plan, kit.now) })
+// ---------------------------------------------------------------------------
+// Now
+
+/** The plan's windows, each as a meter with its reset; or the one line that says why there is none to show. */
+function planCard(kit: Kit, g: GlanceModel): RenderElement {
+  const { Box } = kit.ui
+  const five = g.plan.five
+  const read = g.plan.windows.filter(w => w.percent !== null && !w.isReset)
+  return card(kit, {
+    key: 'plan',
+    title: 'Plan usage',
+    aside: planWords(five, true) ?? undefined,
+    footer: 'As Claude Code reports it. Nothing is estimated.',
+    rows: k => [
+      ...read.map(w => {
+        const percent = w.percent!
+        const tone = percent >= 95 ? 'bad' : percent >= 80 ? 'warn' : 'info'
+        return (
+          <Box key={`plan-${w.key}`} flexDirection="column">
+            {pair(k, { key: `plan-${w.key}-words`, left: `${w.name} ${fmt.percent(percent)}`, right: w.resetsAt === null ? undefined : `resets ${fmt.when(w.resetsAt, k.now)}${w.leftMs === null ? '' : `, in ${fmt.countdown(w.leftMs)}`}` })}
+            {meterBar(k, { key: `plan-${w.key}-meter`, fraction: percent / 100, tone, width: k.columns, alt: `${w.name} plan usage ${fmt.percent(percent)}` })}
+          </Box>
+        )
+      }),
+      read.length === 0 || five.kind !== 'reading' ? note(k, planDetail(g.plan, k.now), 'plan-detail', five.kind === 'limited' ? 'bad' : 'muted') : null,
+    ],
+  })
 }
 
-export function contextPage(kit: Kit, pane: PaneModel, hud: HudModel, chain: ChainView | undefined, ops?: OpsView): RenderElement {
+/** The state in words, the meter with its threshold, the numbers under it: the same on Now and on Autopilot. */
+function sizeBlock(kit: Kit, pane: PaneShell, live: LiveModel, g: GlanceModel): RenderElement {
   const { Box, Text } = kit.ui
-  const a = pane.autopilot
+  const a = live.autopilot
   const s = pane.settings.autopilot
-  const u = kit.actions.update
-  const accent = ACCENT.context
   const fraction = a.tokens !== null && a.window !== null && a.window > 0 ? a.tokens / a.window : 0
   const marker = a.threshold !== null && a.window !== null && a.window > 0 ? a.threshold / a.window : null
-  const meterTone = hud.ctx.tone === 'muted' ? 'good' : hud.ctx.tone
-  const at = s.thresholdMode === 'percent' ? `${s.thresholdPercent}%` : fmt.tokens(s.thresholdTokens)
-  const stateTone = s.enabled ? (hud.autopilot.tone === 'normal' ? 'good' : hud.autopilot.tone) : 'muted'
+  const meterTone = g.ctx.tone === 'muted' ? 'good' : g.ctx.tone
+  const stateTone = s.enabled ? (g.autopilot.tone === 'normal' ? 'good' : g.autopilot.tone) : 'muted'
+  return (
+    <Box key="state" flexDirection="column" marginTop={1}>
+      <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
+        <Box flexShrink={1} {...clip(kit)}>
+          <Text wrap="truncate-end">
+            <Text {...toneProps(stateTone)}>{`${s.enabled ? G.dot : G.ring} `}</Text>
+            <Text bold>{s.enabled ? a.note : 'Autopilot is off'}</Text>
+          </Text>
+        </Box>
+        <Text bold {...toneProps(g.ctx.tone === 'warn' || g.ctx.tone === 'bad' ? g.ctx.tone : 'normal')}>
+          {g.ctx.pct === null ? G.none : `${g.ctx.isProvisional ? '~' : ''}${g.ctx.pct}%`}
+        </Text>
+      </Box>
+      {meterBar(kit, { key: 'ap-meter', fraction, marker: s.enabled ? marker : null, tone: meterTone, width: kit.columns, alt: `Context ${g.ctx.pct ?? 0}% used` })}
+      {pair(kit, {
+        key: 'ap-under',
+        left: a.tokens === null ? 'Waiting for the first response' : `${fmt.tokens(a.tokens)}${a.window === null ? '' : ` of ${fmt.tokens(a.window)}`} tokens used`,
+        right: s.enabled && a.threshold !== null ? `hands off at ${fmt.tokens(a.threshold)}` : undefined,
+      })}
+      {a.isClamped && a.autoCompactAt !== null ? <Text dimColor wrap="wrap">{`Kept below Claude Code's own compaction point (${fmt.tokens(a.autoCompactAt)}).`}</Text> : null}
+      {a.lastError === null ? null : (
+        <Text color="warning" wrap="wrap">
+          {a.lastError}
+        </Text>
+      )}
+    </Box>
+  )
+}
 
+/** How this context grew, from its own requests; the run's earlier contexts are in Analytics. */
+function growthCard(kit: Kit, hist: HistoryView, threshold: number | null): RenderElement {
+  const c = hist.now
+  const points = c?.growth ?? []
+  const each = points.length < 2 ? null : Math.round((points.at(-1)![1] - points[0]![1]) / Math.max(1, (c?.totals.turns ?? 0)))
+  return card(kit, {
+    key: 'growth',
+    title: 'How it grew',
+    link: { label: 'Analytics', onPress: () => kit.actions.setTab('context', 'analytics') },
+    rows: k =>
+      !hist.isOn
+        ? [emptyState(k, 'Analytics is off, so growth is not recorded.', 'growth-off')]
+        : c === null || points.length < 2
+          ? [emptyState(k, 'It shows here after a few requests.', 'growth-empty')]
+          : [
+              growthChart(k, {
+                key: 'growth-now',
+                lines: [{ id: c.id, points, isCurrent: true }],
+                threshold,
+                left: fmt.clock(c.startedAt),
+                right: 'now',
+                caption: threshold === null ? 'tokens in the context' : `hands off at ${fmt.tokens(threshold)}`,
+              }),
+              metrics(k, 'growth-figures', [
+                { key: 'baseline', label: 'Began at', value: c.baseline === null ? G.none : fmt.tokens(c.baseline), sub: 'before any work' },
+                { key: 'peak', label: 'Largest', value: fmt.tokens(c.peak) },
+                { key: 'requests', label: 'Requests', value: String(c.totals.requests), sub: fmt.plural(c.totals.turns, 'turn') },
+                each === null || each <= 0 ? null : { key: 'pace', label: 'Per turn', value: `+${fmt.tokens(each * 1000)}`, sub: 'on average' },
+              ]),
+            ],
+  })
+}
+
+export function contextNowPage(kit: Kit, pane: PaneShell, live: LiveModel | undefined, g: GlanceModel | undefined, hist: HistoryView | undefined): RenderElement {
+  const { Box } = kit.ui
+  if (live === undefined || g === undefined || hist === undefined) return note(kit, 'Loading…', 'context-loading')
+  return (
+    <Box flexDirection="column">
+      {sizeBlock(kit, pane, live, g)}
+      {twoUp(
+        kit,
+        'context-now',
+        k => [growthCard(k, hist, pane.settings.autopilot.enabled ? live.autopilot.threshold : null)],
+        k => [
+          hist.nowObservations.length === 0
+            ? null
+            : card(k, { key: 'context-notes', title: 'Worth a look', rows: r => hist.nowObservations.map(o => listItem(r, { key: `note-${o.id}`, glyph: G.warn, tone: 'warn', text: o.text, detail: o.advice })) }),
+          planCard(k, g),
+        ],
+      )}
+    </Box>
+  )
+}
+
+export function contextCachePage(kit: Kit, pane: PaneShell, live: LiveModel | undefined, ops: OpsView | undefined): RenderElement {
+  if (live === undefined) return note(kit, 'Loading…', 'cache-loading')
+  return twoUp(
+    kit,
+    'context-cache',
+    k => cacheCards(k, live.cache, pane.settings.cache),
+    k => (ops === undefined ? [] : [coldResumeCard(k, ops.cold, live.cache, pane.settings.cache)]),
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Autopilot
+
+export function autopilotPage(kit: Kit, pane: PaneShell, live: LiveModel | undefined, g: GlanceModel | undefined): RenderElement {
+  if (live === undefined || g === undefined) return note(kit, 'Loading…', 'autopilot-loading')
+  const { Box } = kit.ui
+  const a = live.autopilot
+  const s = pane.settings.autopilot
+  const u = kit.actions.update
+  const at = s.thresholdMode === 'percent' ? `${s.thresholdPercent}%` : fmt.tokens(s.thresholdTokens)
   const threshold =
     s.thresholdMode === 'percent'
       ? stepper(kit, {
@@ -152,55 +211,18 @@ export function contextPage(kit: Kit, pane: PaneModel, hud: HudModel, chain: Cha
         ? 'You start the fresh context when you are ready. Claude carries on from the notes.'
         : `The context is cleared${s.autoContinue ? ', and Claude carries on by itself' : ''}, with your settings.`
 
-  const current = chain?.current ?? null
-  // Ready to resume sits by the handoff while Autopilot waits for the person to start the fresh context.
-  const isAwaiting = a.state === 'awaiting'
   // A handoff under way (anything past armed): its card leads with what holds it and the ways out.
   const isUnderWay = s.enabled && a.state !== 'armed' && a.state !== 'off'
   // A written handoff that waits for work it must wait for: its ways out replace the usual actions.
   const isWaiting = s.enabled && a.state === 'waiting-background' && a.background.some(t => t.isBlocking) && !a.skipWait
   const isCancellable = s.enabled && (a.state === 'pending' || a.state === 'requested' || a.state === 'handoff' || a.state === 'waiting-background')
-  // Ready to resume speaks up (red and amber) only while a fresh start is in play: a handoff under way, the
-  // Cold Resume Guard armed, a watcher that may wake fresh. Otherwise "not ready" is just how a run begins.
-  const isResumeRelevant =
-    isUnderWay || (ops !== undefined && (ops.cold.isArmed || ops.watchers.some(w => (w.status === 'armed' || w.status === 'due') && w.strategy !== 'warm')))
-  const resume = ops === undefined ? null : resumeCard(kit, ops.resume, isAwaiting, isResumeRelevant)
   // What a handoff does, in one sentence while Autopilot simply watches; the numbered steps teach it while it is off.
   const howWords = `At ${at} Claude finishes the step it is on and writes ${s.handoffFile}. ${thirdStep}`
-
-  return (
-    <Box flexDirection="column">
-      <Box key="state" flexDirection="column" marginTop={1}>
-        <Box flexDirection="row" justifyContent="space-between" columnGap={2}>
-          <Box flexShrink={1} {...clip(kit)}>
-            <Text wrap="truncate-end">
-              <Text {...toneProps(stateTone)}>{`${s.enabled ? G.dot : G.ring} `}</Text>
-              <Text bold>{s.enabled ? a.note : 'Autopilot is off'}</Text>
-            </Text>
-          </Box>
-          <Text bold {...toneProps(hud.ctx.tone === 'warn' || hud.ctx.tone === 'bad' ? hud.ctx.tone : 'normal')}>
-            {hud.ctx.pct === null ? G.none : `${hud.ctx.isProvisional ? '~' : ''}${hud.ctx.pct}%`}
-          </Text>
-        </Box>
-        {meterBar(kit, { key: 'ap-meter', fraction, marker: s.enabled ? marker : null, tone: meterTone, width: kit.columns, alt: `Context ${hud.ctx.pct ?? 0}% used` })}
-        {pair(kit, {
-          key: 'ap-under',
-          left: a.tokens === null ? 'Waiting for the first response' : `${fmt.tokens(a.tokens)}${a.window === null ? '' : ` of ${fmt.tokens(a.window)}`} tokens used`,
-          right: s.enabled && a.threshold !== null ? `hands off at ${fmt.tokens(a.threshold)}` : undefined,
-        })}
-        {a.isClamped && a.autoCompactAt !== null ? <Text dimColor wrap="wrap">{`Kept below Claude Code's own compaction point (${fmt.tokens(a.autoCompactAt)}).`}</Text> : null}
-        {a.lastError === null ? null : (
-          <Text color="warning" wrap="wrap">
-            {a.lastError}
-          </Text>
-        )}
-      </Box>
-
-      {card(kit, {
+  const howCard = (kit: Kit) =>
+    card(kit, {
         key: 'ap-how',
         title: s.enabled ? (isWaiting ? 'Handoff · waiting for background work' : 'Handoff') : 'How it works',
         aside: s.enabled ? `at ${at}` : undefined,
-        accent,
         rows: k => [
           // The Handoff Supervisor's look while a handoff is under way: what holds it, and since when.
           supervisorLine(k, a),
@@ -218,7 +240,7 @@ export function contextPage(kit: Kit, pane: PaneModel, hud: HudModel, chain: Cha
             ? null
             : s.enabled
               ? note(k, howWords, 'ap-how-line')
-              : steps(k, 'ap-steps', ['Claude finishes the step it is on. No new large tasks.', `It writes handoff notes to ${s.handoffFile}.`, thirdStep], accent),
+              : steps(k, 'ap-steps', ['Claude finishes the step it is on. No new large tasks.', `It writes handoff notes to ${s.handoffFile}.`, thirdStep], ACCENT.context),
           isWaiting
             ? buttons(
                 k,
@@ -242,14 +264,11 @@ export function contextPage(kit: Kit, pane: PaneModel, hud: HudModel, chain: Cha
               ),
           isWaiting ? note(k, 'Hand off now leaves the work running: Claude Code keeps it across the clear and hands its result to the fresh context, which is told what still runs.', 'ap-wait-note') : null,
         ],
-      })}
-
-      {isAwaiting ? resume : null}
-
-      {card(kit, {
+      })
+  const settingsCard = (kit: Kit) =>
+    card(kit, {
         key: 'ap-settings',
         title: 'Autopilot',
-        accent,
         rows: k => [
           row(k, {
             key: 'ap-enabled',
@@ -317,40 +336,16 @@ export function contextPage(kit: Kit, pane: PaneModel, hud: HudModel, chain: Cha
             }),
           s.enabled && row(k, { key: 'ap-file', label: 'Notes file', value: s.handoffFile, valueTone: 'muted' }),
         ],
-      })}
-
-      {cacheCards(kit, pane.cache, pane.settings.cache)}
-
-      {ops === undefined ? null : coldResumeCard(kit, ops.cold, pane.cache, pane.settings.cache)}
-
-      {isAwaiting ? null : resume}
-
-      {pane.handoff === null ? null : handoffCard(kit, pane.handoff)}
-
-      {card(kit, {
-        key: 'run',
-        title: current === null ? 'This run' : `Run ${current.number}`,
-        accent,
-        aside: current === null ? undefined : `${current.handoffs > 0 ? `${fmt.plural(current.handoffs, 'handoff')} · ` : ''}${fmt.cost(current.costUsd)}${current.isCostPartial ? '+' : ''}`,
-        footer: 'Costs and plan usage are as Claude Code reports them. Nothing is estimated.',
-        rows: k =>
-          current === null
-            ? [planRow(k, hud), emptyState(k, 'The run starts with the first response.', 'run-empty')]
-            : [
-                planRow(k, hud),
-                runChart(k, current, s.enabled ? a.threshold : null, a.window),
-                ...current.sessions.map((x, i) => sessionItem(k, x, i === current.sessions.length - 1 && current.status === 'active' && x.endedAt === null)),
-              ],
-      })}
-
-      {chain === undefined || chain.history.length === 0
-        ? null
-        : card(kit, {
-            key: 'history',
-            title: 'Earlier runs',
-            accent,
-            rows: k => chain.history.slice(0, 5).map(r => runItem(k, r, kit.now)),
-          })}
+      })
+  return (
+    <Box flexDirection="column">
+      {sizeBlock(kit, pane, live, g)}
+      {twoUp(
+        kit,
+        'context-autopilot',
+        k => [howCard(k)],
+        k => [settingsCard(k)],
+      )}
     </Box>
   )
 }

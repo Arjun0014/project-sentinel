@@ -3,16 +3,16 @@ import type { Engine } from 'claude-code/testing'
 
 import { defaultSettings } from '../hooks/core/settings'
 import type { Settings } from '../hooks/core/settings'
-import type { CacheView } from '../types'
-import { modelName } from '../hooks/ui/pane/behavior'
-import { cacheState, cacheSummary, lifetimeWords } from '../hooks/ui/pane/cache'
-import { MAX_COLUMNS, TABS } from '../hooks/ui/pane/frame'
+import { SECTIONS } from '../hooks/ui/nav'
+import { modelName } from '../hooks/ui/pane/agentPolicy'
+import { MAX_COLUMNS, WIDE_FROM } from '../hooks/ui/pane/frame'
 import { navRowColumns } from '../hooks/ui/primitives'
 import { ACCENT, TIMELINE, meter } from '../hooks/ui/theme'
 import { desktopClientFault } from './fixtures/desktop'
 import { typeperfLine } from './fixtures/fake-host'
 import { SESSION, world } from './fixtures/world'
 import { bandProps } from './fixtures/band'
+import { go } from './fixtures/pane'
 
 const ENGINE_ROW = { type: 'Text' as const, props: {}, children: ['ENGINE ROW'] }
 
@@ -174,11 +174,15 @@ describe('ui', () => {
     for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
       for (const [columns, placement] of [[44, 'dock'], [66, 'dock'], [140, 'inline']] as const) {
         const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(columns, placement), viewport: { columns: 200, rows: 50, isFullscreen: placement === 'dock' } })
-        for (const tab of TABS) {
-          await ui.press({ key: `tab-${tab.id}` })
-          await w.clock.advance(300)
-          expect(await ui.drawn(), `${surface} ${columns} ${tab.id}`).toBeDefined()
-          expect(await ui.find({ text: /Control Room/ }), `${surface} ${columns} ${tab.id}`).toBeDefined()
+        for (const tab of SECTIONS) {
+          for (const view of tab.views) {
+            await go(ui, w, tab.id, tab.views.length > 1 ? view.id : undefined)
+            const where = `${surface} ${columns} ${tab.id}/${view.id}`
+            expect(await ui.find({ text: /Control Room/ }), where).toBeDefined()
+            // Something is drawn beneath the navigation, and nothing is still loading once the models are published.
+            expect((await ui.find({ key: 'page' }))?.children?.length ?? 0, where).toBeGreaterThan(1)
+            expect(await ui.find({ text: /^Loading…$/ }), where).toBeUndefined()
+          }
         }
         await ui.unmount()
       }
@@ -193,13 +197,14 @@ describe('ui', () => {
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
       let checked = 0
-      for (const tab of TABS) {
-        await ui.press({ key: `tab-${tab.id}` })
-        await w.clock.advance(300)
-        for (const c of cardsOf(await ui.drawn())) {
-          if (c.title === '') continue
-          checked += 1
-          for (const label of c.labels) expect(label.toLowerCase(), `${surface} ${tab.id}: ${c.title}`).not.toBe(c.title.toLowerCase())
+      for (const tab of SECTIONS) {
+        for (const view of tab.views) {
+          await go(ui, w, tab.id, tab.views.length > 1 ? view.id : undefined)
+          for (const c of cardsOf(await ui.drawn())) {
+            if (c.title === '') continue
+            checked += 1
+            for (const label of c.labels) expect(label.toLowerCase(), `${surface} ${tab.id}/${view.id}: ${c.title}`).not.toBe(c.title.toLowerCase())
+          }
         }
       }
       expect(checked, surface).toBeGreaterThan(10)
@@ -207,16 +212,30 @@ describe('ui', () => {
     }
   })
 
-  test('a wide frame keeps the page to a readable width, centred, on every surface; a narrower one fills its room', { timeoutMs: 30_000 }, async ($, on) => {
+  test('a wide panel sets the sections beside the page and its cards in two columns; a middling one caps and centres the page; a narrow one fills its room', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on)
     await boot($, w)
     const mount = (surface: 'terminal' | 'desktop', columns: number, placement: 'dock' | 'inline') =>
       $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(columns, placement), viewport: { columns: columns + 2, rows: 50, isFullscreen: placement === 'dock' } })
     for (const [surface, placement] of [['terminal', 'inline'], ['desktop', 'dock']] as const) {
-      const wide = await mount(surface, 180, placement)
+      const wide = await mount(surface, 200, placement)
       expect(await wide.drawn(), surface).toMatchObject({ props: { alignItems: 'center' } })
-      expect((await wide.find({ key: 'page-body' }))?.props.width, surface).toBe(MAX_COLUMNS + 2)
+      expect(await wide.find({ key: 'page-wide' }), surface).toBeDefined()
+      // The sections one under another, beside the page, in their order.
+      const order: string[] = []
+      each(await wide.find({ key: 'nav' }), n => void (keyOf(n).startsWith('tab-') ? order.push(keyOf(n)) : undefined))
+      expect(order, surface).toEqual(SECTIONS.map(s => `tab-${s.id}`))
+      // The Dashboard's cards in two columns of one width.
+      const left = await wide.find({ key: 'dashboard-left' })
+      const right = await wide.find({ key: 'dashboard-right' })
+      expect(left?.props.width, surface).toBe(right?.props.width)
       await wide.unmount()
+      const middling = await mount(surface, WIDE_FROM, placement)
+      expect(await middling.drawn(), surface).toMatchObject({ props: { alignItems: 'center' } })
+      expect((await middling.find({ key: 'page-body' }))?.props.width, surface).toBe(MAX_COLUMNS + 2)
+      expect(await middling.find({ key: 'page-wide' }), surface).toBeUndefined()
+      expect(await middling.find({ key: 'dashboard-left' }), surface).toBeUndefined()
+      await middling.unmount()
     }
     for (const [surface, columns, placement] of [['terminal', 66, 'dock'], ['desktop', 50, 'dock']] as const) {
       const ui = await mount(surface, columns, placement)
@@ -225,27 +244,31 @@ describe('ui', () => {
     }
   })
 
-  test('desktop section buttons: one row when every label fits, else three equal cells per row with each button centred', { timeoutMs: 30_000 }, async ($, on) => {
+  test('the sections above the page: one row when every name fits, else equal cells in rows of four, three in a very narrow panel', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on)
     await boot($, w)
-    for (const [columns, isOneRow] of [[MAX_COLUMNS + 2, true], [navRowColumns(TABS), true], [navRowColumns(TABS) - 1, false], [50, false], [30, false]] as const) {
-      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(columns + 2) })
-      const nav = await ui.find({ key: 'nav' })
-      const rows = (nav?.children ?? []).filter(c => /^nav-row-\d+$/.test(keyOf(c))) as Node[]
-      if (isOneRow) {
-        expect(rows.length, `${columns}`).toBe(0)
-        expect((nav?.children ?? []).map(keyOf), `${columns}`).toEqual(TABS.map(t => `tab-${t.id}`))
-      } else {
-        expect(rows.length, `${columns}`).toBe(2)
-        for (const r of rows) {
-          const cells = (r.children ?? []) as Node[]
-          expect(cells.map(c => keyOf(c).replace(/^nav-cell-/, '')).every(id => TABS.some(t => t.id === id)), `${columns}`).toBe(true)
-          expect(cells.length, `${columns}`).toBe(3)
-          expect(new Set(cells.map(c => c.props?.width)).size, `${columns}: equal cells`).toBe(1)
-          for (const c of cells) expect(c.props?.justifyContent, `${columns}`).toBe('center')
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const fits = navRowColumns(SECTIONS, surface === 'terminal')
+      for (const [columns, perRow] of [[fits, 8], [fits - 1, 4], [50, 4], [44, 4], [43, 3], [30, 3]] as const) {
+        const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(columns + 2) })
+        const nav = await ui.find({ key: 'nav' })
+        const rows: string[][] = []
+        each(nav, n => {
+          if (!/^nav-row(-\d+)?$/.test(keyOf(n))) return
+          const ids: string[] = []
+          each(n, b => void (b.type === 'Button' ? ids.push(keyOf(b)) : undefined))
+          rows.push(ids)
+        })
+        const where = `${surface} ${columns}`
+        expect(rows.flat(), where).toEqual(SECTIONS.map(s => `tab-${s.id}`))
+        expect(rows[0]?.length, where).toBe(perRow)
+        if (perRow !== 8) {
+          const widths = new Set<unknown>()
+          each(nav, n => void (keyOf(n).startsWith('nav-cell-') ? widths.add(n.props?.width) : undefined))
+          expect(widths.size, `${where}: equal cells`).toBe(1)
         }
+        await ui.unmount()
       }
-      await ui.unmount()
     }
   })
 
@@ -272,10 +295,9 @@ describe('ui', () => {
     settings.autopilot.handoffFile = 'docs/handoff/NEXT_SESSION_PROMPT_FOR_THE_LONG_RUN.md'
     const w = world(on, { settings })
     await boot($, w)
-    const rightOf = async (tab: string, key: string) => {
+    const rightOf = async (tab: 'agents' | 'context', view: string, key: string) => {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(48) })
-      await ui.press({ key: tab })
-      await w.clock.advance(300)
+      await go(ui, w, tab, view)
       let right: Node | null = null
       each(await ui.drawn(), n => {
         if (keyOf(n) === `${key}-right`) right = n
@@ -283,12 +305,12 @@ describe('ui', () => {
       await ui.unmount()
       return right as Node | null
     }
-    const main = await rightOf('tab-behavior', 'mo-main')
+    const main = await rightOf('agents', 'policy', 'mo-main')
     expect(main).not.toBeNull()
     expect(textOf(main)).toBe('Opus 5.5')
     expect(main!.props?.flexShrink).toBe(0)
     expect(main!.props?.overflow).toBeUndefined()
-    const file = await rightOf('tab-context', 'ap-file')
+    const file = await rightOf('context', 'autopilot', 'ap-file')
     expect(file).not.toBeNull()
     expect(textOf(file)).toBe('docs/handoff/NEXT_SESSION_PROMPT_FOR_THE_LONG_RUN.md')
     expect(file!.props).toMatchObject({ flexShrink: 1, minWidth: 0, overflow: 'hidden' })
@@ -313,8 +335,7 @@ describe('ui', () => {
     await w.clock.advance(300)
     const at = async (columns: number) => {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(columns) })
-      await ui.press({ key: 'tab-setup' })
-      await w.clock.advance(300)
+      await go(ui, w, 'settings', 'profiles')
       const where = { beside: await ui.find({ key: 'profile-save-right' }), under: await ui.find({ key: 'profile-save-stacked' }) }
       await ui.unmount()
       return where
@@ -334,8 +355,7 @@ describe('ui', () => {
     await w.clock.advance(300)
     const at = async (columns: number, placement: 'dock' | 'inline') => {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(columns, placement) })
-      await ui.press({ key: 'tab-behavior' })
-      await w.clock.advance(300)
+      await go(ui, w, 'settings', 'behavior')
       const where = { beside: await ui.find({ key: 'gu-strict-right' }), under: await ui.find({ key: 'gu-strict-stacked' }) }
       await ui.unmount()
       return where
@@ -350,8 +370,7 @@ describe('ui', () => {
     expect(wide.under).toBeUndefined()
     // Switches never move, however narrow.
     const narrow = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(44) })
-    await narrow.press({ key: 'tab-behavior' })
-    await w.clock.advance(300)
+    await go(narrow, w, 'settings', 'behavior')
     expect(await narrow.find({ key: 'gu-on-right' })).toBeDefined()
   })
 
@@ -360,14 +379,12 @@ describe('ui', () => {
     await boot($, w)
     for (const surface of ['terminal', 'mobile'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-guardrails' })
-      await w.clock.advance(300)
+      await go(ui, w, 'security')
       expect(await ui.find({ type: 'Select' }), surface).toBeUndefined()
       await ui.unmount()
     }
     const desktop = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await desktop.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
+    await go(desktop, w, 'security')
     await desktop.select({ key: 'perm-push', value: 'deny' })
     await w.clock.advance(2000)
     expect(saved(w).permissions.push).toBe('deny')
@@ -377,8 +394,7 @@ describe('ui', () => {
     const w = world(on)
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await ui.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
+    await go(ui, w, 'security')
     expect(await ui.find({ type: 'Button', key: 'perm-push:deny' })).toBeUndefined()
     await ui.press({ key: 'perm-push' })
     await w.clock.advance(300)
@@ -398,8 +414,7 @@ describe('ui', () => {
     const w = world(on)
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await ui.press({ key: 'tab-behavior' })
-    await w.clock.advance(300)
+    await go(ui, w, 'settings', 'behavior')
     // A fresh install has Frontier Max on (1.7.0); it no longer turns the lazy-exit guard on by itself.
     expect(saved(w).frontier.enabled).toBe(true)
     await ui.press({ key: 'fr-on' })
@@ -415,8 +430,7 @@ describe('ui', () => {
     await ui.press({ key: 'gu-turn-inc' })
     await w.clock.advance(2000)
     expect(saved(w).guard).toMatchObject({ strictness: 'strict', maxPerTurn: 3 })
-    await ui.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
+    await go(ui, w, 'agents', 'policy')
     await ui.press({ key: 'sa-mode' })
     await w.clock.advance(300)
     await ui.press({ key: 'sa-mode:limit' })
@@ -424,8 +438,7 @@ describe('ui', () => {
     await ui.press({ key: 'sa-limit-dec' })
     await w.clock.advance(2000)
     expect(saved(w).subagents).toMatchObject({ mode: 'limit', limit: 1 })
-    await ui.press({ key: 'tab-context' })
-    await w.clock.advance(300)
+    await go(ui, w, 'context', 'autopilot')
     // On out of the box: off, then on again.
     await ui.press({ key: 'ap-enabled' })
     await w.clock.advance(2000)
@@ -436,8 +449,13 @@ describe('ui', () => {
     await ui.press({ key: 'ap-cont:manual' })
     await w.clock.advance(2000)
     expect(saved(w).autopilot).toMatchObject({ enabled: true, thresholdPercent: 75, continuation: 'manual' })
-    await ui.press({ key: 'tab-setup' })
+    // A profile shows what it would change before it is applied.
+    await go(ui, w, 'settings', 'profiles')
+    await ui.press({ key: 'preview-low-resource' })
     await w.clock.advance(300)
+    expect(textOf(await ui.find({ key: 'card-preview' }))).toContain('LOW RESOURCE WOULD CHANGE')
+    expect(textOf(await ui.find({ key: 'card-preview' }))).toContain('Machine load')
+    expect(saved(w).profile).not.toBe('low-resource')
     await ui.press({ key: 'apply-low-resource' })
     await w.clock.advance(2000)
     expect(saved(w).resources.level).toBe('low')
@@ -460,8 +478,7 @@ describe('ui', () => {
     await w.clock.advance(300)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-behavior' })
-      await w.clock.advance(300)
+      await go(ui, w, 'settings', 'behavior')
       await ui.press({ key: 'fr-on' })
       await w.clock.advance(2000)
       expect(saved(w).frontier.enabled, surface).toBe(true)
@@ -484,8 +501,7 @@ describe('ui', () => {
     const w = world(on)
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'mobile', component: 'Pane', requestId: 'control-room', props: paneProps(60) })
-    await ui.press({ key: 'tab-behavior' })
-    await w.clock.advance(300)
+    await go(ui, w, 'agents', 'policy')
     // The Agent Model Policy: on starts from the suggested policy; a kind of work is a choice drawn in place.
     await ui.press({ key: 'mo-agents' })
     await w.clock.advance(300)
@@ -530,7 +546,7 @@ describe('ui', () => {
     expect(await row.find({ text: /ENGINE ROW/ })).toBeDefined()
   })
 
-  test('Activity leads with the run and what needs a look; every call is the secondary view', { timeoutMs: 30_000 }, async ($, on) => {
+  test('Run has the mission and its checks; Runtime what the turn did, what needs a look and the files; the tool log every call', { timeoutMs: 30_000 }, async ($, on) => {
     // Answers beneath the plugin for the calls this turn makes (registered before the world's catch-all).
     on('tool.call', { tool: 'Write' }, ($, e) => ({ result: { type: 'create', filePath: e.file_path, content: 'export const a = 1\nexport const b = 2\n', structuredPatch: [], originalFile: null } }))
     on('tool.call', { tool: 'Bash' }, ($, e) =>
@@ -561,10 +577,14 @@ describe('ui', () => {
     await w.clock.advance(300)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-activity' })
-      await w.clock.advance(300)
+      await go(ui, w, 'run', 'mission')
+      const mission = textOf(await ui.drawn())
+      for (const expected of ['RUN PROGRESS', 'Build the parser and cover it with tests.', '1 of 3 milestones', 'Building the parser', 'Write the tests', 'VALIDATION', 'Tests', 'Lint']) {
+        expect(mission, `${surface}: ${expected}`).toContain(expected)
+      }
+      await go(ui, w, 'runtime', 'activity')
       const text = textOf(await ui.drawn())
-      for (const expected of ['RUN PROGRESS', 'Build the parser and cover it with tests.', '1 of 3 milestones', 'Building the parser', 'Write the tests', 'THIS TURN', 'ATTENTION', 'unresolved', 'VALIDATION', 'Tests', 'Lint', 'CHANGES', 'CODE', '+2', 'new · diff unavailable']) {
+      for (const expected of ['THIS TURN', 'ATTENTION', 'unresolved', 'CHANGES', 'CODE', '+2', 'new · diff unavailable']) {
         expect(text, `${surface}: ${expected}`).toContain(expected)
       }
       expect(text, surface).not.toContain('+0 −0')
@@ -578,12 +598,9 @@ describe('ui', () => {
       await ui.press({ key: 'toggle-generated' })
       await w.clock.advance(300)
       // The full call list is one press away, newest first.
-      await ui.press({ key: 'sub:raw' })
-      await w.clock.advance(300)
+      await go(ui, w, 'runtime', 'log')
       const raw = textOf(await ui.drawn())
       expect(raw.indexOf('npm run lint'), surface).toBeLessThan(raw.indexOf('TodoWrite'))
-      await ui.press({ key: 'sub:summary' })
-      await w.clock.advance(300)
       await ui.unmount()
     }
   })
@@ -667,13 +684,15 @@ describe('ui', () => {
     const text = textOf(await after.drawn())
     expect(text).toContain('Ran tests once, passing · lint once, failing')
     // What needs a look is a chip on the right: the failing check by name, shown once, not again as an issue.
-    expect(text).toContain('✗ Lint failing')
-    expect(text).not.toContain('issue')
-    expect(text).not.toContain('Tests failing')
+    // Pressed, it opens what happened.
+    const chips: unknown[] = []
+    each(await after.drawn(), n => void (keyOf(n).startsWith('chip-') && n.type === 'Button' ? chips.push(n.props?.label) : undefined))
+    expect(chips).toEqual(['Lint failing'])
+    expect(text).toContain('✗ ')
     await after.unmount()
     // Docked beside the panel: the chip still fits.
     const docked = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'AbovePrompt', props: bandProps(79) })
-    expect(textOf(await docked.drawn())).toContain('Lint failing')
+    expect((await docked.find({ type: 'Button', key: 'chip-failing' }))?.props.label).toBe('Lint failing')
   })
 
   test('the spinner carries the activity summary while a turn runs', async ($, on) => {
@@ -693,12 +712,11 @@ describe('ui', () => {
     expect(seen.at(-1)).toContain('Working · 1 tool')
   })
 
-  test('Behavior offers the answer styles on every surface, with a line written in the chosen one', async ($, on) => {
+  test('Settings → Behavior offers the answer styles on every surface, with a line written in the chosen one', async ($, on) => {
     const w = world(on)
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await ui.press({ key: 'tab-behavior' })
-    await w.clock.advance(300)
+    await go(ui, w, 'settings', 'behavior')
     const cards = cardsOf(await ui.drawn())
     expect(cards[0]?.title).toBe('ANSWER STYLE')
     await ui.press({ key: 'an-style' })
@@ -719,7 +737,7 @@ describe('ui', () => {
     }
   })
 
-  test('Quest log: Activity shows the level, the awards and the achievements; the status bar the level', async ($, on) => {
+  test('Quest log: Run shows the level, the awards and the achievements; the status bar the level', async ($, on) => {
     const w = world(on, { settings: { answers: { style: 'quest' } } })
     on('turn.start', ($, e) => ({ turnId: e.turnId }))
     on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'engine' as const, ref: 0 }))
@@ -729,8 +747,7 @@ describe('ui', () => {
     await w.clock.advance(300)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-activity' })
-      await w.clock.advance(300)
+      await go(ui, w, 'run', 'mission')
       const text = textOf(await ui.drawn())
       for (const expected of ['QUEST', 'Level 1', '+50 XP this run', 'Milestone: Sketch', '50 XP', 'First green', 'Comeback', 'Full clear', 'XP counts verified progress only']) {
         expect(text, `${surface}: ${expected}`).toContain(expected)
@@ -741,7 +758,7 @@ describe('ui', () => {
     expect(textOf(await band.drawn())).toContain('★ Lv 1')
   })
 
-  test('Context draws the run as columns, one per session, against the handoff line', async ($, on) => {
+  test('Run → Handoffs draws the run as columns, one per session, against the handoff line', async ($, on) => {
     const run = {
       v: 1,
       id: 'r1',
@@ -763,8 +780,7 @@ describe('ui', () => {
     await boot($, w)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-context' })
-      await w.clock.advance(300)
+      await go(ui, w, 'run', 'handoffs')
       const text = textOf(await ui.drawn())
       expect(text, surface).toContain('Peak context per session · hands off at 70%')
       expect(text, surface).toContain('RUN 7')
@@ -797,18 +813,18 @@ describe('ui', () => {
     expect(w.kept.toasts).toContain('300k-token cache rebuild. Model changed: opus-5-5 → sonnet-5-5')
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-context' })
-      await w.clock.advance(300)
+      await go(ui, w, 'context', 'cache')
       const text = textOf(await ui.drawn())
-      for (const expected of ['CACHE', 'Warm · lapses in about', '1-hour cache', '300k tokens cached', 'Keep warm while you are away', 'Ask before a model switch', 'Keep policies stable', 'CACHE HEALTH', '1 rebuild · 1 preventable', 'Model changed: opus-5-5 → sonnet-5-5', 'Proven cause. Switch models', 'Switch models at the start of a fresh context', 'derived']) {
+      for (const expected of ['CACHE', 'Warm · lapses in about', '1-hour cache', '300k tokens cached', 'Keep warm while you are away', 'Ask before a model switch', 'Keep policies stable', 'CACHE HEALTH', '1 rebuild · 1 preventable', 'Model changed: opus-5-5 → sonnet-5-5', 'Switch models at the start of a fresh context', 'derived']) {
         expect(text, `${surface}: ${expected}`).toContain(expected)
       }
+      // The rebuild's evidence is kept as an incident, one press away.
+      expect(textOf(await ui.find({ key: 'card-cache-health' })), surface).toContain('Model changed')
       await ui.unmount()
     }
     // The switch and the idle limit are set right there.
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await ui.press({ key: 'tab-context' })
-    await w.clock.advance(300)
+    await go(ui, w, 'context', 'cache')
     expect(await ui.find({ key: 'cache-idle-inc' })).toBeUndefined()
     await ui.press({ key: 'cache-keep' })
     await w.clock.advance(300)
@@ -943,42 +959,110 @@ describe('ui', () => {
     }
     // The terminal has no such cell: the chip stays there.
     const term = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'AbovePrompt', props: bandProps(160) })
-    expect(textOf(await term.find({ key: 'hud-head' }))).toContain('▲ RAM 85%')
+    expect((await term.find({ type: 'Button', key: 'chip-ram' }))?.props.label).toBe('RAM 85%')
     await term.unmount()
   })
 
-  test('Overview leads with the run, then Work, Context and Cache, each with how it starts over', async ($, on) => {
+  test('the Dashboard: the mission, the vital signs, what one may do now, and every system with the way to where it is set', async ($, on) => {
     const w = world(on, { tokens: 300_000 })
     await boot($, w)
     for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
+      await go(ui, w, 'dashboard')
       const text = textOf(await ui.drawn())
-      for (const expected of ['Run 1 · Session 1', '$1.25', 'WORK', 'CONTEXT', 'CACHE', 'Carries across handoffs', 'Starts over', 'Nothing cached yet', 'BEHAVIOR', 'GUARDRAILS', 'ACTIVITY']) {
+      for (const expected of ['RUN 1 · SESSION 1', '$1.25', 'Ready', 'VITAL SIGNS', 'Context', '30%', '300k of 1M', 'Cache', 'nothing cached yet', 'DO NOW', 'SYSTEMS']) {
         expect(text, `${surface}: ${expected}`).toContain(expected)
       }
-      expect(text.indexOf('WORK'), surface).toBeLessThan(text.indexOf('CONTEXT'))
-      expect(text.indexOf('CONTEXT'), surface).toBeLessThan(text.indexOf('CACHE'))
-      expect(text.indexOf('CACHE'), surface).toBeLessThan(text.indexOf('BEHAVIOR'))
+      expect(text.indexOf('RUN 1'), surface).toBeLessThan(text.indexOf('VITAL SIGNS'))
+      expect(text.indexOf('VITAL SIGNS'), surface).toBeLessThan(text.indexOf('SYSTEMS'))
+      // Nothing is set here: every system's line leads to its own page.
+      await ui.press({ key: 'sys-keepwarm' })
+      await w.clock.advance(300)
+      expect(await ui.find({ type: 'Button', key: 'cache-keep' }), surface).toBeDefined()
       await ui.unmount()
     }
-    const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await ui.press({ key: 'sys-keepwarm' })
-    await w.clock.advance(2000)
-    expect(saved(w).cache.keepWarm).toBe(true)
+    expect(saved(w).cache.keepWarm).toBe(false)
   })
 
-  test("Overview's Cache card says the cache's state once: the status line, then only what it holds, the lifetime in the aside", () => {
-    const base: CacheView = {
-      warmth: 'unknown', ttl: null, ttlSource: null, expiresAt: null, lastRequestAt: 1, cachedTokens: 345_000, requests: 3, hitRatio: 0.98, read: 1, written: 1, model: null,
-      keepWarm: { isOn: false, nextAt: null, isProbe: false, reason: 'Off', refreshes: 0, lastAt: null, lastRead: null, lastHit: null, verified: 'unknown', maxIdleMinutes: 120, isRefreshing: false, error: null, main: 'none', pausedReason: null, log: [], timing: { phase: 'off', headline: 'Off', requestedMs: 7_200_000, effectiveMs: 7_200_000, capWhy: null, idleSince: null, idleForMs: null, stopsAt: null, leftMs: null, hold: null, nextRefreshAt: null, noRefreshWhy: 'Off', ttl: null, ttlSource: null, expiresAt: null, refreshes: 0, lastRefresh: null } },
-      misses: [], policies: { isStable: true, isHolding: false }, guardModelSwitch: true, native: null,
+  test('the panel is drawn again only for what it shows: a machine reading moves the status bar, never a page without it', async ($, on) => {
+    const w = world(on, { tokens: 300_000, samplerLines: [typeperfLine(34, 1500)] })
+    const sent: Record<string, number> = {}
+    on('state.set', ($, e, next) => {
+      sent[e.key] = (sent[e.key] ?? 0) + 1
+      return next(e)
+    })
+    await $.session.start({ ...SESSION, cwd: 'C:\\work' })
+    await w.clock.advance(1000)
+    const before = { ...sent }
+    expect(before.pane).toBeGreaterThan(0)
+    // Two idle minutes: no clock of the panel's runs, whatever the status bar counts.
+    await w.clock.advance(120_000)
+    expect(sent.pane).toBe(before.pane)
+    expect(sent.live).toBe(before.live)
+  })
+
+  test('the settings search finds a setting by any word, and leads to the place it is set', async ($, on) => {
+    const w = world(on)
+    await boot($, w)
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
+      await go(ui, w, 'settings')
+      await ui.input({ key: 'settings-search', text: 'threshold' })
+      await w.clock.advance(300)
+      expect(textOf(await ui.drawn()), surface).toContain('Context Autopilot')
+      // The results stand in for the page, and one of them opens it.
+      expect(await ui.find({ key: 'card-frontier' }), surface).toBeUndefined()
+      await ui.press({ key: 'found-0' })
+      await w.clock.advance(300)
+      expect(await ui.find({ type: 'Button', key: 'ap-enabled' }), surface).toBeDefined()
+      await go(ui, w, 'settings')
+      expect(await ui.find({ key: 'card-frontier' }), surface).toBeDefined()
+      await ui.input({ key: 'settings-search', text: 'teleport' })
+      await w.clock.advance(300)
+      expect(textOf(await ui.drawn()), surface).toContain('Nothing by that name')
+      await ui.press({ key: 'search-clear' })
+      await w.clock.advance(300)
+      await ui.unmount()
     }
-    // The status line says it may have lapsed; the line under it says only what the cache holds.
-    expect(cacheState(base, 10).text).toContain('May have lapsed')
-    expect(cacheSummary(base)).toBe('345k cached · 98% read from cache')
-    expect(lifetimeWords(base)).toBeNull()
-    for (const warmth of ['warm', 'cold'] as const) expect(cacheSummary({ ...base, warmth })).not.toMatch(/lapsed|warm/i)
-    expect(lifetimeWords({ ...base, ttl: '1h', ttlSource: 'plan' })).toBe('1-hour cache')
+  })
+
+  test('the status bar keeps one height at each size: one line, its usual rows, or a line more', async ($, on) => {
+    const w = world(on, { tokens: 300_000 })
+    on('turn.start', ($, e) => ({ turnId: e.turnId }))
+    on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'engine' as const, ref: 0 }))
+    await boot($, w)
+    await $.turn.start({ text: 'go', turnId: 't1' })
+    await $.tool.call({ tool: 'mcp__project-sentinel__milestones', milestones: [{ title: 'Sketch', status: 'completed' }, { title: 'Build', status: 'in_progress', doing: 'Building' }, { title: 'Write the docs', status: 'pending' }] } as never)
+    await w.clock.advance(300)
+    const rowsAt = async (surface: 'terminal' | 'desktop') => {
+      const band = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'AbovePrompt', props: bandProps(120) })
+      const keys: string[] = []
+      each(await band.drawn(), n => void (['hud-head', 'hud-line', 'hud-cells', 'hud-more'].includes(keyOf(n)) ? keys.push(keyOf(n)) : undefined))
+      const text = textOf(await band.drawn())
+      await band.unmount()
+      return { keys, text }
+    }
+    const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(90) })
+    await go(ui, w, 'settings', 'display')
+    expect((await rowsAt('terminal')).keys).toEqual(['hud-head', 'hud-line'])
+    await ui.press({ key: 'ui-size:compact' })
+    await w.clock.advance(300)
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const compact = await rowsAt(surface)
+      expect(compact.keys, surface).toEqual(['hud-head'])
+      expect(compact.text, surface).toContain('1/3')
+      expect(compact.text, surface).toContain('30%')
+    }
+    await ui.press({ key: 'ui-size:expanded' })
+    await w.clock.advance(300)
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const expanded = await rowsAt(surface)
+      expect(expanded.keys.at(-1), surface).toBe('hud-more')
+      expect(expanded.keys, surface).toHaveLength(3)
+      expect(expanded.text, surface).toContain('Next Write the docs')
+      expect(expanded.text, surface).toContain('No checks yet')
+    }
+    await ui.unmount()
   })
 
   test('Kit, the companion: off by default; on, one surface module draws it in the terminal and on Desktop, on its own clock, and a touch gets a reaction', async ($, on) => {
@@ -1123,16 +1207,15 @@ describe('ui', () => {
     expect(String(image?.props?.source)).toContain('<path')
     expect(image?.props?.height).toBe(84)
     await vscode.unmount()
-    // Setup carries both switches.
+    // Settings → Display carries both switches.
     const pane = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await pane.press({ key: 'tab-setup' })
-    await w.clock.advance(300)
+    await go(pane, w, 'settings', 'display')
     await pane.press({ key: 'ui-companion' })
     await w.clock.advance(2000)
     expect(saved(w).ui).toMatchObject({ companion: false, reducedMotion: true })
   })
 
-  test('panel hierarchy: Setup lists the most telling changes first, Guardrails groups permissions, Now is what Claude is doing', async ($, on) => {
+  test('panel hierarchy: Profiles lists the most telling changes first, Security groups permissions, the Dashboard leads with what Claude is doing', async ($, on) => {
     const w = world(on, {
       tokens: 300_000,
       settings: {
@@ -1149,8 +1232,7 @@ describe('ui', () => {
     await boot($, w)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-setup' })
-      await w.clock.advance(300)
+      await go(ui, w, 'settings', 'profiles')
       let text = textOf(await ui.drawn())
       // Settings saved before 1.7.0 (no defaults marker): their Normal now reads as Classic, the values untouched.
       expect(text, surface).toContain('CHANGED FROM CLASSIC')
@@ -1166,11 +1248,10 @@ describe('ui', () => {
       expect(text.indexOf('Hand off at'), surface).toBeLessThan(text.indexOf('Focus'))
       await ui.press({ key: 'changes-all' })
       await w.clock.advance(300)
-      // Guardrails: the permissions in groups a person thinks in.
-      await ui.press({ key: 'tab-guardrails' })
-      await w.clock.advance(300)
+      // Security: the permissions in groups a person thinks in.
+      await go(ui, w, 'security')
       text = textOf(await ui.drawn())
-      const order = ['PROJECT', 'Project edits', 'NETWORK', 'Network access', 'GIT', 'Git push', 'EXTERNAL', 'Deploy', 'SAFETY', 'Dangerous commands', 'Ask always asks you first', 'SUBAGENTS']
+      const order = ['PROJECT', 'Project edits', 'NETWORK', 'Network access', 'GIT', 'Git push', 'EXTERNAL', 'Deploy', 'SAFETY', 'Dangerous commands', 'Ask always asks you first']
       for (let i = 1; i < order.length; i++) expect(text.indexOf(order[i - 1]!), `${surface}: ${order[i]}`).toBeLessThan(text.indexOf(order[i]!))
       // Each group is a card of its own (a heading inside a box reads as a row on Desktop), its title quiet
       // structure: bold and gray, never a color (color is meaning: 1.7.0).
@@ -1185,49 +1266,46 @@ describe('ui', () => {
         expect([...colors], `${surface} ${id}`).toEqual([])
         expect(isQuiet, `${surface} ${id}`).toBe(true)
       }
-      // Overview: Now is what Claude is doing; the machine's readings sit with Guardrails.
-      await ui.press({ key: 'tab-overview' })
-      await w.clock.advance(300)
+      // The Dashboard: what is happening comes before the readings and the settings.
+      await go(ui, w, 'dashboard')
       text = textOf(await ui.drawn())
-      // Now sits right under the run, unboxed: what is happening comes before the lifecycles and the settings.
-      const now = textOf(await ui.find({ key: 'now' }))
-      expect(now, surface).toContain('Ready')
-      expect(now, surface).not.toContain('Memory')
-      expect(text.indexOf('Ready'), surface).toBeLessThan(text.indexOf('WORK'))
+      const mission = textOf(await ui.find({ key: 'card-mission' }))
+      expect(mission, surface).toContain('Ready')
+      expect(mission, surface).not.toContain('memory')
+      expect(text.indexOf('Ready'), surface).toBeLessThan(text.indexOf('VITAL SIGNS'))
       await ui.unmount()
     }
   })
 
-  test('Activity’s views are a second level of navigation: a breadcrumb over a View row, never a setting’s radio choice', { timeoutMs: 30_000 }, async ($, on) => {
+  test('a section’s views are a second level of navigation, never a setting’s radio choice nor a second primary button', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on, { tokens: 300_000 })
     await boot($, w)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await ui.press({ key: 'tab-activity' })
-      await w.clock.advance(300)
-      const nav = await ui.find({ key: 'sub-nav' })
-      const text = textOf(nav)
-      expect(text, surface).toContain('Activity › Summary')
-      expect(text, surface).toContain('View')
+      await go(ui, w, 'run', 'mission')
+      const text = textOf(await ui.find({ key: 'views' }))
+      expect(text, surface).toContain('Run ›')
       // Never the radio marks a setting's choice uses.
-      expect(text, surface).not.toMatch(/[●○] (Summary|Operations|Tool calls)/)
+      expect(text, surface).not.toMatch(/[●○]/)
       if (surface === 'terminal') {
         // The current view bracketed in the section's accent and bright; the others plain and dim.
         expect(text).toContain('[  ]')
-        expect((await ui.find({ type: 'Button', key: 'sub:summary' }))?.props).toMatchObject({ label: 'Summary', plain: true })
-        expect((await ui.find({ type: 'Button', key: 'sub:summary' }))?.props.dimColor).toBeUndefined()
-        expect((await ui.find({ type: 'Button', key: 'sub:ops' }))?.props).toMatchObject({ plain: true, dimColor: true })
+        expect((await ui.find({ type: 'Button', key: 'view:mission' }))?.props).toMatchObject({ label: 'Mission', plain: true })
+        expect((await ui.find({ type: 'Button', key: 'view:mission' }))?.props.dimColor).toBeUndefined()
+        expect((await ui.find({ type: 'Button', key: 'view:ops' }))?.props).toMatchObject({ plain: true, dimColor: true })
       } else {
-        // Desktop: a bordered group of its own buttons, the current one primary, apart from the section bar.
-        expect((await ui.find({ key: 'sub-group' }))?.props).toMatchObject({ borderStyle: 'round' })
-        expect((await ui.find({ type: 'Button', key: 'sub:summary' }))?.props.variant).toBe('primary')
-        expect((await ui.find({ type: 'Button', key: 'sub:ops' }))?.props.variant).toBe('secondary')
+        // Desktop: the section is the one primary button; the current view a gray one, the others plain names.
+        expect((await ui.find({ type: 'Button', key: 'tab-run' }))?.props.variant).toBe('primary')
+        expect((await ui.find({ type: 'Button', key: 'view:mission' }))?.props.variant).toBe('secondary')
+        expect((await ui.find({ type: 'Button', key: 'view:ops' }))?.props).toMatchObject({ plain: true })
       }
-      await ui.press({ key: 'sub:ops' })
-      await w.clock.advance(300)
-      expect(textOf(await ui.find({ key: 'sub-nav' })), surface).toContain('Activity › Operations')
-      await ui.press({ key: 'sub:summary' })
-      await w.clock.advance(300)
+      await go(ui, w, 'run', 'ops')
+      expect(await ui.find({ key: 'card-ops-queue' }), surface).toBeDefined()
+      // A section opens again at the view it was left at.
+      await go(ui, w, 'settings')
+      await go(ui, w, 'run')
+      expect(await ui.find({ key: 'card-ops-queue' }), surface).toBeDefined()
+      await go(ui, w, 'run', 'mission')
       await ui.unmount()
     }
   })
@@ -1248,62 +1326,55 @@ describe('ui', () => {
     await w.clock.advance(300)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      // Overview: Now carries the state's mark (the status bar's icon on Desktop, set on its first line); the cache a small dot.
-      await ui.press({ key: 'tab-overview' })
-      await w.clock.advance(300)
+      // The Dashboard: what is happening carries the state's mark (the status bar's icon on Desktop, set on its first line).
+      await go(ui, w, 'dashboard')
       const nowMark: Node[] = []
-      each(await ui.find({ key: 'now' }), n => void (n.type === 'Svg' ? nowMark.push(n) : undefined))
+      each(await ui.find({ key: 'now-line' }), n => void (n.type === 'Svg' ? nowMark.push(n) : undefined))
       if (surface === 'desktop') {
         expect(nowMark.map(n => [n.props?.alt, n.props?.width, n.props?.height])).toEqual([['thinking', 16, 24]])
         expect(String(nowMark[0]?.props?.source)).toContain('translate(0 4)')
       } else expect(nowMark).toEqual([])
-      const cacheCard = await ui.find({ key: 'card-life-cache' })
-      let clockFaces = 0
-      each(cacheCard, n => void (n.type === 'Svg' ? clockFaces++ : undefined))
-      expect(clockFaces, surface).toBe(0)
-      expect(textOf(cacheCard), surface).toMatch(/● Warm/)
-      // Guardrails: Restore safe defaults and the footnote close the permission groups, after the last card.
-      await ui.press({ key: 'tab-guardrails' })
-      await w.clock.advance(300)
+      expect(textOf(await ui.find({ key: 'card-vitals' })), surface).toContain('Warm')
+      // The cache's own page: its state behind a small dot, no clock face.
+      await go(ui, w, 'context', 'cache')
+      expect(textOf(await ui.find({ key: 'card-cache' })), surface).toMatch(/● Warm/)
+      // Security: Restore safe defaults and the footnote close the permission groups, after the last card.
+      await go(ui, w, 'security')
       const keys: string[] = []
       each(await ui.drawn(), n => void (keyOf(n) !== '' ? keys.push(keyOf(n)) : undefined))
       const at = (key: string) => keys.indexOf(key)
       expect(at('card-perm-safety'), surface).toBeGreaterThan(-1)
       expect(at('card-perm-safety'), surface).toBeLessThan(at('foot-permissions'))
       expect(at('foot-permissions'), surface).toBeLessThan(at('perm-reset'))
-      expect(at('perm-reset'), surface).toBeLessThan(at('card-agents'))
       expect(textOf(await ui.find({ key: 'foot-permissions' })), surface).toContain('Deny always stops an action')
-      // Activity: on Desktop the legend's squares are drawn in the strip's own colors.
-      await ui.press({ key: 'tab-activity' })
-      await w.clock.advance(300)
+      // Runtime: on Desktop the legend's squares are drawn in the strip's own colors.
+      await go(ui, w, 'runtime', 'activity')
       const swatches: Node[] = []
       each(await ui.find({ key: 'turn-legend' }), n => void (n.type === 'Svg' ? swatches.push(n) : undefined))
       if (surface === 'desktop') {
-        expect(swatches.map(s => s.props?.alt)).toEqual(['read', 'check'])
+        expect(swatches.map(s => s.props?.alt)).toEqual(['look', 'run'])
         expect(String(swatches[0]?.props?.source)).toContain(`fill="${TIMELINE.read.svg}"`)
         expect(String(swatches[1]?.props?.source)).toContain(`fill="${TIMELINE.check.svg}"`)
       } else {
         expect(swatches).toEqual([])
-        expect(textOf(await ui.find({ key: 'turn-legend' }))).toContain('■ read')
+        expect(textOf(await ui.find({ key: 'turn-legend' }))).toContain('■ look')
       }
       await ui.unmount()
     }
     // Restore safe defaults puts every permission back.
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await ui.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
+    await go(ui, w, 'security')
     await ui.press({ key: 'perm-reset' })
     await w.clock.advance(2000)
     expect(saved(w).permissions.commit).toBe('default')
   })
 
-  test('a removed Allow is said in Guardrails beside the permissions, never as a warning atop the panel', async ($, on) => {
+  test('a removed Allow is said in Security beside the permissions, never as a warning atop the panel', async ($, on) => {
     const w = world(on, { settings: { permissions: { install: 'allow', commit: 'allow' } } })
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(100) })
     expect(await ui.find({ text: /Allow was removed/ })).toBeUndefined()
-    await ui.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
+    await go(ui, w, 'security')
     const said = await ui.find({ text: /Allow was removed in 1\.4\.0: Package installs, Git commits now use Default/ })
     expect(said).toBeDefined()
     await ui.unmount()
@@ -1366,11 +1437,18 @@ describe('ui', () => {
     check(await band.drawn(), 'status bar')
     await band.unmount()
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(90) })
-    for (const tab of TABS) {
-      await ui.press({ key: `tab-${tab.id}` })
-      await w.clock.advance(300)
-      check(await ui.drawn(), tab.id)
+    const everyPage = async (pane: typeof ui, where: string) => {
+      for (const tab of SECTIONS) {
+        for (const view of tab.views) {
+          await go(pane, w, tab.id, tab.views.length > 1 ? view.id : undefined)
+          check(await pane.drawn(), `${where} ${tab.id}/${view.id}`)
+        }
+      }
     }
+    await everyPage(ui, 'narrow')
+    await ui.unmount()
+    const wide = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(160) })
+    await everyPage(wide, 'wide')
     expect(offenders).toEqual([])
   })
 })

@@ -386,7 +386,7 @@ describe('agents as Claude Code raises them', () => {
     await w.clock.advance(500)
     await pane.redraw()
     expect(await pane.find({ text: /RUNNING NOW/ })).toBeDefined()
-    expect(await pane.find({ key: 'sub:agents' })).toBeDefined()
+    expect(await pane.find({ key: 'view:policy' })).toBeDefined()
     // Five at once: past three, one line counts them by what they do.
     for (const d of ['Count C', 'Count D', 'Count E']) await $.agent.spawn(full({ description: d, tool_use_id: `tu-${d}` }))
     w.live.agents = [1, 2, 3, 4, 5].map(i => ({ id: `ag${i}`, type: 'Explore', description: `Count ${'ABCDE'[i - 1]}`, status: 'running' }))

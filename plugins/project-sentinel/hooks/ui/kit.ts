@@ -17,7 +17,7 @@ import type {
   TextProps,
 } from 'claude-code'
 
-import type { ActivitySub, ControlRoomSettings, QueueTarget, TabId, WatchStrategy } from '../../types'
+import type { ControlRoomSettings, DrawCaps, HistoryScope, HistoryView, QueueTarget, TabId, WatchStrategy } from '../../types'
 
 export type Ui = {
   Box: ElementConstructor<BoxProps>
@@ -36,13 +36,28 @@ export type Actions = {
   openPane: () => void
   closePane: () => void
   togglePane: () => void
-  setTab: (tab: TabId) => void
+  /** Opens a section, at one of its views when named, else where it was last left. */
+  setTab: (tab: TabId, view?: string) => void
   /** Opens one in-place picker, or closes it when it is the open one; null closes any. */
   togglePicker: (key: string | null) => void
-  setActivitySub: (sub: ActivitySub) => void
   toggleGenerated: () => void
-  /** Setup: every change from the profile, or the most telling few. */
+  /** Settings → Profiles: every change from the profile, or the most telling few; what applying one would change. */
   toggleChanges: () => void
+  previewProfile: (id: string | null) => void
+  /** Settings: lists the settings these words name; empty shows the section again. */
+  searchSettings: (text: string) => void
+  // Analytics & History
+  historyScope: (scope: HistoryScope) => void
+  historyDays: (days: HistoryView['days']) => void
+  historyFilter: (filter: HistoryView['filter']) => void
+  /** Opens an incident's evidence in Context → Analytics (from anywhere), or closes it. */
+  openIncident: (id: string | null) => void
+  /** The person has seen to it: one, or all shown as open. */
+  ackIncident: (id: string | 'all') => void
+  historyExport: (scope: 'project' | 'all') => void
+  /** Asks before deleting; `historyForget` deletes what was asked about. */
+  historyConfirm: (scope: 'project' | 'all' | null) => void
+  historyForget: () => void
   /** Brings the section bar back into view. */
   scrollToTop: () => void
   update: (change: (draft: ControlRoomSettings) => void) => void
@@ -79,11 +94,12 @@ export type Actions = {
   /** The first-run card's "Got it". */
   dismissOnboarding: () => void
   copy: (text: string, surface: RenderSurface) => void
-  /** Activity → Operations: opens the panel there (from the status bar's chips and alerts). */
-  /** Opens Activity → Operations, at one of its cards when given (`ops-review`, `ops-budget`, ...). */
+  /** Opens the panel at Run → Operations, at one of its cards when given (`ops-review`, `ops-budget`, ...). */
   openOps: (section?: string) => void
-  /** Opens Activity → Agents (the agent band, the agents chip, Operations' line). */
+  /** Opens the panel at Agents (the agent band, the agents chip). */
   openAgents: () => void
+  /** Opens the panel at any place (a status bar chip, a reading). */
+  openAt: (tab: TabId, view?: string) => void
   /** Milestone evidence: accept stale milestones' files as they are now (one by key, or all). */
   acceptEvidence: (key: string | null) => void
   /** Opens or closes a row's details (a watcher, a queued item, an agent, a decision). */
@@ -157,6 +173,8 @@ export type Kit = {
    * Code 2.1.325+) `widget`, the small form of a minimized pane, which draws a glance (clicks may not reach it).
    */
   placement?: 'dock' | 'inline' | 'widget'
+  /** What this Claude Code draws beyond the oldest one supported; absent: nothing more. */
+  caps?: DrawCaps
 }
 
 /** A pane placement as the engine reports it, read as Kit's: an unknown seat is `dock`, as the engine asks. */

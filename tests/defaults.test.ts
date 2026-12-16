@@ -7,6 +7,7 @@ import { applyProfile, findProfile, isModified, profileLabel } from '../hooks/co
 import { DEFAULTS_GENERATION, LEGACY_PERMISSIONS, NATIVE_PERMISSIONS, type Settings, classicSettings, classicSystems, defaultSettings, systemsOf } from '../hooks/core/settings'
 import { fakeHost } from './fixtures/fake-host'
 import { SESSION, world } from './fixtures/world'
+import { go } from './fixtures/pane'
 
 // Fresh-install defaults: a new install is opinionated out of the box (Autopilot at 70% into a fresh context,
 // Frontier Max's policy, Decisions, Watchers and milestones on) and says so once; an existing
@@ -205,7 +206,7 @@ describe('fresh-install defaults and the update', () => {
 })
 
 describe('first-run clarity on the surfaces', () => {
-  test('Overview shows the first-run card on terminal and Desktop: Autopilot at 70%, Frontier Max’s policy, where Guardrails and Activity live, Work vs Context; Got it closes it', { timeoutMs: 30_000 }, async ($, on) => {
+  test('the Dashboard shows the first-run card on terminal and Desktop: Autopilot at 70%, Frontier Max’s policy, what Claude may do, Work vs Context; Got it closes it', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on, { tokens: 120_000 })
     await $.session.start(SESSION)
     await w.clock.advance(300)
@@ -213,7 +214,7 @@ describe('first-run clarity on the surfaces', () => {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: 66, placement: 'dock', scroll: { offset: 0, bodyRows: 60 }, view: {} } })
       await w.clock.advance(300)
       const text = JSON.stringify(await ui.find({ key: 'card-first-run' }))
-      for (const words of ['SENTINEL IS ON', 'Autopilot protects the context at 70%', 'Frontier Max: its engineering policy', 'never changes the model or the effort', 'Guardrails: what Claude may do', 'Claude Code’s own permissions decide; Project Sentinel adds nothing on top', 'Activity has views', 'Summary · Operations · Agents · Tool calls', 'Work carries on; Context starts over']) {
+      for (const words of ['SENTINEL IS ON', 'Autopilot protects the context at 70%', 'Frontier Max: its engineering policy', 'never changes the model or the effort', 'What Claude may do', 'Claude Code’s own permissions decide; Project Sentinel adds nothing on top', 'Work carries on; Context starts over']) {
         expect(text, `${surface}: ${words}`).toContain(words)
       }
       // The header's profile reads plain Normal, never "edited", on a fresh install.
@@ -228,15 +229,14 @@ describe('first-run clarity on the surfaces', () => {
     expect(await ui.find({ key: 'card-first-run' })).toBeUndefined()
   })
 
-  test('Guardrails says what each value means: Default leaves it to Claude Code; a stricter one is said as added on top, quietly (1.8.0)', { timeoutMs: 30_000 }, async ($, on) => {
+  test('Security says what each value means: Default leaves it to Claude Code; a stricter one is said as added on top, quietly (1.8.0)', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on, { tokens: 120_000 })
     await $.session.start(SESSION)
     await w.clock.advance(300)
     await $.command.run({ command: 'cr', args: 'profile release-qa', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } })
     await w.clock.advance(300)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: 66, placement: 'dock', scroll: { offset: 0, bodyRows: 80 }, view: {} } })
-    await ui.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
+    await go(ui, w, 'security')
     const row = async (c: string) => JSON.stringify(await ui.find({ key: `row-perm-${c}` }))
     expect(await row('dangerous')).toContain('Never runs · on top of Claude Code')
     expect(await row('push')).toContain('Asks you first · on top of Claude Code')

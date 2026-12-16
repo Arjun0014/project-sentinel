@@ -10,6 +10,7 @@ import type { HandoffRecord } from '../hooks/features/handoff'
 import { fakeHost } from './fixtures/fake-host'
 import { SESSION, type World, world } from './fixtures/world'
 import { bandProps } from './fixtures/band'
+import { go } from './fixtures/pane'
 
 // The Handoff Supervisor, Keep warm and the person's ways out (1.7.0).
 //
@@ -377,8 +378,7 @@ describe('the ways out on every surface', () => {
     await c.w.clock.advance(300)
     for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps })
-      await ui.press({ key: 'tab-context' })
-      await c.w.clock.advance(300)
+      await go(ui, c.w, 'context', 'autopilot')
       expect(await ui.find({ text: /Keeps running · not waited for/ }), surface).toBeDefined()
       expect(await ui.find({ text: /Waited for · its result goes in the notes/ }), surface).toBeDefined()
       for (const key of ['ap-now', 'ap-stop-all', 'ap-wait', 'ap-cancel']) expect(await ui.find({ type: 'Button', key }), `${surface} ${key}`).toBeDefined()

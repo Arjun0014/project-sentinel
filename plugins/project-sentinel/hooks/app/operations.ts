@@ -673,7 +673,7 @@ export class Operations {
       return `${d.id} is still open.`
     }
     if (answer === 'Decide later') return `${d.id} is still open.`
-    if (answer === 'Something else (type it under Other)') return `${d.id} is still open: type your answer under Other, or in Activity → Operations.`
+    if (answer === 'Something else (type it under Other)') return `${d.id} is still open: type your answer under Other, or in Run → Operations.`
     const done = this.answer(d.id, answer === 'Let Claude choose' ? 'You choose: decide as you judge best, and say what you chose.' : answer)
     return done.ok ? `${d.id} answered: ${answer}. ${this.rt.turn.isRunning ? 'It reaches Claude with its next tool results.' : d.isBlocking ? 'Claude continues with it now.' : 'It reaches Claude with your next message (Send now in Operations sends it at once).'}` : done.error
   }
@@ -689,7 +689,7 @@ export class Operations {
 
   armAt(label: string, when: WhenResult, strategy: WatchStrategy, source: Ops.Watcher['source'] = 'person'): { ok: true; id: string; words: string } | { ok: false; error: string; options?: { at: number; label: string }[] } {
     const rt = this.rt
-    if (!rt.settings.ops.watchers) return { ok: false, error: 'Watchers are off (Activity → Operations → Watchers).' }
+    if (!rt.settings.ops.watchers) return { ok: false, error: 'Watchers are off (Run → Operations → Watchers).' }
     if (rt.run === null) return { ok: false, error: 'No run yet: send a first message.' }
     if (when.kind === 'error') return { ok: false, error: when.message }
     if (when.kind === 'ambiguous') return { ok: false, error: `Which one? ${when.options.map(o => o.label).join(' or ')}`, options: when.options }
@@ -951,7 +951,7 @@ export class Operations {
     if (mode === 'auto' && found.isExplicit && found.when !== null && found.when.kind === 'at') {
       const armed = this.armAt(found.label, found.when, 'smart', 'scout')
       if (armed.ok) {
-        this.toast(`Watcher armed: ${armed.words}. Delete it in Activity → Operations if it is not wanted.`, 8000)
+        this.toast(`Watcher armed: ${armed.words}. Delete it in Run → Operations if it is not wanted.`, 8000)
         this.log(`${armed.id} armed by the Scout: ${found.reason}`)
         return
       }
@@ -1341,7 +1341,7 @@ export class Operations {
           if (r.isFilled) return
           this.held = { text, at: this.now(), hasAttachments }
           this.rt.publisher.mark('ops', 'hud')
-          this.toast('Your message is kept in Control Room → Activity → Operations (the prompt box could not take it back).', 8000)
+          this.toast('Your message is kept in Control Room → Run → Operations (the prompt box could not take it back).', 8000)
         })
     })
   }
@@ -1546,7 +1546,7 @@ export class Operations {
       return null
     }
     this.putBack(e.text, (e.attachments?.length ?? 0) > 0)
-    return { drop: 'Not sent: the run budget is reached. Your message is back in the prompt box; raise the budget in Activity → Operations, or continue.' }
+    return { drop: 'Not sent: the run budget is reached. Your message is back in the prompt box; raise the budget in Run → Operations, or continue.' }
   }
 
   setBudget(patch: Parameters<typeof Ops.setBudget>[1]): void {
@@ -1588,7 +1588,7 @@ export class Operations {
 
   /**
    * Loops whose calls Claude Code reported that no agent record names, by id: when each was last seen. Counted
-   * in Activity → Agents ("No subagents" is never said while one acts), never made into rows (an engine fork's
+   * in the Agents section ("No subagents" is never said while one acts), never made into rows (an engine fork's
    * calls carry an id too).
    */
   private unnamed = new Map<string, number>()

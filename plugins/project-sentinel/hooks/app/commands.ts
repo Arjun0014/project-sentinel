@@ -21,6 +21,7 @@ import { recordLine } from './ledger'
 import { historyCommand } from './historyCommands'
 import { opsCommand } from './opsCommands'
 import { verdictLines } from '../features/rebuild'
+import { SECTIONS, placeName } from '../ui/nav'
 import { cacheState, keepWarmProof, keepWarmStatus, keepWarmTimingLines } from '../ui/pane/cache'
 import { frontierDeliveryText } from '../ui/pane/behavior'
 import { hudOf, paneOf, profileOf, runLabelOf, statusOf } from './views'
@@ -29,6 +30,7 @@ import { planDetail } from '../ui/hud'
 const HELP = [
   'Control Room  (/cr or /control-room)',
   '  /cr                       open or close Control Room',
+  '  /cr open [section]        open it at dashboard, run, context, agents, runtime, security, extensions or settings (and a view: /cr open context analytics)',
   '  /cr status                everything at a glance',
   '  /cr profile [name]        list profiles, or switch (normal, guarded, classic, frontier, low-resource, release-qa, yours)',
   '  /cr change [later|now|cancel]   a change that would rewrite a large warm cache: what waits, and your choice',
@@ -39,7 +41,7 @@ const HELP = [
   '  /cr fresh [now]           start the fresh context of a written handoff (notes checked; now: leave background work running)',
   '  /cr frontier|guard|qa|focus on|off',
   '  /cr resources off|low|medium|high|60/80',
-  '  /cr agents                what is running (Activity → Agents) · /cr agents unlimited|off|ask|<n>: what Claude may start',
+  '  /cr agents                what is running · /cr agents unlimited|off|ask|<n>: what Claude may start',
   '  /cr models                the main conversation’s model (never switched) and the Agent Model Policy',
   '  /cr models on|off · <kind> agent|session|haiku|sonnet|opus|fable · type <agent-type> <model>|clear',
   '  /cr advisor [model|off]   Claude Code’s advisor: what it is set to, whether it was consulted; sets it with /advisor',
@@ -49,7 +51,7 @@ const HELP = [
   '  /cr diagnostics           evidence: each request\'s policies and effort, notes to Claude, Keep warm checks',
   '  /cr incidents [n|all]     costly rebuilds and failed handoffs, with the evidence · /cr ack [n|all]: seen',
   '  /cr history [context|run|project|all]   what was recorded · export [all] · forget [all] · keep <days> · on|off',
-  'Operations: the run over time (Activity → Operations)',
+  'Operations: the run over time (Run → Operations)',
   '  /cr queue <text>          work for Claude at the next safe boundary (--turn, --milestone or --handoff first to choose)',
   '  /cr queue [list]          open the queue to add work, or list it · /cr queue now|cancel <id>',
   '  /cr watch in 2h <what>    park the run until a time, then wake Claude to check · at 14:00 · tomorrow at 9am · --warm|--fresh',
@@ -259,9 +261,18 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
     case 'diagnostics':
     case 'diag':
       return { text: diagnosticsText(rt) }
-    case 'open':
-      await rt.openPane(true)
-      return { text: 'Control Room opened.' }
+    case 'open': {
+      if (a1 === undefined) {
+        await rt.openPane(true)
+        return { text: 'Control Room opened.' }
+      }
+      const section = SECTIONS.find(s => s.id === a1 || s.label.toLowerCase().startsWith(a1))
+      if (section === undefined) return { text: `No section “${a1}”. There are ${SECTIONS.map(s => s.label).join(', ')}.` }
+      const view = a2 === undefined ? undefined : section.views.find(v => v.id === a2 || v.label.toLowerCase().startsWith(a2))
+      if (a2 !== undefined && view === undefined) return { text: `${section.label} has no view “${a2}”. It has ${section.views.map(v => v.label).join(', ')}.` }
+      const isShown = await rt.openAt(section.id, view?.id)
+      return { text: isShown ? `Control Room opened at ${placeName(section.id, view?.id)}.` : `The panel is not shown on this surface; it will open at ${placeName(section.id, view?.id)}.` }
+    }
     case 'close':
       await rt.closePane()
       return { text: 'Control Room closed.' }

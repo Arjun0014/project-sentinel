@@ -9,6 +9,7 @@ import type { HudModel, OpsView, PaneModel } from '../types'
 import { desktopClientFault } from './fixtures/desktop'
 import { SESSION, world } from './fixtures/world'
 import { bandProps } from './fixtures/band'
+import { go } from './fixtures/pane'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -106,7 +107,7 @@ async function fullRun($: Engine, w: ReturnType<typeof world>) {
 }
 
 describe('Operations: the panel', () => {
-  test('Activity has Summary · Operations · Agents · Tool calls; Operations holds every part, Agents its agents, on terminal, desktop and mobile', { timeoutMs: 30_000 }, async ($, on) => {
+  test('Run has Mission, Operations and Handoffs; Operations holds every part, Agents its agents, on terminal, desktop and mobile', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on, { tokens: 300_000 })
     const pub = published(on)
     w.live.agents = [{ id: 'a1', type: 'Explore', description: 'Scan the cache code', status: 'running', name: 'scanner' }]
@@ -115,15 +116,13 @@ describe('Operations: the panel', () => {
     for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
       for (const [columns, placement] of [[44, 'dock'], [66, 'dock'], [140, 'inline']] as const) {
         const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(columns, placement), viewport: { columns: 200, rows: 60, isFullscreen: placement === 'dock' } })
-        await ui.press({ key: 'tab-activity' })
-        await w.clock.advance(300)
-        expect(await ui.find({ key: 'sub:ops' }), `${surface} ${columns}`).toBeDefined()
-        await ui.press({ key: 'sub:ops' })
-        await w.clock.advance(300)
+        await go(ui, w, 'run')
+        for (const view of ['mission', 'ops', 'handoffs']) expect(await ui.find({ key: `view:${view}` }), `${surface} ${columns}`).toBeDefined()
+        await go(ui, w, 'run', 'ops')
         const tree = await ui.drawn()
         const all = keys(tree)
-        // Agents have a view of their own: Operations keeps one line leading to it.
-        for (const card of ['card-ops-review', 'card-ops-queue', 'card-ops-watchers', 'card-ops-agents-link', 'card-ops-budget']) expect(all, `${surface} ${columns}: ${card}`).toContain(card)
+        // Agents have a section of their own.
+        for (const card of ['card-ops-review', 'card-ops-queue', 'card-ops-watchers', 'card-ops-budget']) expect(all, `${surface} ${columns}: ${card}`).toContain(card)
         expect(all, `${surface} ${columns}`).not.toContain('card-ops-agents')
         // The queue's field takes the row under its label: beside it, its text would squeeze the label into a column.
         if (surface !== 'mobile') expect(all, `${surface} ${columns}`).toContain('ops-queue-input-stacked')
@@ -132,13 +131,10 @@ describe('Operations: the panel', () => {
         expect(text, `${surface} ${columns}`).toContain('Postgres or SQLite for the cache store?')
         expect(text).toContain('Carry the cache findings into the README')
         expect(text).toContain('S-002 result')
-        expect(text).toContain('1 agent running')
         expect(text).toContain('Permission prompts and confirmations stay Claude Code’s own')
         if (surface === 'desktop') expect(monospaceOffenders(tree, `${surface} ${columns}`)).toEqual([])
         // Activity → Agents: the agent itself, with what Claude Code says of it.
-        expect(await ui.find({ key: 'sub:agents' }), `${surface} ${columns}`).toBeDefined()
-        await ui.press({ key: 'sub:agents' })
-        await w.clock.advance(300)
+        await go(ui, w, 'agents', 'now')
         const agents = await ui.drawn()
         expect(keys(agents), `${surface} ${columns}`).toContain('card-ops-agents')
         expect(textOf(agents), `${surface} ${columns}`).toContain('scanner')
@@ -154,10 +150,7 @@ describe('Operations: the panel', () => {
     await boot($, w)
     await fullRun($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(80) })
-    await ui.press({ key: 'tab-activity' })
-    await w.clock.advance(300)
-    await ui.press({ key: 'sub:ops' })
-    await w.clock.advance(300)
+    await go(ui, w, 'run', 'ops')
     // A decision: its option.
     await ui.press({ key: 'dec-D-1-opt-1' })
     await w.clock.advance(300)
@@ -203,13 +196,12 @@ describe('Operations: the panel', () => {
     await ui.unmount()
   })
 
-  test('Overview shows an Operations card only while something is in it; Context has the Cold Resume Guard and Ready to resume', { timeoutMs: 30_000 }, async ($, on) => {
+  test('the Dashboard shows what waits and runs only while something does; Context has the Cold Resume Guard, Run what a fresh context gets', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on, { tokens: 300_000 })
     const pub = published(on)
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(80) })
-    await ui.press({ key: 'tab-overview' })
-    await w.clock.advance(300)
+    await go(ui, w, 'dashboard')
     expect(keys(await ui.drawn())).not.toContain('card-operations')
     await fullRun($, w)
     await ui.redraw()
@@ -218,29 +210,28 @@ describe('Operations: the panel', () => {
     expect(textOf(overview)).toContain('Review 1')
     expect(textOf(overview)).toContain('Queued 2')
     expect(textOf(overview)).toContain('Watcher · wakes in 2h')
-    await ui.press({ key: 'tab-context' })
-    await w.clock.advance(300)
+    await go(ui, w, 'run', 'handoffs')
+    expect(keys(await ui.drawn())).toContain('card-resume')
+    await go(ui, w, 'context', 'cache')
     const context = await ui.drawn()
     expect(keys(context)).toContain('card-cold-resume')
-    expect(keys(context)).toContain('card-resume')
     expect(textOf(context)).toContain('Ask before a cold resume')
     expect(textOf(context)).toContain('Asks above 100k')
     // The threshold's stepper.
     await ui.press({ key: 'cold-at-inc' })
     await w.clock.advance(2000)
     expect((w.store['settings.v1'] as Settings).cache.coldResumeTokens).toBe(150_000)
-    // Guardrails says what may be started, and links to what runs.
-    await ui.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
+    // Agents → Policy says what may be started, and links to what runs.
+    await go(ui, w, 'agents', 'policy')
     await ui.press({ key: 'agents-link' })
     await w.clock.advance(300)
-    expect(pub.pane).toMatchObject({ tab: 'activity', activitySub: 'agents' })
+    expect(pub.pane).toMatchObject({ tab: 'agents', view: 'now' })
     await ui.unmount()
   })
 })
 
 describe('Operations: the status bar', () => {
-  test('Review is an amber chip that opens Activity → Operations; nothing of the layer shows while it is empty', { timeoutMs: 30_000 }, async ($, on) => {
+  test('Review is an amber chip that opens Run → Operations; nothing of the layer shows while it is empty', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on, { tokens: 300_000 })
     const pub = published(on)
     on('ui.render', { component: 'AbovePrompt' }, () => ({ type: 'engine' as const, ref: 0 }))
@@ -259,7 +250,7 @@ describe('Operations: the status bar', () => {
       if (surface === 'desktop') expect(monospaceOffenders(await band.drawn(), 'status bar')).toEqual([])
       await band.press({ key: 'chip-review' })
       await w.clock.advance(300)
-      expect(pub.pane, surface).toMatchObject({ tab: 'activity', activitySub: 'ops' })
+      expect(pub.pane, surface).toMatchObject({ tab: 'run', view: 'ops' })
       expect(w.kept.opened).toContain('control-room')
       await band.unmount()
     }
@@ -278,20 +269,20 @@ describe('Operations: the status bar', () => {
     const band = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'AbovePrompt', props: bandProps(120) })
     // The test engine scrolls and focuses nothing (it refuses every `$.ui.scroll` and `$.ui.focus`), so each try is traced with the key it asked for.
     const asked = (): string[] => [...new Set(w.kept.logs.flatMap(l => /^ops: scroll to (\S+) refused/.exec(l)?.[1] ?? []))]
-    // The panel is not open yet, as live: the chip opens it at Activity → Operations, then asks for its card.
+    // The panel is not open yet, as live: the chip opens it at Run → Operations, then asks for its card.
     expect(w.kept.opened).toEqual([])
     await band.press({ key: 'chip-review' })
     await w.clock.advance(3000)
     expect(w.kept.opened).toEqual(['control-room'])
-    expect(pub.pane).toMatchObject({ tab: 'activity', activitySub: 'ops' })
+    expect(pub.pane).toMatchObject({ tab: 'run', view: 'ops' })
     expect(keys(await pane.drawn())).toContain('card-ops-review')
     // /cr agents and the agents chip open the agents' own view (nothing to scroll to).
     await $.command.run(cmd('agents'))
     await w.clock.advance(3000)
-    expect(pub.pane).toMatchObject({ tab: 'activity', activitySub: 'agents' })
+    expect(pub.pane).toMatchObject({ tab: 'agents', view: 'now' })
     await band.press({ key: 'chip-agents' })
     await w.clock.advance(1000)
-    expect(pub.pane).toMatchObject({ tab: 'activity', activitySub: 'agents' })
+    expect(pub.pane).toMatchObject({ tab: 'agents', view: 'now' })
     expect(asked()).toEqual(['card-ops-review'])
     expect(keys(await pane.drawn())).toContain('card-ops-agents')
     // /cr queue with the panel open: opened again with the keyboard (the prompt box has it after a
@@ -360,7 +351,7 @@ describe('Operations: commands', () => {
     expect(open.text).toContain('Mission Queue: type the work under Add work for later')
     expect(w.kept.opened).toContain('control-room')
     await w.clock.advance(300)
-    expect(pub.pane).toMatchObject({ tab: 'activity', activitySub: 'ops' })
+    expect(pub.pane).toMatchObject({ tab: 'run', view: 'ops' })
   })
 
   test('/cr watch in 2h, at a time, an ambiguous time asked in Claude Code’s own dialog; /cr watchers; now and cancel', { timeoutMs: 30_000 }, async ($, on) => {

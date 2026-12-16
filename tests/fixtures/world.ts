@@ -16,6 +16,8 @@ export function world(
     settings?: unknown
     window?: number
     tokens?: number
+    /** The time the session starts at; a million milliseconds in by default, so nothing reads the real clock by accident. */
+    now?: number
     isHandoffWritten?: boolean
     samplerLines?: string[]
     /** Paths that exist (`fs.exists`); none by default. */
@@ -26,7 +28,7 @@ export function world(
     run?: (argv: readonly string[]) => { exitCode: number; stdout: string } | undefined
   } = {},
 ) {
-  const clock = mock.clock(on, { now: 1_000_000 })
+  const clock = mock.clock(on, { now: options.now ?? 1_000_000 })
   const store: Record<string, unknown> = options.settings === undefined ? {} : { 'settings.v1': options.settings }
   const kept = {
     submitted: [] as string[],
@@ -148,13 +150,22 @@ export function world(
     return next(e)
   })
 
-  on('store.get', ($, e) => ({ value: store[e.key] }))
+  // A versioned read and a conditional write, as 2.1.333 answers them; an older engine passes neither option, and these
+  // answer as a plain store. A value a test put in the store by hand stands at version 1.
+  const versions: Record<string, number> = {}
+  const versionOf = (key: string): number => versions[key] ?? (key in store ? 1 : 0)
+  on('store.get', ($, e) => ((e as { isVersioned?: true }).isVersioned === true ? ({ value: store[e.key], version: versionOf(e.key) } as never) : { value: store[e.key] }))
   on('store.set', ($, e) => {
+    const condition = (e as { ifVersion?: number }).ifVersion
+    const stands = versionOf(e.key)
+    if (condition !== undefined && condition !== stands) return { value: { isSet: false, version: stands } as never }
     store[e.key] = JSON.parse(JSON.stringify(e.value))
-    return { value: undefined }
+    versions[e.key] = stands + 1
+    return { value: (condition === undefined ? undefined : { isSet: true, version: stands + 1 }) as never }
   })
   on('store.delete', ($, e) => {
     delete store[e.key]
+    versions[e.key] = 0
     return { value: undefined }
   })
   on('store.keys', () => ({ value: Object.keys(store) }))

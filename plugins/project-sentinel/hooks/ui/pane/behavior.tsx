@@ -1,70 +1,16 @@
 /**
- * Behavior: how Claude works, and how it writes to you. One card per system,
- * so each reads on its own: the card title names the system and carries its
- * live state, the first row says what it does and holds its switch, and its
- * finer settings follow only while it is on. A row never repeats its card's
- * title.
+ * Settings → Behavior: how Claude works, and how it writes to you. One card per system: its title names it and carries
+ * its live state, the first row says what it does and holds its switch, and its finer settings follow only while it is
+ * on. A row never repeats its card's title.
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { AgentModelChoice, PaneModel } from '../../../types'
+import type { LiveModel, PaneModel, PaneShell } from '../../../types'
 import { ANSWER_STYLE_INFO } from '../../core/answers'
-import { AGENT_CATEGORIES, ANSWER_STYLES } from '../../core/settings'
-import { CATEGORY_LABEL as AGENT_CATEGORY_LABEL, SUGGESTED as SUGGESTED_AGENT_MODELS } from '../../features/agentModels'
+import { ANSWER_STYLES } from '../../core/settings'
 import type { Kit } from '../kit'
-import { card, link, picker, row, segmented, stepper, switchControl } from '../primitives'
-import { ACCENT } from '../theme'
-
-/** A subagent's model under the Agent Model Policy: only what Claude Code takes at a spawn. */
-const AGENT_MODEL_OPTIONS: readonly { value: AgentModelChoice; label: string; hint: string }[] = [
-  { value: 'agent', label: 'Agent’s own', hint: 'its definition’s model, or Claude’s choice' },
-  { value: 'session', label: 'Session model', hint: 'the main conversation’s model' },
-  { value: 'haiku', label: 'Haiku', hint: 'fastest, lowest cost' },
-  { value: 'sonnet', label: 'Sonnet', hint: 'balanced' },
-  { value: 'opus', label: 'Opus', hint: 'deep work' },
-  { value: 'fable', label: 'Fable', hint: 'the most capable' },
-]
-
-const asChoice = (v: string): AgentModelChoice => AGENT_MODEL_OPTIONS.find(m => m.value === v)?.value ?? 'agent'
-
-/**
- * The session's advisor: Claude Code's server-side advisor tool, a stronger model Claude consults at key moments.
- * One per session (subagents inherit it where Claude Code pairs it with their model); set with Claude Code's own
- * /advisor, and shown as the setting reads back, with its calls in this context.
- */
-function advisorRow(k: Kit, a: PaneModel['models']['advisor']) {
-  const used = a.uses + a.agentUses
-  const subtitle =
-    a.available === null
-      ? 'Claude Code offers no advisor in this session'
-      : a.configured === null
-        ? 'A stronger model Claude can consult at key moments. Session-wide: subagents inherit it'
-        : [a.pairing !== null && !a.pairing.isPaired ? `Not used: it ${a.pairing.text}` : used === 0 ? 'Not consulted yet in this context' : `Consulted ${used}× in this context${a.agentUses > 0 ? ` (${a.agentUses} by subagents)` : ''}`, a.lastSet !== null && a.lastSet.outcome !== 'applied' ? `last change not applied: run /advisor ${a.lastSet.to}` : null].filter(Boolean).join(' · ')
-  if (a.available === null) return row(k, { key: 'mo-advisor', label: 'Advisor', subtitle, value: a.configured ?? 'Not available', valueTone: 'muted' })
-  const hint = a.isConfirmed ? 'consulted at key moments' : 'if this account has it: Claude Code says if not'
-  const options = [{ value: 'off', label: 'Off', hint: 'no advisor' }, ...a.available.map(m => ({ value: m, label: m.charAt(0).toUpperCase() + m.slice(1), hint }))]
-  return row(k, {
-    key: 'mo-advisor',
-    label: 'Advisor',
-    subtitle,
-    control: picker(k, { key: 'mo-advisor', value: a.configured ?? 'off', options, onSelect: v => k.actions.setAdvisor(v) }),
-  })
-}
-
-/**
- * A model as Claude Code names it in its own footer: `claude-opus-5-5[1m]` → `Opus 5.5`,
- * `claude-haiku-4-5-20251001` → `Haiku 4.5`, the alias `sonnet` → `Sonnet`. Any other id keeps its
- * own spelling without the `claude-` prefix and a date suffix.
- */
-export function modelName(id: string): string {
-  const bare = id.replace(/\[1m\]$/i, '')
-  const m = /^(?:claude-)?(haiku|sonnet|opus|fable)(?:-(\d{1,2})(?:-(\d{1,2}))?)?(?=$|-\d{8}$)/i.exec(bare)
-  if (m === null) return bare.replace(/^claude-/, '').replace(/-\d{8}$/, '')
-  const family = m[1]!.charAt(0).toUpperCase() + m[1]!.slice(1).toLowerCase()
-  return m[2] === undefined ? family : `${family} ${m[2]}${m[3] === undefined ? '' : `.${m[3]}`}`
-}
-
+import { card, link, note, picker, row, segmented, stepper, switchControl, twoUp } from '../primitives'
 
 export const EFFORT_WORD: Record<string, string> = { max: 'Maximum', xhigh: 'Extra High', high: 'High', medium: 'Medium', low: 'Low' }
 
@@ -107,23 +53,19 @@ const STRICTNESS_HINT: Record<string, string> = {
   strict: 'Any unverified or unfinished work',
 }
 
-export function behaviorPage(kit: Kit, pane: PaneModel): RenderElement {
-  const { Box } = kit.ui
+export function behaviorPage(kit: Kit, pane: PaneShell, live: LiveModel | undefined): RenderElement {
+  if (live === undefined) return note(kit, 'Loading…', 'behavior-loading')
   const s = pane.settings
   const st = pane.status
   const u = kit.actions.update
-  const accent = ACCENT.behavior
-
   const style = s.answers.style
   const info = ANSWER_STYLE_INFO[style]
   const native = pane.nativeOutputStyle
 
-  return (
-    <Box flexDirection="column">
-      {card(kit, {
+  const answersCard = (kit: Kit) =>
+    card(kit, {
         key: 'answers',
         title: 'Answer style',
-        accent,
         aside: native === null ? undefined : 'Paused',
         footer:
           native !== null
@@ -144,14 +86,13 @@ export function behaviorPage(kit: Kit, pane: PaneModel): RenderElement {
           native === null && info.sample !== null && row(k, { key: 'an-sample', label: 'For example', subtitle: `“${info.sample}”` }),
           native === null &&
             style === 'quest' &&
-            row(k, { key: 'an-quest', label: 'Your progress', control: link(k, { key: 'an-quest', label: 'Activity', onPress: () => kit.actions.setTab('activity') }) }),
+            row(k, { key: 'an-quest', label: 'Your progress', control: link(k, { key: 'an-quest', label: 'Run', onPress: () => kit.actions.setTab('run', 'mission') }) }),
         ],
-      })}
-
-      {card(kit, {
+      })
+  const frontierCard = (kit: Kit) =>
+    card(kit, {
         key: 'frontier',
         title: 'Frontier Max',
-        accent,
         aside: s.frontier.enabled ? st.frontier.text : undefined,
         // What it is, plainly: a policy in Claude's instructions. Never the model, never the effort.
         footer:
@@ -162,14 +103,13 @@ export function behaviorPage(kit: Kit, pane: PaneModel): RenderElement {
             label: 'Hold Claude to senior-engineer standards',
             control: switchControl(k, { key: 'fr-on', isOn: s.frontier.enabled, onPress: () => u(d => void (d.frontier.enabled = !d.frontier.enabled)) }),
           }),
-          (s.frontier.enabled || pane.frontier.delivery.state === 'stale') && frontierDeliveryRow(k, pane.frontier.delivery),
+          (s.frontier.enabled || live.frontier.delivery.state === 'stale') && frontierDeliveryRow(k, live.frontier.delivery),
         ],
-      })}
-
-      {card(kit, {
+      })
+  const guardCard = (kit: Kit) =>
+    card(kit, {
         key: 'guard',
         title: 'Lazy-exit guard',
-        accent,
         aside: s.guard.enabled ? st.guard.text : undefined,
         rows: k => [
           row(k, {
@@ -213,12 +153,11 @@ export function behaviorPage(kit: Kit, pane: PaneModel): RenderElement {
               control: switchControl(k, { key: 'gu-model', isOn: s.guard.modelCheck, onPress: () => u(d => void (d.guard.modelCheck = !d.guard.modelCheck)) }),
             }),
         ],
-      })}
-
-      {card(kit, {
+      })
+  const qaCard = (kit: Kit) =>
+    card(kit, {
         key: 'qa',
         title: 'Release check',
-        accent,
         rows: k => [
           row(k, {
             key: 'qa-on',
@@ -227,67 +166,11 @@ export function behaviorPage(kit: Kit, pane: PaneModel): RenderElement {
             control: switchControl(k, { key: 'qa-on', isOn: s.qa.enabled, onPress: () => u(d => void (d.qa.enabled = !d.qa.enabled)) }),
           }),
         ],
-      })}
-
-      {card(kit, {
-        key: 'models',
-        title: 'Models',
-        accent,
-        footer: 'A prompt cache belongs to one model: switching the main conversation re-sends its whole context uncached. A subagent starts a fresh context of its own, so its model costs the main cache nothing.',
-        rows: k => {
-          const p = s.agentModels
-          const known = new Set(pane.models.resolved.map(r => r.alias))
-          const options = AGENT_MODEL_OPTIONS.filter(o => o.value !== 'fable' || known.has('fable') || AGENT_CATEGORIES.some(c => p[c] === 'fable'))
-          const last = pane.models.decisions.at(-1)
-          return [
-            row(k, {
-              key: 'mo-main',
-              label: 'Main conversation',
-              subtitle: 'Chosen in Claude Code (/model). Control Room never switches it',
-              value: pane.models.session === '' ? 'Claude Code’s' : modelName(pane.models.session),
-              valueTone: 'muted',
-            }),
-            row(k, {
-              key: 'mo-guard',
-              label: 'Cache protection',
-              subtitle: s.cache.guardModelSwitch ? 'Asks before a model switch re-sends 100k+ warm cached tokens' : 'A model switch is not asked about',
-              control: link(k, { key: 'mo-guard', label: s.cache.guardModelSwitch ? 'On' : 'Off', onPress: () => kit.actions.setTab('context') }),
-            }),
-            row(k, {
-              key: 'mo-agents',
-              label: 'Agent models by kind of work',
-              subtitle: p.enabled ? 'Each subagent gets the model set for its kind of work' : 'Each subagent runs on its own definition’s model, or Claude’s choice',
-              control: switchControl(k, {
-                key: 'mo-agents',
-                isOn: p.enabled,
-                onPress: () =>
-                  u(d => {
-                    d.agentModels.enabled = !d.agentModels.enabled
-                    // Turned on with nothing chosen yet: start from the suggested policy (cheap search, careful debugging).
-                    if (d.agentModels.enabled && AGENT_CATEGORIES.every(c => d.agentModels[c] === 'agent')) for (const c of AGENT_CATEGORIES) d.agentModels[c] = SUGGESTED_AGENT_MODELS[c]
-                  }),
-              }),
-            }),
-            ...(p.enabled
-              ? AGENT_CATEGORIES.map(c =>
-                  row(k, {
-                    key: `mo-${c}`,
-                    label: AGENT_CATEGORY_LABEL[c],
-                    control: picker(k, { key: `mo-${c}`, value: p[c], options, onSelect: v => u(d => void (d.agentModels[c] = asChoice(v))) }),
-                  }),
-                )
-              : []),
-            p.enabled && p.overrides.length > 0 && row(k, { key: 'mo-overrides', label: 'Per agent', subtitle: p.overrides.map(o => `${o.type} → ${o.model}`).join(' · ') }),
-            p.enabled && last !== undefined && row(k, { key: 'mo-last', label: 'Latest agent', subtitle: last.agent, value: last.model === null ? 'its own model' : modelName(last.model), valueTone: 'muted' }),
-            advisorRow(k, pane.models.advisor),
-          ]
-        },
-      })}
-
-      {card(kit, {
+      })
+  const progressCard = (kit: Kit) =>
+    card(kit, {
         key: 'progress',
         title: 'Run progress',
-        accent,
         footer:
           pane.planSource === 'tasks'
             ? 'Counted from Claude Code’s own task list.'
@@ -298,11 +181,15 @@ export function behaviorPage(kit: Kit, pane: PaneModel): RenderElement {
             : row(k, {
                 key: 'pr-milestones',
                 label: 'Keep milestones for the run',
-                subtitle: s.progress.milestones ? 'Claude records its steps; Activity and the status bar count them' : 'No run progress is shown',
+                subtitle: s.progress.milestones ? 'Claude records its steps; Run and the status bar count them' : 'No run progress is shown',
                 control: switchControl(k, { key: 'pr-milestones', isOn: s.progress.milestones, onPress: () => u(d => void (d.progress.milestones = !d.progress.milestones)) }),
               }),
         ],
-      })}
-    </Box>
+      })
+  return twoUp(
+    kit,
+    'behavior',
+    k => [answersCard(k), frontierCard(k), progressCard(k)],
+    k => [guardCard(k), qaCard(k)],
   )
 }

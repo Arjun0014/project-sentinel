@@ -230,11 +230,12 @@ export type HudHeadline = {
 /** One stop on the work track: done, the one under way, being verified, waiting or blocked, to come. */
 export type TrackStop = 'done' | 'now' | 'verify' | 'held' | 'open'
 
-/** Something that needs a look, as a chip at the status bar's right ("Tests failing", "RAM 92%"); `opens` makes it a control that opens Activity → Operations. */
-export type HudChip = { key: string; text: string; tone: Tone; opens?: 'ops' | 'agents' }
+/** Something that needs a look, as a chip at the status bar's right ("Tests failing", "RAM 92%"); `opens` makes it a control that opens the place it is about. */
+export type HudChip = { key: string; text: string; tone: Tone; opens?: 'ops' | 'agents' | 'incident' | 'activity' | 'machine'; ref?: string }
 
 export type HudModel = {
   isVisible: boolean
+  size: HudSize
   /** The status bar's first line: what is happening, in words. */
   headline: HudHeadline
   /** What needs a look, most pressing first; empty when all is calm. */
@@ -268,6 +269,8 @@ export type HudModel = {
   work: { done: number; total: number; current: string | null; track: TrackStop[] } | null
   /** What Claude is doing right now, while a turn runs. */
   now: { text: string; source: 'plan' | 'tool' | 'thinking' } | null
+  /** The milestone after the one under way; the expanded status bar names it. */
+  next: string | null
   /** Checks whose latest run failed ("Tests"). */
   failing: string[]
   /** This turn's calls that still need a look: unresolved failures and refusals. */
@@ -484,8 +487,9 @@ export type CacheMissView = {
   detail: string
   advice: string
   isRefresh: boolean
-  /** What the evidence said of it, once gathered (a rebuild large enough to be an incident). */
+  /** What the evidence said of it, once gathered (a rebuild large enough to be an incident), and that incident. */
   verdict: RebuildVerdictView | null
+  incidentId: string | null
 }
 
 /** One Keep warm refresh, from the fork to the conversation's next request (features/cache.ts RefreshRecord). */
@@ -591,10 +595,8 @@ export type HudActivity = {
 
 export type QuestHud = { level: number; xp: number; intoLevel: number; levelSpan: number; runXp: number }
 
-export type TabId = 'overview' | 'context' | 'behavior' | 'guardrails' | 'activity' | 'setup'
-
-/** Activity's views: the summary (run, turn, attention, checks, changes), Operations (the run over time), the agents (while any run or ran lately), every tool call. */
-export type ActivitySub = 'summary' | 'ops' | 'agents' | 'raw'
+/** The panel's eight sections (ui/nav.ts names their views). */
+export type TabId = 'dashboard' | 'run' | 'context' | 'agents' | 'runtime' | 'security' | 'extensions' | 'settings'
 
 export type AutopilotView = {
   state: string
@@ -657,8 +659,24 @@ export type ChangeView = {
   last: { at: number; applied: string[]; failed: string[] } | null
 }
 
+/** What the running Claude Code can draw beyond the oldest one supported (a prop it does not know voids the whole drawing). */
+export type DrawCaps = {
+  /** `Text` sizes and weights, named spacing (2.1.299). */
+  type: boolean
+  /** A `Button` that holds a block of elements, pressed anywhere on it (2.1.337). */
+  card: boolean
+}
+
 export type PaneModel = {
   tab: TabId
+  /** The section's view that is open (ui/nav.ts). */
+  view: string
+  /** What waits for a look in a section, as its count in the navigation. */
+  badges: Partial<Record<TabId, number>>
+  profile: { id: string; name: string; isModified: boolean }
+  /** Settings: the words searched for, and the profile whose changes are shown before it is applied. */
+  search: string
+  preview: string | null
   change: ChangeView
   /** Setup lists every change from the profile, not only the most telling few. */
   showAllChanges: boolean
@@ -666,7 +684,6 @@ export type PaneModel = {
   openPicker: string | null
   /** Each system in plain words, as the HUD, the status line and /cr status say it. */
   status: Record<SystemId, StatusView>
-  activitySub: ActivitySub
   settings: ControlRoomSettings
   profileLabel: string
   runLabel: string
@@ -720,6 +737,26 @@ export type PaneModel = {
   firstRun: { autopilot: string | null; frontier: string | null; guardrails: string } | null
   /** The run's latest handoff: what it left (health) and what the fresh context picked up (continuity); null before any. */
   handoff: HandoffView | null
+}
+
+/**
+ * The panel reads what it draws and no more, so a page stays still while figures it does not show change. `PaneShell`:
+ * where the person is and the settings; it changes when they do something. `LiveModel`: what a request may change.
+ * `GlanceModel`: the status bar's figures, calmer (times by the minute, the machine's load a few times a minute).
+ */
+export type PaneShell = Omit<PaneModel, LiveKey>
+export type LiveKey = 'autopilot' | 'cache' | 'handoff' | 'agents' | 'models' | 'guard' | 'frontier'
+export type LiveModel = Pick<PaneModel, LiveKey>
+
+export type GlanceModel = Pick<
+  HudModel,
+  'headline' | 'ctx' | 'cost' | 'autopilot' | 'agents' | 'session' | 'alert' | 'ops' | 'work' | 'next' | 'failing' | 'attention' | 'checks' | 'cache' | 'incidents' | 'objective' | 'isAnimated' | 'git' | 'plan'
+> & {
+  load: { cpu: number | null; ram: number | null; cpuTone: Tone; ramTone: Tone } | null
+  canHandoff: boolean
+  canFresh: boolean
+  /** The newest incident not seen to yet, with what the evidence says of it. */
+  incident: { id: string; title: string; headline: string | null; at: number; severity: 'info' | 'warn' | 'critical' } | null
 }
 
 /**
@@ -1334,6 +1371,9 @@ export type HistoryView = {
   series: { day: string; read: number | null; written: number | null; rebuilt: number | null; usd: number | null; contexts: number | null }[]
   /** The scope's contexts, newest first (a context's own entry alone). */
   contexts: HistoryContextRow[]
+  /** This context's own entry whatever the scope, and what is worth a look in it: Context → Now. */
+  now: HistoryContextRow | null
+  nowObservations: { id: string; text: string; advice: string | null }[]
   /** All time: each project. */
   projects: { key: string; label: string; contexts: number; usd: number; rebuiltTokens: number; updatedAt: number; isHere: boolean }[]
   observations: { id: string; text: string; advice: string | null }[]
@@ -1390,7 +1430,9 @@ declare module 'claude-code' {
       /** What this session saw of its agents' starts and ends: a reload keeps Stop, Message and the details. */
       agents: AgentMemo[] | null
       hud: HudModel
-      pane: PaneModel
+      pane: PaneShell
+      live: LiveModel
+      glance: GlanceModel
       resources: ResourcesView
       chain: ChainView
       activity: ActivityView

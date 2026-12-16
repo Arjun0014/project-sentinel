@@ -805,7 +805,7 @@ describe('Watchers', () => {
 
   test('watchers are offered only while on; Claude Code’s own wake-ups show beside them, read only', async () => {
     const off = await started(s => void (s.ops.watchers = false))
-    expect(off.rt.ops.armFrom('x', 'in 1h', 'smart')).toEqual({ ok: false, error: 'Watchers are off (Activity → Operations → Watchers).' })
+    expect(off.rt.ops.armFrom('x', 'in 1h', 'smart')).toEqual({ ok: false, error: 'Watchers are off (Run → Operations → Watchers).' })
     const f = await started()
     await f.rt.onStop({ stopHookActive: false, lastMessage: 'Scheduled.', background: [], wakeups: [{ schedule: '*/30 * * * *', recurring: true }], permissionMode: undefined })
     expect(view(f.rt).externalWakes).toEqual([expect.objectContaining({ schedule: '*/30 * * * *', isRecurring: true })])
@@ -1129,12 +1129,12 @@ describe('Agent Command Center', () => {
     const { rt, kept, advance } = f
     await rt.runCommand('agents')
     await advance(500)
-    expect(rt.ui).toMatchObject({ tab: 'activity', activitySub: 'agents' })
+    expect(rt.ui).toMatchObject({ tab: 'agents', views: { agents: 'now' } })
     expect(kept.scrolledTo).toEqual([])
     await rt.runCommand('decisions')
     await advance(500)
     // By the key the card is drawn under (seen live: the card's own name found nothing, and the panel stayed at its top).
-    expect(rt.ui).toMatchObject({ tab: 'activity', activitySub: 'ops' })
+    expect(rt.ui).toMatchObject({ tab: 'run', views: { run: 'ops' } })
     expect(kept.scrolledTo).toEqual(['card-ops-review'])
   })
 

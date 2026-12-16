@@ -8,6 +8,7 @@ import type { Settings } from '../hooks/core/settings'
 import type { HandoffRecord } from '../hooks/features/handoff'
 import { fakeHost } from './fixtures/fake-host'
 import { SESSION, type World, world } from './fixtures/world'
+import { go } from './fixtures/pane'
 
 // A handoff turn that stops while background work still runs (1.6.3).
 //
@@ -328,8 +329,7 @@ describe('Context while a handoff waits for background work', () => {
     await c.w.clock.advance(300)
     for (const surface of ['terminal', 'desktop', 'mobile'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps })
-      await ui.press({ key: 'tab-context' })
-      await c.w.clock.advance(300)
+      await go(ui, c.w, 'context', 'autopilot')
       expect(await ui.find({ text: /Render the full-resolution 16:9 picture/ }), surface).toBeDefined()
       // The card's title (the terminal draws titles in capitals).
       expect(await ui.find({ text: /Handoff · waiting for background work/i }), surface).toBeDefined()
@@ -340,8 +340,7 @@ describe('Context while a handoff waits for background work', () => {
       await ui.unmount()
     }
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps })
-    await ui.press({ key: 'tab-context' })
-    await c.w.clock.advance(300)
+    await go(ui, c.w, 'context', 'autopilot')
     // Stop: Claude Code's TaskStop. Here no notification turn follows, so no event would finish the handoff.
     await ui.press({ key: `ap-stop-${RENDER.id}` })
     await c.w.clock.advance(300)

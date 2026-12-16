@@ -17,8 +17,8 @@
  * CACHE a clock face (shown only while it can matter: when you are away, or
  * after a costly rebuild), and on the right 5H, the plan's five-hour use as
  * Claude Code reports it (a thin bar, the percentage, the time to its reset;
- * nothing on an account with no five-hour window). The run's cost lives in
- * Overview, Context → Run and the Run Budget. While a watcher parks the run,
+ * nothing on an account with no five-hour window). The run's cost lives on
+ * the Dashboard, in Run and the Run Budget. While a watcher parks the run,
  * WATCHER counts down to its wake (on Desktop it takes the Machine cell:
  * nothing runs, so the machine is not the story).
  *
@@ -30,11 +30,17 @@
  * from named readings with long graphics down to bare graphics, then the
  * least important reading drops. Desktop draws the marks, the track, the
  * meter and the clock as SVG.
+ *
+ * Three sizes (Settings → Display). Standard is the above. Compact is the
+ * headline alone, with the work's count and the context's share beside it.
+ * Expanded adds a third line: the milestone that comes next, how the checks
+ * stand, and what is queued. A size never changes by itself, so the bar keeps
+ * its height while one works or scrolls.
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { HudChip, HudModel, Tone, TrackStop } from '../../types'
+import type { HudChip, HudModel, TabId, Tone, TrackStop } from '../../types'
 import * as fmt from '../core/format'
 import { desktopLanePx, kitStillSvg } from '../kit.client'
 import type { Kit } from './kit'
@@ -401,9 +407,26 @@ function chipsThatFit(chips: readonly HudChip[], room: number): HudChip[] {
 /** The Operations card a chip opens at: pressed, Review 2 shows the decisions, not the top of Operations. */
 const CHIP_SECTION: Record<string, string> = { review: 'ops-review', queued: 'ops-queue', watcher: 'ops-watchers', budget: 'ops-budget' }
 
+/** Where a chip leads: the place it is about. */
+function openChip(kit: Kit, chip: HudChip): void {
+  const a = kit.actions
+  switch (chip.opens) {
+    case 'agents':
+      return a.openAgents()
+    case 'incident':
+      return a.openIncident(chip.ref ?? null)
+    case 'activity':
+      return a.openAt('runtime', 'activity')
+    case 'machine':
+      return a.openAt('runtime', 'machine')
+    default:
+      return a.openOps(CHIP_SECTION[chip.key])
+  }
+}
+
 /**
- * A chip: its mark in its tone, then its words. One that `opens` is a control: pressed, it opens
- * Activity → Operations (Review, a watcher's countdown, queued work, agents, the budget). Its words
+ * A chip: its mark in its tone, then its words. One that `opens` is a control: pressed, it opens the
+ * panel at what it is about (the failing checks, an incident, the decisions, the agents). Its words
  * are the Button's label and its mark sits beside it: Claude Code 2.1.289 takes a Button's label
  * only, and refuses one with Text children by skipping the whole status bar.
  */
@@ -412,11 +435,10 @@ function chipEl(kit: Kit, chip: HudChip): RenderElement {
   const mark = chip.key === 'failing' ? G.fail : chip.tone === 'bad' || chip.tone === 'warn' ? G.warn : chip.key === 'quest' ? G.star : chip.key === 'watcher' ? G.wait : G.dot
   const markEl = <Text key={`chip-${chip.key}-mark`} {...toneProps(chip.tone)}>{`${mark} `}</Text>
   if (chip.opens !== undefined) {
-    const onPress = chip.opens === 'agents' ? () => kit.actions.openAgents() : () => kit.actions.openOps(CHIP_SECTION[chip.key])
     return (
       <Box key={`chip-${chip.key}-box`} flexDirection="row" flexShrink={0}>
         {markEl}
-        <Button key={`chip-${chip.key}`} label={chip.text} plain onPress={onPress} />
+        <Button key={`chip-${chip.key}`} label={chip.text} plain onPress={() => openChip(kit, chip)} />
       </Box>
     )
   }
@@ -427,6 +449,55 @@ function chipEl(kit: Kit, chip: HudChip): RenderElement {
         {chip.text}
       </Text>
     </Text>
+  )
+}
+
+/** The compact bar's two figures: the work's count and the context's share, in words alone. */
+function compactFigures(kit: Kit, hud: HudModel): RenderElement {
+  const { Box, Text } = kit.ui
+  const ctx = hud.ctx
+  return (
+    <Box key="hud-figures" flexDirection="row" columnGap={2} flexShrink={0}>
+      {hud.work === null || kit.columns < 56 ? null : <Text key="hud-figure-work">{`${hud.work.done}/${hud.work.total}`}</Text>}
+      <Text key="hud-figure-ctx" bold {...toneProps(valueTone(ctx.tone) ?? 'normal')}>
+        {ctx.pct === null ? G.none : `${ctx.isProvisional ? '~' : ''}${ctx.pct}%`}
+      </Text>
+    </Box>
+  )
+}
+
+const CHECK_MARK: Record<string, { glyph: string; tone: Tone }> = { passed: { glyph: G.ok, tone: 'good' }, failed: { glyph: G.fail, tone: 'bad' }, running: { glyph: G.run, tone: 'info' } }
+
+/**
+ * The expanded bar's third line: what comes next, how the checks stand, what is queued. Always there at this size, with
+ * a quiet word when it has nothing, so the bar keeps its height.
+ */
+function moreRow(kit: Kit, hud: HudModel): RenderElement {
+  const { Box, Text } = kit.ui
+  const checks = hud.checks.slice(0, 4)
+  const queued = hud.ops?.queued ?? 0
+  return (
+    <Box key="hud-more" flexDirection="row" columnGap={3} marginLeft={kit.surface === 'terminal' ? INDENT : 0}>
+      <Box flexGrow={1} flexShrink={1} {...clip(kit)}>
+        <Text wrap="truncate-end">
+          <Text dimColor>{'Next '}</Text>
+          <Text dimColor={hud.next === null ? true : undefined}>{hud.next ?? 'nothing listed'}</Text>
+        </Text>
+      </Box>
+      <Box flexShrink={0} flexDirection="row" columnGap={2}>
+        {checks.length === 0 ? <Text dimColor>No checks yet</Text> : null}
+        {checks.map(c => {
+          const mark = CHECK_MARK[c.status] ?? { glyph: G.ring, tone: 'muted' as Tone }
+          return (
+            <Text key={`hud-check-${c.label}`}>
+              <Text {...toneProps(mark.tone)}>{mark.glyph}</Text>
+              <Text dimColor>{` ${c.label}`}</Text>
+            </Text>
+          )
+        })}
+        {queued === 0 ? null : <Text key="hud-queued" dimColor>{`${queued} queued`}</Text>}
+      </Box>
+    </Box>
   )
 }
 
@@ -458,6 +529,7 @@ function headlineRow(kit: Kit, hud: HudModel): RenderElement {
           </Text>
         </Box>
       </Box>
+      {hud.size === 'compact' ? compactFigures(kit, hud) : null}
       {chips.length === 0 ? null : (
         <Box key="hud-chips" flexDirection="row" columnGap={2} flexShrink={0} alignItems="center">
           {chips.map(c => chipEl(kit, c))}
@@ -624,7 +696,7 @@ function alertLine(kit: Kit, alert: NonNullable<HudModel['alert']>): RenderEleme
 /**
  * The agent band, above everything else and only while subagents run: one line per agent (what it is
  * doing, for how long, its plan's count when it keeps one), or past three one line counting them by what
- * they do. Each line is a control: pressed, it opens Activity → Agents. Gone when no agent runs.
+ * they do. Each line is a control: pressed, it opens Agents. Gone when no agent runs.
  */
 function agentBand(kit: Kit, hud: HudModel): RenderElement | null {
   const band = hud.agentBand
@@ -907,13 +979,42 @@ function planCell(five: HudModel['plan']['five'], tier: CellTier): Omit<Cell, 'w
   }
 }
 
+/** Where each reading leads when it is pressed. */
+const CELL_PLACE: Record<string, { tab: TabId; view: string; label: string }> = {
+  work: { tab: 'run', view: 'mission', label: 'Open Run' },
+  ctx: { tab: 'context', view: 'now', label: 'Open Context' },
+  cache: { tab: 'context', view: 'cache', label: 'Open the cache' },
+  machine: { tab: 'runtime', view: 'machine', label: 'Open the machine’s load' },
+  plan: { tab: 'context', view: 'now', label: 'Open plan usage' },
+}
+
 function cellsRow(kit: Kit, hud: HudModel): RenderElement {
-  const { Box, Text, Svg } = kit.ui
+  const { Box, Text, Svg, Button } = kit.ui
   const cells = hudCells(hud, kit.columns)
   const line = (key: string, spans: readonly Span[]) => <Text key={key} wrap="truncate-end">{spans.map((p, i) => spanEl(kit, `${key}-${i}`, p))}</Text>
   return (
     <Box key="hud-cells" flexDirection="row" columnGap={3} alignItems="flex-start">
-      {cells.map(c => (
+      {cells.map(c => {
+        const place = CELL_PLACE[c.key]
+        const inside = (
+          <Box key={`cell-${c.key}-body`} flexDirection="column" alignItems="flex-start" {...clip(kit)}>
+            {line(`cell-${c.key}-caption`, c.caption)}
+            <Box flexDirection="row" alignItems="center" columnGap={1.5} {...clip(kit)}>
+              {c.parts.map(part => (
+                <Box key={`cell-${c.key}-${part.key}`} flexDirection="row" alignItems="center" columnGap={part.label === undefined ? 1 : 0.5} flexShrink={0}>
+                  {part.label === undefined ? null : line(`cell-${c.key}-${part.key}-label`, part.label)}
+                  {part.graphic === undefined || Svg === undefined ? null : (
+                    <Box flexShrink={0}>
+                      <Svg key={`cell-${c.key}-${part.key}-svg`} source={part.graphic.source} alt={part.graphic.alt} width={part.graphic.width} height={part.graphic.height} />
+                    </Box>
+                  )}
+                  {line(`cell-${c.key}-${part.key}-value`, part.value)}
+                </Box>
+              ))}
+            </Box>
+          </Box>
+        )
+        return (
         <Box
           key={`cell-${c.key}`}
           flexDirection="column"
@@ -926,22 +1027,16 @@ function cellsRow(kit: Kit, hud: HudModel): RenderElement {
           alignItems="flex-start"
           {...clip(kit)}
         >
-          {line(`cell-${c.key}-caption`, c.caption)}
-          <Box flexDirection="row" alignItems="center" columnGap={1.5} {...clip(kit)}>
-            {c.parts.map(part => (
-              <Box key={`cell-${c.key}-${part.key}`} flexDirection="row" alignItems="center" columnGap={part.label === undefined ? 1 : 0.5} flexShrink={0}>
-                {part.label === undefined ? null : line(`cell-${c.key}-${part.key}-label`, part.label)}
-                {part.graphic === undefined || Svg === undefined ? null : (
-                  <Box flexShrink={0}>
-                    <Svg key={`cell-${c.key}-${part.key}-svg`} source={part.graphic.source} alt={part.graphic.alt} width={part.graphic.width} height={part.graphic.height} />
-                  </Box>
-                )}
-                {line(`cell-${c.key}-${part.key}-value`, part.value)}
-              </Box>
-            ))}
-          </Box>
+          {kit.caps?.card === true && isNative(kit) && place !== undefined ? (
+            <Button key={`cell-${c.key}-open`} label={place.label} plain onPress={() => kit.actions.openAt(place.tab, place.view)}>
+              {inside}
+            </Button>
+          ) : (
+            inside
+          )}
         </Box>
-      ))}
+        )
+      })}
     </Box>
   )
 }
@@ -954,7 +1049,8 @@ function nativeHud(kit: Kit, hud: HudModel, stage: RenderElement | null): Render
       {hud.alert === null ? null : alertLine(kit, hud.alert)}
       {laneRow(kit, hud, stage)}
       {headlineRow(kit, hud)}
-      {cellsRow(kit, hud)}
+      {hud.size === 'compact' ? null : cellsRow(kit, hud)}
+      {hud.size === 'expanded' ? moreRow(kit, hud) : null}
     </Box>
   )
 }
@@ -970,7 +1066,8 @@ export function hudView(kit: Kit, hud: HudModel, stage: RenderElement | null = n
       {lane}
       {edgeRow(kit, hud, lane !== null)}
       {headlineRow(kit, hud)}
-      {instrumentsRow(kit, hud)}
+      {hud.size === 'compact' ? null : instrumentsRow(kit, hud)}
+      {hud.size === 'expanded' ? moreRow(kit, hud) : null}
     </Box>
   )
 }

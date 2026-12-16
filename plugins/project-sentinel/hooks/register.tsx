@@ -17,11 +17,13 @@ import { isObviouslyDangerous } from './features/permissions/categories'
 import { isEditTool, isShellTool } from './features/permissions/decide'
 import { actionsOf } from './app/actions'
 import { Runtime } from './app/runtime'
+import * as Panel from './app/panelViews'
 import * as Views from './app/views'
 import type { Host } from './host'
 import { type Kit, placementOf, uiOf } from './ui/kit'
 import { hudView } from './ui/hud'
-import { TAB_NEEDS, paneView } from './ui/pane/frame'
+import { viewOf } from './ui/nav'
+import { paneView } from './ui/pane/frame'
 import { collapseBar, compactToolRow, hiddenRow } from './ui/rows'
 
 // ---------------------------------------------------------------------------
@@ -29,6 +31,8 @@ import { collapseBar, compactToolRow, hiddenRow } from './ui/rows'
 
 const HUD = { plugin: 'project-sentinel', key: 'hud' } as const
 const PANE = { plugin: 'project-sentinel', key: 'pane' } as const
+const LIVE = { plugin: 'project-sentinel', key: 'live' } as const
+const GLANCE = { plugin: 'project-sentinel', key: 'glance' } as const
 const RESOURCES = { plugin: 'project-sentinel', key: 'resources' } as const
 const CHAIN = { plugin: 'project-sentinel', key: 'chain' } as const
 const ACTIVITY = { plugin: 'project-sentinel', key: 'activity' } as const
@@ -42,7 +46,7 @@ const FORMER_HUD = { plugin: 'control-room', key: 'hud' } as const
 const STANDBY = { plugin: 'project-sentinel', key: 'standby' } as const
 /** The policy section this context's system prompt carries: a reload keeps sending it while the cache is warm. */
 const POLICY = { plugin: 'project-sentinel', key: 'policy' } as const
-/** The orchestration layer's view (Activity → Operations, Overview, Context). */
+/** The orchestration layer's view (Run → Operations, the Dashboard, Context). */
 const OPS = { plugin: 'project-sentinel', key: 'ops' } as const
 /** Analytics & History: the scope being looked at. */
 const HISTORY = { plugin: 'project-sentinel', key: 'history' } as const
@@ -51,8 +55,12 @@ const CACHE_MEMO = { plugin: 'project-sentinel', key: 'cacheMemo' } as const
 const AGENT_LEDGER = { plugin: 'project-sentinel', key: 'agents' } as const
 
 const blank = new Runtime()
-const hudAtom = atom(HUD, Views.hudOf(blank))
-const paneAtom = atom(PANE, Views.paneOf(blank))
+const blankHud = Views.hudOf(blank)
+const blankPane = Views.paneOf(blank)
+const hudAtom = atom(HUD, blankHud)
+const paneAtom = atom(PANE, Panel.shellOf(blankPane))
+const liveAtom = atom(LIVE, Panel.liveOf(blankPane))
+const glanceAtom = atom(GLANCE, Panel.glanceOf(blank, blankHud, null, { handoff: false, fresh: false }))
 const resourcesAtom = atom(RESOURCES, Views.resourcesOf(blank))
 const chainAtom = atom(CHAIN, Views.chainOf(blank))
 const activityAtom = atom(ACTIVITY, Views.activityOf(blank))
@@ -169,6 +177,8 @@ function hostOf($: EngineInterface): Host {
 
     publishHud: v => $.state.set(HUD, v).then(() => undefined),
     publishPane: v => $.state.set(PANE, v).then(() => undefined),
+    publishLive: v => $.state.set(LIVE, v).then(() => undefined),
+    publishGlance: v => $.state.set(GLANCE, v).then(() => undefined),
     publishResources: v => $.state.set(RESOURCES, v).then(() => undefined),
     publishChain: v => $.state.set(CHAIN, v).then(() => undefined),
     publishActivity: v => $.state.set(ACTIVITY, v).then(() => undefined),
@@ -206,6 +216,7 @@ export const register: Register = on => {
     now: Date.now(),
     openPicker: null,
     placement,
+    caps: Views.capsOf(rt.engineVersion),
   })
 
   // -------------------------------------------------------------------------
@@ -276,7 +287,7 @@ export const register: Register = on => {
     return answer
   }).catch(($, e, next) => next(e))
 
-  // Claude Code's own word that a subagent started and stopped: more evidence for Activity → Agents (a row for
+  // Claude Code's own word that a subagent started and stopped: more evidence for the Agents section (a row for
   // an agent whose spawn this runtime never saw; an end its turn.complete did not report).
   on('classic.SubagentStart', ($, e, next) => {
     if (!rt.isStandby && e.agent_id !== '') rt.ops.noteSubagentStart(e.agent_id, e.agent_type)
@@ -424,7 +435,7 @@ export const register: Register = on => {
     return { result: rt.recordMilestones(isRecord(e) ? { ...e } : {}, e.agentId) }
   })
 
-  // The Decision Inbox's tool (Behavior → Decisions): the question waits for the person; Claude is told what to do meanwhile.
+  // The Decision Inbox's tool (Run → Operations): the question waits for the person; Claude is told what to do meanwhile.
   on('tool.call', { tool: /^mcp__project-sentinel__decision_request$/ }, async ($, e, next) => {
     if (rt.isStandby) return next(e)
     if (rt.host === null) rt.bind(hostOf($))
@@ -563,11 +574,13 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE_ID }, async ($, e, next) => {
     if (rt.isStandby) return next(e)
     const pane = await read($, paneAtom)
-    const hud = await read($, hudAtom)
-    const needs = TAB_NEEDS[pane.tab]
+    const placement = placementOf((e.props as { placement?: unknown }).placement)
+    // Only what this view draws from: the page is drawn again when one of these changes, and not otherwise.
+    const needs = placement === 'widget' ? ['glance'] : viewOf(pane.tab, pane.view).needs
     const data = {
       pane,
-      hud,
+      glance: needs.includes('glance') ? await read($, glanceAtom) : undefined,
+      live: needs.includes('live') ? await read($, liveAtom) : undefined,
       resources: needs.includes('resources') ? await read($, resourcesAtom) : undefined,
       chain: needs.includes('chain') ? await read($, chainAtom) : undefined,
       activity: needs.includes('activity') ? await read($, activityAtom) : undefined,
@@ -575,7 +588,7 @@ export const register: Register = on => {
       ops: needs.includes('ops') ? await read($, opsAtom) : undefined,
       history: needs.includes('history') ? await read($, historyAtom) : undefined,
     }
-    return paneView(kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placementOf((e.props as { placement?: unknown }).placement)), data)
+    return paneView(kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement), data)
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {

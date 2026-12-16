@@ -74,7 +74,7 @@ async function queueCommand(rt: Runtime, args: string, words: readonly string[])
   const [, a1, a2] = words
   if (a1 === undefined) {
     if (await rt.openOps(QUEUE_INPUT_KEY)) {
-      return { text: 'Mission Queue: type the work under Add work for later (Activity → Operations). Nothing reaches Claude until its boundary.' }
+      return { text: 'Mission Queue: type the work under Add work for later (Run → Operations). Nothing reaches Claude until its boundary.' }
     }
     return { text: queueText(rt.ops.view()) }
   }
@@ -134,7 +134,7 @@ async function watchCommand(rt: Runtime, args: string, words: readonly string[])
   const now = rt.clock()
   if (a1 === undefined) {
     if (await rt.openOps(WATCH_INPUT_KEY)) {
-      return { text: 'Watchers: say what it waits for and when it wakes (Activity → Operations), or /cr watch in 2h <what it waits for>.' }
+      return { text: 'Watchers: say what it waits for and when it wakes (Run → Operations), or /cr watch in 2h <what it waits for>.' }
     }
     return { text: watchersText(rt.ops.view(), now) }
   }
@@ -233,7 +233,7 @@ function agentLine(a: AgentRowView, now: number): string {
   const elapsed = a.startedAt === null ? null : fmt.duration((a.endedAt ?? now) - a.startedAt)
   const name = a.name ?? (a.description || a.type)
   const parts = [`${a.status}${elapsed === null ? '' : ` ${elapsed}`}`, a.type, a.model?.replace(/^claude-/, '') ?? null, a.effort === null ? null : `${a.effort} effort`, a.compactions > 0 ? `compacted ${a.compactions}×` : null, a.activity ?? a.result]
-  return `${name} · ${parts.filter((p): p is string => p !== null && p !== '').join(' · ')}${a.canStop ? ` · stop: Operations (${a.id})` : a.canResume ? ` · resume: Activity → Agents (${a.id})` : ''}`
+  return `${name} · ${parts.filter((p): p is string => p !== null && p !== '').join(' · ')}${a.canStop ? ` · stop: Operations (${a.id})` : a.canResume ? ` · resume: Agents (${a.id})` : ''}`
 }
 
 export function agentsText(ops: OpsView, now: number): string {
@@ -241,7 +241,7 @@ export function agentsText(ops: OpsView, now: number): string {
   const lines = [`◆ Agents · ${active === 0 ? 'none running' : `${active} active`}`, `  Claude (main) · ${ops.main.text}`]
   for (const a of ops.agents) lines.push(`  ${agentLine(a, now)}`)
   if (ops.agents.length === 0) lines.push(`  ${emptyText(ops, 0)}`)
-  lines.push('As Claude Code reports them. Stop and Message are in Activity → Agents, where Claude Code accepts them. What Claude may start: /cr agents unlimited|off|ask|<n>.')
+  lines.push('As Claude Code reports them. Stop and Message are in the Agents section, where Claude Code accepts them. What Claude may start: /cr agents unlimited|off|ask|<n>.')
   return lines.join('\n')
 }
 
@@ -355,7 +355,7 @@ export async function opsCommand(rt: Runtime, args: string, words: readonly stri
     case 'agents':
     case 'subagents':
       if (words.length > 1) return null
-      await rt.openActivity('agents')
+      await rt.openAt('agents', 'now')
       return { text: agentsText(rt.ops.view(), Date.now()) }
     case 'budget':
       return budgetCommand(rt, words)

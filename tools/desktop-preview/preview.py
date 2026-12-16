@@ -35,6 +35,9 @@ REPO = os.path.normpath(os.path.join(HERE, '..', '..'))
 # The plugin folder the marketplace names; the tests and their fixtures live in the repository's tests/.
 PLUGIN = os.path.normpath(os.path.join(REPO, json.load(open(os.path.join(REPO, '.claude-plugin', 'marketplace.json'), encoding='utf-8'))['plugins'][0]['source']))
 
+# Desktop's type steps (guesses but for their order).
+SIZES = {'caption': '12px', 'footnote': '13px', 'body': '15px', 'heading': '18px', 'title': '22px'}
+
 # Desktop's row unit: rowGap, marginY and paddingY count half lines (`--engine-row-unit`, .5lh).
 ROW = '.5lh'
 
@@ -42,6 +45,19 @@ DARK = {
     'text': '#E8E6E3', 'dim': '#9B9A97', 'claude': '#D97757', 'success': '#5CB979', 'error': '#F0707B', 'warning': '#E8B04B',
     'suggestion': '#8EA2F7', 'subtle': '#4A4A47', 'inactive': '#9B9A97', 'ide': '#5A9BF6', 'planMode': '#48A89A', 'autoAccept': '#AF87FF',
     'permission': '#8EA2F7', 'promptBorder': '#4A4A47', 'remember': '#8EA2F7', 'merged': '#AF87FF',
+}
+
+
+LIGHT = {
+    'text': '#1F1E1D', 'dim': '#73726C', 'claude': '#C6613F', 'success': '#2E7D46', 'error': '#B53333', 'warning': '#8A5A00',
+    'suggestion': '#4A5FC1', 'subtle': '#DEDCD1', 'inactive': '#73726C', 'ide': '#2C6FD1', 'planMode': '#2A7A6F', 'autoAccept': '#7A4FD0',
+    'permission': '#4A5FC1', 'promptBorder': '#DEDCD1', 'remember': '#4A5FC1', 'merged': '#7A4FD0',
+}
+LIGHT_CSS = {
+    'background:#262624;color:#E8E6E3': 'background:#FAF9F5;color:#1F1E1D', 'background:#30302E;border:1px solid #3d3d3a': 'background:#FFFFFF;border:1px solid #DEDCD1',
+    'background:#1F1E1D;border:1px solid #3d3d3a': 'background:#FFFFFF;border:1px solid #DEDCD1', 'background:none;color:#E8E6E3': 'background:none;color:#1F1E1D',
+    'background:#3A3936;box-shadow:inset 0 0 0 1px #4A4A47': 'background:#F5F4ED;box-shadow:inset 0 0 0 1px #DEDCD1', 'background:#F0EEE6;color:#1F1E1D': 'background:#1F1E1D;color:#FAF9F5',
+    'background:#1F1E1D;box-shadow:inset 0 0 0 1px #4A4A47': 'background:#FFFFFF;box-shadow:inset 0 0 0 1px #DEDCD1', 'background:#2B2A28;box-shadow:inset 0 0 0 1px #4A4A47': 'background:#FFFFFF;box-shadow:inset 0 0 0 1px #DEDCD1',
 }
 
 
@@ -132,6 +148,8 @@ def text_style(p):
         s.append(f"color:{DARK['dim']}")
     if p.get('bold'):
         s.append('font-weight:600')
+    if p.get('size') in SIZES:
+        s.append(f"font-size:{SIZES[p['size']]}")
     if p.get('italic'):
         s.append('font-style:italic')
     if p.get('wrap') in (None, 'wrap'):
@@ -144,6 +162,8 @@ def text_style(p):
 def button(p, kids=()):
     # Children of strings and Text (a chip: its mark in its tone, then its words) are drawn in the label's place.
     label = ''.join(render(c) for c in kids) if kids else html.escape(str(p.get('label', '')))
+    if any(isinstance(c, dict) and c.get('type') in ('Box', 'Svg') for c in kids):
+        return f'<button class="cardbutton">{label}</button>'
     if p.get('plain'):
         dim = f";color:{DARK['dim']}" if p.get('dimColor') else ''
         return f'<button class="plain" style="{dim[1:]}">{label}</button>'
@@ -229,6 +249,7 @@ CSS = (
     'button.secondary{height:30px;padding:0 10px;border-radius:6px;background:#3A3936;box-shadow:inset 0 0 0 1px #4A4A47}'
     'button.primary{height:30px;padding:0 10px;border-radius:6px;background:#F0EEE6;color:#1F1E1D;font-weight:500}'
     'button.plain{min-height:1lh;padding:0 4px;border-radius:4px}'
+    'button.cardbutton{display:block;text-align:left;white-space:normal;width:auto}'
     '.field{display:inline-flex;align-items:center;min-width:0;max-width:100%;position:relative}'
     '[data-row]>span,[data-row]>b,[data-row]>a,[data-row]>button,[data-row]>form,[data-row]>img,[data-row]>.field{align-self:center}'
     '.input{gap:8px;width:100%}'
@@ -240,16 +261,29 @@ CSS = (
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--out', default=os.path.join(HERE, 'out'))
+    ap.add_argument('--light', action='store_true', help='the app in its light theme')
+    ap.add_argument('--reuse', action='store_true', help='draw the trees of the last run again instead of running the plugin')
     ap.add_argument('--state', default=None, help='only the states that start with this (ready, working-no-plan, working, done-failing, away, kit (and Kit through a turn: kit-idle, kit-thinking, kit-finished, kit-touched), or a pane page: pane-overview, pane-guardrails, pane-activity; Operations: ops-review, sleeping, pane-operations)')
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     parts = []
-    for t in trees_of(args.out):
+    kept = os.path.join(args.out, 'trees.json')
+    if args.reuse and os.path.isfile(kept):
+        trees = json.load(open(kept, encoding='utf-8'))
+    else:
+        trees = trees_of(args.out)
+        json.dump(trees, open(kept, 'w', encoding='utf-8'))
+    css = CSS
+    if args.light:
+        DARK.update(LIGHT)
+        for a, b in LIGHT_CSS.items():
+            css = css.replace(a, b)
+    for t in trees:
         if t['surface'] != 'desktop' or (args.state and not t['name'].startswith(args.state)):
             continue
         kind = 'pane' if t['name'].startswith('pane-') else 'band'
         parts.append(f'<section><h2>{html.escape(t["name"])} · {t["columns"]} columns</h2><div class="{kind}" style="width:{t["columns"]}ch">{render(t["tree"])}</div></section>')
-    page = f'<!doctype html><html><head><meta charset="utf-8"><title>Control Room on Desktop (preview)</title><style>{CSS}</style></head><body>{"".join(parts)}</body></html>'
+    page = f'<!doctype html><html><head><meta charset="utf-8"><title>Control Room on Desktop (preview)</title><style>{css}</style></head><body>{"".join(parts)}</body></html>'
     path = os.path.join(args.out, 'preview.html')
     open(path, 'w', encoding='utf-8').write(page)
     print(f'{len(parts)} drawings -> {path}')

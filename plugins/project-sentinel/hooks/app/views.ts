@@ -12,6 +12,7 @@ import type {
   ActivityView,
   ChangeItemView,
   ChangeView,
+  DrawCaps,
   ChainRunView,
   FileChangeView,
   MissionView,
@@ -40,6 +41,7 @@ import { findProfile, isModified } from '../core/profiles'
 import { AGENT_CATEGORIES, PERMISSION_CATEGORIES } from '../core/settings'
 import { relativeTo, shortPath } from '../core/text'
 import { readingTone } from '../ui/theme'
+import { viewOf } from '../ui/nav'
 import { planWords } from '../ui/hud'
 import { versionAtLeast } from '../core/version'
 import type { ActivityItem, FileChange } from '../features/activity'
@@ -329,11 +331,13 @@ export function hudOf(rt: Runtime): HudModel {
   const agents = { running: rt.runningSubagents(), limit: s.subagents.mode === 'limit' ? s.subagents.limit : null, mode: s.subagents.mode }
   const guard = { isOn: s.guard.enabled, continued: rt.guard.turnBlocks }
   const quest = questHudOf(rt)
+  const incidents = incidentsHudOf(rt)
   const summary = activity === null || activity.state !== 'done' ? null : { text: activity.text, durationMs: activity.durationMs, isFailing: failing.length > 0 || attention > 0 }
   return {
     isVisible: s.ui.hud === 'band' || s.ui.hud === 'both',
+    size: s.ui.hudSize,
     headline: headlineOf(rt, now, summary),
-    chips: chipsOf({ failing, attention, guard, load, agents, quest, ops, isWorking: rt.turn.isRunning }),
+    chips: chipsOf({ failing, attention, guard, load, agents, quest, ops, incidents, isWorking: rt.turn.isRunning }),
     isPaneOpen: rt.ui.isPaneOpen,
     ctx: { tokens, window, pct, threshold: s.autopilot.enabled ? handoffPoint(rt.autopilot) : null, tone: contextTone(rt), isProvisional: rt.usageProvisional && tokens !== null },
     cost: { usd: rt.usage.costUsd ?? null, runUsd: totals?.costUsd ?? null, isRunPartial: totals?.isCostPartial ?? false },
@@ -348,13 +352,14 @@ export function hudOf(rt: Runtime): HudModel {
     ops,
     work: workOf(rt),
     now: nowLine(rt),
+    next: rt.progress().next?.subject ?? null,
     failing,
     attention,
     activity,
     checks: validation.map(v => ({ label: v.label, status: v.status })),
     quest,
     cache: sleepingCache(rt.cache.hud(rt.clock(), rt.turn.isRunning), ops),
-    incidents: incidentsHudOf(rt),
+    incidents,
     objective: rt.run?.objective ?? null,
     isAnimated: !s.ui.reducedMotion,
     companion: companionOf(rt, now, validation),
@@ -387,7 +392,7 @@ function sleepingCache(cache: HudModel['cache'], ops: HudOps | null): HudModel['
   return cache
 }
 
-/** The orchestration layer's view, for Activity → Operations, Overview and Context. */
+/** The orchestration layer's view, for Run → Operations, the Dashboard and Context. */
 export function opsOf(rt: Runtime): OpsView {
   return rt.ops.view()
 }
@@ -546,16 +551,33 @@ export function statusLineOf(hud: HudModel): string {
   return parts.join(' · ')
 }
 
+/** What the running Claude Code draws beyond the oldest one supported. */
+export const capsOf = (version: string | null): DrawCaps => ({ type: version !== null && versionAtLeast(version, '2.1.299'), card: version !== null && versionAtLeast(version, '2.1.337') })
+
+/** What waits for a look in each section: decisions and watchers that need the person, incidents, failing checks and calls. */
+function badgesOf(rt: Runtime): PaneModel['badges'] {
+  const now = Date.now()
+  const ops = rt.ops.hud()
+  const run = (ops?.review ?? 0) + (ops?.watcher?.needs != null ? 1 : 0)
+  const runtime = validationNow(rt, now).filter(v => v.isFailing).length + barAttentionOf(rt, now)
+  const incidents = rt.historian.openHere().length
+  return { ...(run > 0 ? { run } : {}), ...(incidents > 0 ? { context: incidents } : {}), ...(runtime > 0 ? { runtime } : {}) }
+}
+
 export function paneOf(rt: Runtime): PaneModel {
   const a = rt.autopilot
   const isBusy = isHandoffActive(a.state) && a.state !== 'pending'
   return {
     tab: rt.ui.tab,
+    view: viewOf(rt.ui.tab, rt.ui.views[rt.ui.tab]).id,
+    badges: badgesOf(rt),
+    profile: profileOf(rt),
+    search: rt.ui.search,
+    preview: rt.ui.preview,
     change: changeOf(rt),
     showAllChanges: rt.ui.showAllChanges,
     openPicker: rt.ui.openPicker,
     status: statusOf(rt),
-    activitySub: rt.ui.activitySub,
     settings: rt.settings,
     profileLabel: rt.profileLabel(),
     runLabel: runLabelOf(rt),
@@ -666,8 +688,8 @@ function canFreshOf(rt: Runtime): boolean {
 function cacheViewOf(rt: Runtime): PaneModel['cache'] {
   const view = rt.cache.view(rt.clock())
   const id = rt.sessionId
-  const verdictAt = (at: number) => rt.historian.incidents.find(i => i.kind === 'cache' && i.at === at && i.where.sessionId === id)?.verdict ?? null
-  return { ...view, native: nativeCacheOf(rt, view), misses: view.misses.map(m => ({ ...m, verdict: verdictAt(m.at) })) }
+  const incidentAt = (at: number) => rt.historian.incidents.find(i => i.kind === 'cache' && i.at === at && i.where.sessionId === id)
+  return { ...view, native: nativeCacheOf(rt, view), misses: view.misses.map(m => ({ ...m, verdict: incidentAt(m.at)?.verdict ?? null, incidentId: incidentAt(m.at)?.id ?? null })) }
 }
 
 /** Claude Code's own reading beside Project Sentinel's: whether the two say the same. A reading from before the last request says nothing of it. */
@@ -717,6 +739,7 @@ export function historyOf(rt: Runtime): HistoryView {
     ui.scope === 'all' || (i.where.project === h.key() && (ui.scope === 'project' || (ui.scope === 'run' ? i.where.runId === runId : i.where.sessionId === rt.sessionId)))
   const incidents = h.incidents.filter(isInScope)
   const shown = incidents.filter(i => ui.filter === 'all' || (ui.filter === 'open' ? i.status === 'open' : ui.filter === 'cache' ? i.kind === 'cache' || i.kind === 'keep-warm' : i.kind === 'handoff' || i.kind === 'loop' || i.kind === 'window'))
+  const rowOf = (c: History.ContextEntry): HistoryView['contexts'][number] => ({ id: c.id, run: c.run, index: c.index, startedAt: c.startedAt, endedAt: c.endedAt, start: c.start, end: c.end, model: c.model, window: c.window, baseline: c.baseline, peak: c.peak, isCurrent: c.id === rt.sessionId, growth: c.growth, totals: { ...c.stats.c } })
   const tally = (t: History.Tally) => Object.entries(t).sort((a, b) => b[1].tokens - a[1].tokens || b[1].n - a[1].n)
   return {
     isOn: rt.settings.analytics.enabled,
@@ -740,7 +763,9 @@ export function historyOf(rt: Runtime): HistoryView {
     contexts: contexts
       .slice(-HISTORY_SHOWN.contexts)
       .reverse()
-      .map(c => ({ id: c.id, run: c.run, index: c.index, startedAt: c.startedAt, endedAt: c.endedAt, start: c.start, end: c.end, model: c.model, window: c.window, baseline: c.baseline, peak: c.peak, isCurrent: c.id === rt.sessionId, growth: c.growth, totals: { ...c.stats.c } })),
+      .map(rowOf),
+    now: current === null ? null : rowOf(current),
+    nowObservations: current === null ? [] : History.observations([current]),
     projects: ui.scope !== 'all' ? [] : projects.map(p => ({ key: p.key, label: p.label, contexts: p.total.c.contexts, usd: p.total.c.usd, rebuiltTokens: p.total.c.rebuiltTokens, updatedAt: p.updatedAt, isHere: p.key === h.key() })).sort((a, b) => b.updatedAt - a.updatedAt),
     observations: hasAny ? History.observations(contexts) : [],
     incidents: { shown: shown.slice(0, HISTORY_SHOWN.incidents), total: incidents.length, open: openOf(incidents).length },

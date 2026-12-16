@@ -1,5 +1,5 @@
 /**
- * Activity → Agents: the session's agents, as far as Claude Code lets them be observed.
+ * Agents → Now: the session's agents, as far as Claude Code lets them be observed.
  *
  *   Running now   the main conversation first, then each agent alive: its parent (children under
  *                 their parent; a workflow's agents under their run), name and type, status, how long,
@@ -17,10 +17,8 @@ import type { RenderElement } from 'claude-code'
 import type { AgentRowView, OpsView, Tone } from '../../../types'
 import * as fmt from '../../core/format'
 import type { Kit } from '../kit'
-import { buttons, card, isNative, link, listItem, note, row, spaced, workTrack } from '../primitives'
-import { ACCENT, G } from '../theme'
-
-const accent = ACCENT.activity
+import { buttons, card, isNative, link, listItem, note, spaced, workTrack } from '../primitives'
+import { G } from '../theme'
 
 /** Each status as the panel shows it: its mark, its tone, its word. */
 export const AGENT_LOOK: Record<string, { glyph: string; tone: Tone; word: string }> = {
@@ -38,9 +36,6 @@ export const AGENT_LOOK: Record<string, { glyph: string; tone: Tone; word: strin
 const look = (status: string) => AGENT_LOOK[status] ?? { glyph: G.ring, tone: 'muted' as Tone, word: status }
 
 const isAliveRow = (a: AgentRowView): boolean => a.status === 'running' || a.status === 'starting' || a.status === 'pending' || a.status === 'waiting' || a.status === 'idle'
-
-/** A model id as a person reads it: `claude-sonnet-5-5` → `sonnet-5-5`. */
-const shortModel = (model: string | null): string | null => (model === null ? null : model.replace(/^claude-/, ''))
 
 const isOpen = (ops: OpsView, id: string): boolean => ops.ui.expanded.includes(id)
 
@@ -200,7 +195,6 @@ function entries(k: Kit, ops: OpsView, list: readonly Entry[]): RenderElement[] 
   return out
 }
 
-/** Activity → Agents. */
 export function agentsPage(kit: Kit, ops: OpsView | undefined): RenderElement {
   const { Box } = kit.ui
   if (ops === undefined) return note(kit, 'Loading…', 'agents-loading')
@@ -211,9 +205,8 @@ export function agentsPage(kit: Kit, ops: OpsView | undefined): RenderElement {
       {card(kit, {
         key: 'ops-agents',
         title: 'Running now',
-        accent,
         aside: alive.length === 0 ? 'No subagents' : fmt.plural(alive.length, 'agent'),
-        link: { label: 'What Claude may start', onPress: () => kit.actions.setTab('guardrails') },
+        link: { label: 'What Claude may start', onPress: () => kit.actions.setTab('agents', 'policy') },
         rows: k => [
           listItem(k, { key: 'agent-main', glyph: G.dot, tone: ops.isTurnRunning ? 'info' : 'muted', text: 'Claude', right: 'Main conversation', detail: ops.main.text }),
           ...entries(k, ops, hierarchyOf(alive)),
@@ -225,7 +218,6 @@ export function agentsPage(kit: Kit, ops: OpsView | undefined): RenderElement {
         : card(kit, {
             key: 'agents-ended',
             title: 'Earlier',
-            accent,
             aside: 'last 10 minutes',
             rows: k => entries(k, ops, hierarchyOf(ended)),
           })}
@@ -242,21 +234,4 @@ export function emptyText(ops: Pick<OpsView, 'unnamedLoops'>, ended: number): st
   if (ended > 0) return 'No subagent is running now.'
   if (ops.unnamedLoops > 0) return `No subagent Control Room has a record of, but Claude Code reported calls from ${fmt.plural(ops.unnamedLoops, 'loop')} it cannot name (an engine fork, or an agent started before a reload): it shows here once Claude Code lists it.`
   return 'No subagents in this context.'
-}
-
-/** Operations' one line about agents, leading to their own view; nothing while there are none. */
-export function agentsLink(kit: Kit, ops: OpsView): RenderElement | null {
-  if (ops.agents.length === 0) return null
-  const alive = ops.agents.filter(isAliveRow).length
-  return card(kit, {
-    key: 'ops-agents-link',
-    rows: k => [
-      row(k, {
-        key: 'ops-agents-link',
-        label: alive > 0 ? `${fmt.plural(alive, 'agent')} running` : 'Agents that ended lately',
-        subtitle: 'Each one’s status, activity, plan and controls',
-        control: link(k, { key: 'ops-agents-open', label: 'Activity › Agents', onPress: () => kit.actions.openAgents() }),
-      }),
-    ],
-  })
 }

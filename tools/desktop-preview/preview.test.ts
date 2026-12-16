@@ -1,5 +1,9 @@
 import { describe, test } from 'claude-code/testing'
 
+import { STORE_ENTRIES } from '../hooks/constants'
+import { SECTIONS } from '../hooks/ui/nav'
+import { incidentList, projectRecord } from './fixtures/history'
+import { go } from './fixtures/pane'
 import { SESSION, world } from './fixtures/world'
 
 type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown[] }
@@ -15,16 +19,17 @@ function withKit(tree: unknown, kit: unknown): unknown {
 const band = (bodyColumns: number) => ({ hasSurvey: false, isWorking: true, maxRows: 10, bodyColumns, scroll: { offset: 0, bodyRows: 10 }, view: {} })
 // From a full window (1400 px, about 175 columns) down to about 500 px (64 columns).
 const WIDTHS = [175, 140, 120, 96, 80, 64]
-const PANE = 90
+// A docked panel about 500 px wide, one between, and a full window.
+const PANES = [60, 90, 170]
 const cmd = (args: string) => ({ command: 'cr', args, origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 120 } })
 
 describe('preview', () => {
-  test('desktop band states', async ($, on) => {
+  test('desktop band states', { timeoutMs: 60_000 }, async ($, on) => {
     on('tool.call', { tool: 'Bash' }, ($, e) =>
       e.command === 'npm run lint' ? { isError: true as const, result: 'Exit code 1', text: 'Exit code 1\nnpm error Missing script: "lint"' } : { result: { stdout: 'ok', stderr: '', interrupted: false } },
     )
     // Machine load readings from the sampler (34% CPU, 85% memory), on a Windows session.
-    const w = world(on, { tokens: 240_000, samplerLines: ['P 34 1500000000 10000000000'] })
+    const w = world(on, { now: Date.now(), tokens: 240_000, samplerLines: ['P 34 1500000000 10000000000'] })
     w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
     on('turn.start', ($, e) => ({ turnId: e.turnId }))
     on('turn.complete', ($, e) => ({ text: e.answer }))
@@ -36,6 +41,10 @@ describe('preview', () => {
       read = 240_000
       return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'tool_use' as const, usage }
     })
+    // A synthetic record (tests/fixtures/history.ts), so the charts have something to draw; no figure in it was measured.
+    const record = projectRecord(Date.now(), 'session-1')
+    w.store[`${STORE_ENTRIES.historyPrefix}${record.key}`] = record.packed
+    w.store[STORE_ENTRIES.incidents] = incidentList(Date.now(), record.key)
     await $.session.start({ ...SESSION, cwd: 'C:\\work' })
     await w.clock.advance(300)
     await $.command.run(cmd('autopilot on'))
@@ -120,25 +129,32 @@ describe('preview', () => {
     await live.pointer({ type: 'down', x: 30, y: 2, button: 'left', in: 'kit' })
     await frame('touched', 500)
     await live.unmount()
-    // The panel's pages, as a docked pane draws them.
-    const pane = { title: 'Control Room', isFocused: true, bodyColumns: PANE, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 80 }, view: {} }
-    const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: pane, viewport: { columns: PANE, rows: 80 } })
-    for (const tab of ['overview', 'context', 'behavior', 'guardrails', 'activity', 'setup']) {
-      await ui.press({ key: `tab-${tab}` })
-      await w.clock.advance(300)
-      console.log(`PREVIEW\tpane-${tab}\tdesktop\t${PANE}\t${JSON.stringify(await ui.drawn())}`)
+    // The panel's pages at each width, as a docked pane or a full window draws them.
+    const paneAt = (bodyColumns: number) => ({ title: 'Control Room', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 80 }, view: {} })
+    const show = async (name: string, tab: (typeof SECTIONS)[number]['id'], view: string | undefined, widths: readonly number[], then?: (ui: Awaited<ReturnType<typeof $.ui.mount>>) => Promise<void>) => {
+      for (const columns of widths) {
+        const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneAt(columns), viewport: { columns, rows: 80 } })
+        await go(ui, w, tab, view)
+        if (then !== undefined) {
+          await then(ui)
+          await w.clock.advance(300)
+        }
+        console.log(`PREVIEW\tpane-${name}\tdesktop\t${columns}\t${JSON.stringify(await ui.drawn())}`)
+        await ui.unmount()
+      }
     }
-    // Keep warm on, idle ten minutes: its two clocks (1.8.0); Guardrails under the Guarded profile.
+    for (const section of SECTIONS) for (const view of section.views) await show(`${section.id}-${view.id}`, section.id, section.views.length > 1 ? view.id : undefined, section.id === 'dashboard' || view.id === 'analytics' ? PANES : [60, 170])
+    await show('context-analytics-project', 'context', 'analytics', [60, 170], async ui => void (await ui.press({ key: 'an-scope:project' })))
+    await show('context-analytics-incident', 'context', 'analytics', [60], async ui => void (await ui.press({ key: 'incident-cache-c3-1-open' })))
+    await show('settings-search', 'settings', undefined, [60], async ui => void (await ui.input({ key: 'settings-search', text: 'cache' })))
+    await show('settings-preview', 'settings', 'profiles', [60], async ui => void (await ui.press({ key: 'preview-low-resource' })))
+    // Keep warm on, idle ten minutes: its two clocks; the permissions under the Guarded profile.
     await $.command.run(cmd('cache keep on'))
     await w.clock.advance(10 * 60_000)
-    await ui.press({ key: 'tab-context' })
-    await w.clock.advance(300)
-    console.log(`PREVIEW\tpane-context-keepwarm\tdesktop\t${PANE}\t${JSON.stringify(await ui.drawn())}`)
+    await show('context-cache-keepwarm', 'context', 'cache', [60])
     await $.command.run(cmd('profile guarded'))
     await w.clock.advance(300)
-    await ui.press({ key: 'tab-guardrails' })
-    await w.clock.advance(300)
-    console.log(`PREVIEW\tpane-guardrails-guarded\tdesktop\t${PANE}\t${JSON.stringify(await ui.drawn())}`)
+    await show('security-guarded', 'security', undefined, [60])
     // Operations: work queued for the fresh context, a decision Claude left, a budget; then the run asleep.
     await $.command.run(cmd('companion off'))
     await $.command.run(cmd('queue --handoff Carry the cache findings into the README'))
@@ -147,18 +163,19 @@ describe('preview', () => {
     await $.command.run(cmd('budget $30'))
     await w.clock.advance(300)
     await dump('ops-review')
-    await ui.redraw()
-    await ui.press({ key: 'tab-activity' })
-    await w.clock.advance(300)
-    await ui.press({ key: 'sub:ops' })
-    await w.clock.advance(300)
-    console.log(`PREVIEW\tpane-operations\tdesktop\t${PANE}\t${JSON.stringify(await ui.drawn())}`)
+    await show('operations', 'run', 'ops', [60, 170])
+    await show('dashboard-busy', 'dashboard', undefined, PANES)
     await $.command.run(cmd('decide D-1 SQLite'))
     await $.command.run(cmd('watch in 2h S-002 result --warm'))
     await w.clock.advance(300)
     await dump('sleeping')
-    await ui.redraw()
-    console.log(`PREVIEW\tpane-operations-sleeping\tdesktop\t${PANE}\t${JSON.stringify(await ui.drawn())}`)
-    await ui.unmount()
+    for (const size of ['compact', 'expanded'] as const) {
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneAt(90), viewport: { columns: 90, rows: 80 } })
+      await go(ui, w, 'settings', 'display')
+      await ui.press({ key: `ui-size:${size}` })
+      await w.clock.advance(300)
+      await ui.unmount()
+      await dump(`size-${size}`)
+    }
   })
 })

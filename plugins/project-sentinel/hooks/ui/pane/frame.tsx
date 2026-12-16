@@ -1,91 +1,91 @@
 /**
- * The Control Centre's frame: the name and the active profile, the section
- * bar, the page, and (in the terminal) one quiet line on how to move.
+ * The panel's frame: its name and the active profile, the sections, the views of the one that is open, what must be
+ * seen on every page (a change that waits for a choice, a warning), then the page.
  *
- * Six sections, each answering one question:
- *   Overview    How is this session doing, and what is on?
- *   Context     When does Claude hand off, and what happened across the run?
- *   Behavior    How does Claude work (effort, finishing the job, models)?
- *   Guardrails  What may Claude do, and how hard may it push the machine?
- *   Activity    What did Claude just do, and what did it change?
- *   Setup       Profiles, display, about.
+ * A wide panel sets the sections in a column beside the page and the page's cards in two columns; a narrow one sets
+ * them above it. What a page is for, and which view models it reads, is in ui/nav.ts.
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { ActivityView, ChainView, HudModel, OpsView, PaneModel, PermissionsView, ResourcesView, TabId } from '../../../types'
+import type { ActivityView, ChainView, GlanceModel, HistoryView, LiveModel, OpsView, PaneModel, PaneShell, PermissionsView, ResourcesView } from '../../../types'
 import type { Kit } from '../kit'
-import { buttons, callout, card, clip, listItem, navBar } from '../primitives'
-import { ACCENT, G } from '../theme'
+import { SECTIONS, sectionOf, viewOf } from '../nav'
+import { type NavItem, SIDE_NAV, buttons, callout, card, clip, listItem, navBar, note, sideNav, subNav } from '../primitives'
+import { G } from '../theme'
 import { changeActions } from '../hud'
-import { activityPage } from './activity'
+import { activityPage, logPage } from './activity'
+import { agentPolicyPage } from './agentPolicy'
+import { agentsPage } from './agents'
+import { analyticsPage } from './analytics'
 import { behaviorPage } from './behavior'
-import { contextPage } from './context'
-import { guardrailsPage } from './guardrails'
-import { overviewPage } from './overview'
-import { setupPage } from './setup'
+import { autopilotPage, contextCachePage, contextNowPage } from './context'
+import { dashboardPage } from './dashboard'
+import { extensionsPage } from './extensions'
+import { operationsPage } from './operations'
+import { handoffsPage, missionPage } from './run'
+import { machinePage, processesPage } from './runtime'
+import { permissionsPage } from './security'
+import { aboutPage, displayPage, modulesPage, profilesPage, searchBlock } from './settings'
 
-export const TABS: readonly { id: TabId; label: string; accent: string }[] = [
-  { id: 'overview', label: 'Overview', accent: ACCENT.overview },
-  { id: 'context', label: 'Context', accent: ACCENT.context },
-  { id: 'behavior', label: 'Behavior', accent: ACCENT.behavior },
-  { id: 'guardrails', label: 'Guardrails', accent: ACCENT.guardrails },
-  { id: 'activity', label: 'Activity', accent: ACCENT.activity },
-  { id: 'setup', label: 'Setup', accent: ACCENT.setup },
-]
-
-/** Which extra atoms a page draws from (the render hook reads only these). */
-export const TAB_NEEDS: Record<TabId, readonly ('resources' | 'chain' | 'activity' | 'permissions' | 'ops' | 'history')[]> = {
-  overview: ['resources', 'ops'],
-  context: ['chain', 'ops'],
-  behavior: [],
-  guardrails: ['permissions', 'resources'],
-  activity: ['activity', 'ops'],
-  setup: [],
-}
-
+/** What a page draws from: where the person is and the settings, then whatever its view reads (ui/nav.ts `needs`). */
 export type PaneData = {
-  pane: PaneModel
-  hud: HudModel
+  pane: PaneShell
+  glance?: GlanceModel
+  live?: LiveModel
   resources?: ResourcesView
   chain?: ChainView
   activity?: ActivityView
   permissions?: PermissionsView
-  /** The orchestration layer (Activity → Operations; Overview's card; Context's Cold Resume Guard and Ready to resume). */
   ops?: OpsView
+  history?: HistoryView
 }
 
-function header(kit: Kit, data: PaneData): RenderElement {
-  const { Box, Text, Button } = kit.ui
-  const p = data.hud.profile
-  const chip = `${p.name}${p.isModified ? ' · edited' : ''}`
-  return (
-    <Box key="header" flexDirection="row" justifyContent="space-between" alignItems="center">
-      <Text>
-        <Text color="claude" bold>
-          {G.brand}
-        </Text>
-        <Text bold>{' Control Room'}</Text>
-      </Text>
-      <Button key="header-profile" label={chip} plain dimColor={p.id === 'normal'} onPress={() => kit.actions.setTab('setup')} />
-    </Box>
-  )
-}
-
-function page(kit: Kit, data: PaneData): RenderElement {
-  switch (data.pane.tab) {
-    case 'overview':
-      return overviewPage(kit, data)
-    case 'context':
-      return contextPage(kit, data.pane, data.hud, data.chain, data.ops)
-    case 'behavior':
-      return behaviorPage(kit, data.pane)
-    case 'guardrails':
-      return guardrailsPage(kit, data.pane, data.permissions, data.resources)
-    case 'activity':
-      return activityPage(kit, data.pane, data.activity, data.ops)
-    case 'setup':
-      return setupPage(kit, data.pane)
+function page(kit: Kit, d: PaneData): RenderElement {
+  const { pane } = d
+  switch (`${pane.tab}/${viewOf(pane.tab, pane.view).id}`) {
+    case 'run/mission':
+      return missionPage(kit, pane, d.activity)
+    case 'run/ops':
+      return operationsPage(kit, pane, d.ops)
+    case 'run/handoffs':
+      return handoffsPage(kit, pane, d.live, d.ops, d.chain, d.glance)
+    case 'context/now':
+      return contextNowPage(kit, pane, d.live, d.glance, d.history)
+    case 'context/cache':
+      return contextCachePage(kit, pane, d.live, d.ops)
+    case 'context/autopilot':
+      return autopilotPage(kit, pane, d.live, d.glance)
+    case 'context/analytics':
+      return analyticsPage(kit, pane, d.history)
+    case 'agents/now':
+      return agentsPage(kit, d.ops)
+    case 'agents/policy':
+      return agentPolicyPage(kit, pane, d.live)
+    case 'runtime/activity':
+      return activityPage(kit, d.activity)
+    case 'runtime/processes':
+      return processesPage(kit, d.resources, d.live)
+    case 'runtime/machine':
+      return machinePage(kit, pane, d.resources)
+    case 'runtime/log':
+      return logPage(kit, d.activity)
+    case 'security/permissions':
+      return permissionsPage(kit, pane, d.permissions)
+    case 'extensions/overview':
+      return extensionsPage(kit, d.history)
+    case 'settings/behavior':
+      return behaviorPage(kit, pane, d.live)
+    case 'settings/profiles':
+      return profilesPage(kit, pane)
+    case 'settings/modules':
+      return modulesPage(kit, pane)
+    case 'settings/display':
+      return displayPage(kit, pane)
+    case 'settings/about':
+      return aboutPage(kit, pane)
+    default:
+      return d.glance === undefined ? note(kit, 'Loading…', 'page-loading') : dashboardPage(kit, pane, d.glance)
   }
 }
 
@@ -135,28 +135,33 @@ export function changeCards(kit: Kit, change: PaneModel['change']): RenderElemen
   return out
 }
 
-/**
- * The widest a page draws. Beyond it a row's label and its control drift too
- * far apart to read as one line (an inline frame in a wide terminal spans
- * the screen, as does a Desktop pane at full size), so a wider frame centres
- * the page at this width.
- */
+/** The widest a page draws in one column: beyond it a row's label and its control drift too far apart to read as one line. */
 export const MAX_COLUMNS = 80
+/** The widest the page gets beside the section column: two columns of cards at their best width. */
+const MAX_WIDE = 148
+/** From this wide, the sections sit in a column beside the page. */
+export const WIDE_FROM = 100
+/** Between the section column and the page. */
+const SIDE_GAP = 3
 
 /**
- * Desktop's minimized pane (`widget`): a glance, never the panel. Clicks may not reach it, so it holds
- * no controls: what needs the person, then the context and the handoff, then agents at work.
+ * Desktop's minimized panel (`widget`): a glance, never the panel. Clicks may not reach it, so it holds no controls: what
+ * needs the person, what is happening, then the context and the handoff, the work, agents running.
  */
-export function widgetView(kit: Kit, data: PaneData): RenderElement {
+export function widgetView(kit: Kit, g: GlanceModel | undefined): RenderElement {
   const { Box, Text } = kit.ui
-  const hud = data.hud
-  const ctx = hud.ctx
-  const pct = ctx.pct === null ? (ctx.tokens === null ? 'new context' : `${ctx.isProvisional ? '~' : ''}${Math.round(ctx.tokens / 1000)}k`) : `${ctx.isProvisional ? '~' : ''}${ctx.pct}%`
   const lines: { key: string; text: string; color?: string; dim?: boolean }[] = []
-  if (hud.alert !== null) lines.push({ key: 'w-alert', text: `${G.warn} ${hud.alert.text}`, color: hud.alert.tone === 'bad' ? 'error' : 'warning' })
-  lines.push({ key: 'w-ctx', text: `Context ${pct}${hud.autopilot.isOn ? ` · ${hud.autopilot.text}` : ''}` })
-  if (hud.work !== null) lines.push({ key: 'w-work', text: `Work ${hud.work.done}/${hud.work.total}${hud.work.current === null ? '' : ` · ${hud.work.current}`}`, dim: true })
-  if (hud.agents.running > 0) lines.push({ key: 'w-agents', text: `${hud.agents.running} agent${hud.agents.running === 1 ? '' : 's'} running`, dim: true })
+  if (g !== undefined) {
+    const ctx = g.ctx
+    const about = ctx.isProvisional ? '~' : ''
+    const size = ctx.pct !== null ? `${about}${ctx.pct}%` : ctx.tokens === null ? 'new context' : `${about}${Math.round(ctx.tokens / 1000)}k`
+    if (g.alert !== null) lines.push({ key: 'w-alert', text: `${G.warn} ${g.alert.text}`, color: g.alert.tone === 'bad' ? 'error' : 'warning' })
+    else if (g.incident !== null) lines.push({ key: 'w-incident', text: `${G.warn} ${g.incident.title}`, color: 'warning' })
+    lines.push({ key: 'w-now', text: g.headline.text })
+    lines.push({ key: 'w-ctx', text: `Context ${size}${g.autopilot.isOn ? ` · ${g.autopilot.text}` : ''}`, dim: true })
+    if (g.work !== null) lines.push({ key: 'w-work', text: `Work ${g.work.done}/${g.work.total}${g.work.current === null ? '' : ` · ${g.work.current}`}`, dim: true })
+    if (g.agents.running > 0) lines.push({ key: 'w-agents', text: `${g.agents.running} agent${g.agents.running === 1 ? '' : 's'} running`, dim: true })
+  }
   return (
     <Box key="widget" flexDirection="column" paddingX={1}>
       <Text key="w-title" bold>
@@ -172,30 +177,58 @@ export function widgetView(kit: Kit, data: PaneData): RenderElement {
   )
 }
 
-export function paneView(base: Kit, data: PaneData): RenderElement {
-  if (base.placement === 'widget') return widgetView(base, data)
-  const inner = Math.max(24, base.columns - 2)
-  const columns = Math.min(MAX_COLUMNS, inner)
-  const kit: Kit = { ...base, openPicker: data.pane.openPicker, columns }
+/** The sections as the navigation draws them, each with what waits in it. */
+export const navItems = (badges: PaneModel['badges']): NavItem[] => SECTIONS.map(s => ({ id: s.id, label: s.label, accent: s.accent, badge: badges[s.id] }))
+
+function header(kit: Kit, pane: PaneShell): RenderElement {
   const { Box, Text, Button } = kit.ui
-  const notes = data.pane.notes
-  // A short frame above the prompt: the tabs sit right under the title, so the page starts sooner.
+  const p = pane.profile
+  return (
+    <Box key="header" flexDirection="row" justifyContent="space-between" alignItems="center">
+      <Text>
+        <Text color="claude" bold>
+          {G.brand}
+        </Text>
+        <Text bold>{' Control Room'}</Text>
+      </Text>
+      <Button key="header-profile" label={`${p.name}${p.isModified ? ' · edited' : ''}`} plain dimColor={p.id === 'normal'} onPress={() => kit.actions.setTab('settings', 'profiles')} />
+    </Box>
+  )
+}
+
+export function paneView(base: Kit, data: PaneData): RenderElement {
+  if (base.placement === 'widget') return widgetView(base, data.glance)
+  const { pane } = data
+  const inner = Math.max(24, base.columns - 2)
+  const isWide = inner >= WIDE_FROM
+  const content = isWide ? Math.min(MAX_WIDE, inner - SIDE_NAV - SIDE_GAP) : Math.min(MAX_COLUMNS, inner)
+  const whole = isWide ? content + SIDE_NAV + SIDE_GAP : content
+  const kit: Kit = { ...base, openPicker: pane.openPicker, columns: content }
+  const { Box, Text, Button } = kit.ui
+  const tabs = navItems(pane.badges)
+  const section = sectionOf(pane.tab)
+  const view = viewOf(pane.tab, pane.view)
+  const onSelect = (id: PaneShell['tab']) => kit.actions.setTab(id)
+  // A short frame above the prompt: the sections sit right under the title, so the page starts sooner.
   const isShort = kit.placement === 'inline' && kit.surface === 'terminal'
+  const search = pane.tab === 'settings' ? searchBlock(kit, pane) : { field: null, results: null }
   const body = (
-    <Box key="page-body" flexDirection="column" paddingX={1} width={columns === inner ? undefined : columns + 2}>
-      {header(kit, data)}
-      <Box key="nav-wrap" marginTop={isShort ? 0 : 1} flexDirection="column">
-        {navBar(kit, { tabs: TABS, current: data.pane.tab, onSelect: id => kit.actions.setTab(id) })}
-      </Box>
-      {notes.length === 0 ? null : (
+    <Box key="page" flexDirection="column" {...(isWide ? { width: content, flexShrink: 1, ...clip(kit) } : {})}>
+      {section.views.length < 2 ? null : subNav(kit, { section: section.label, accent: section.accent, current: view.id, views: section.views, onSelect: v => kit.actions.setTab(pane.tab, v) })}
+      {pane.notes.length === 0 ? null : (
         <Box flexDirection="column" marginTop={1} key="notes">
-          {notes.map((n, i) => (
+          {pane.notes.map((n, i) => (
             <Text key={`note-${i}`} color="warning" wrap="wrap">{`${G.warn} ${n}`}</Text>
           ))}
         </Box>
       )}
-      {changeCards(kit, data.pane.change)}
-      {page(kit, data)}
+      {changeCards(kit, pane.change)}
+      {search.field === null ? null : (
+        <Box key="search-wrap" marginTop={1} flexDirection="column">
+          {search.field}
+        </Box>
+      )}
+      {search.results ?? page(kit, data)}
       <Box marginTop={1} key="footer" flexDirection="row" justifyContent="space-between" columnGap={2}>
         <Box flexShrink={1} {...clip(kit)}>
           {kit.surface === 'terminal' ? (
@@ -204,18 +237,34 @@ export function paneView(base: Kit, data: PaneData): RenderElement {
             </Text>
           ) : null}
         </Box>
-        {/* The section bar does not scroll with the page; this brings it back from the end of any page. */}
+        {/* The sections do not stay in view while the page scrolls; this brings them back from the end of any page. */}
         <Box flexShrink={0}>
           <Button key="to-top" label={`${G.top} Sections`} plain dimColor onPress={kit.actions.scrollToTop} />
         </Box>
       </Box>
     </Box>
   )
+  const framed = (
+    <Box key="page-body" flexDirection="column" paddingX={1} width={whole === inner ? undefined : whole + 2}>
+      {header(kit, pane)}
+      {isWide ? (
+        <Box key="page-wide" flexDirection="row" columnGap={SIDE_GAP} marginTop={1} alignItems="flex-start">
+          {sideNav(kit, { tabs, current: pane.tab, onSelect })}
+          {body}
+        </Box>
+      ) : (
+        <Box key="nav-wrap" marginTop={isShort ? 0 : 1} flexDirection="column">
+          {navBar(kit, { tabs, current: pane.tab, onSelect })}
+          {body}
+        </Box>
+      )}
+    </Box>
+  )
   // Capped in a wider frame: centred, so the margins match.
-  if (columns === inner) return body
+  if (whole === inner) return framed
   return (
     <Box flexDirection="column" alignItems="center">
-      {body}
+      {framed}
     </Box>
   )
 }

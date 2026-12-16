@@ -42,7 +42,9 @@ import type {
   HistoryView,
   HudModel,
   OpsView,
-  PaneModel,
+  GlanceModel,
+  LiveModel,
+  PaneShell,
   PermissionsView,
   ResourcesView,
   SpinnerModel,
@@ -186,7 +188,9 @@ export type Host = {
   gitHead(): Promise<ProcessRunResult>
 
   publishHud(value: HudModel): Promise<void>
-  publishPane(value: PaneModel): Promise<void>
+  publishPane(value: PaneShell): Promise<void>
+  publishLive(value: LiveModel): Promise<void>
+  publishGlance(value: GlanceModel): Promise<void>
   publishResources(value: ResourcesView): Promise<void>
   publishChain(value: ChainView): Promise<void>
   publishActivity(value: ActivityView): Promise<void>

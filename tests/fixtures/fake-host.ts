@@ -366,6 +366,8 @@ export function fakeHost(
     },
     publishHud: async v => void (kept.published.hud = v),
     publishPane: async v => void (kept.published.pane = v),
+    publishLive: async v => void (kept.published.live = v),
+    publishGlance: async v => void (kept.published.glance = v),
     publishResources: async v => void (kept.published.resources = v),
     publishChain: async v => void (kept.published.chain = v),
     publishActivity: async v => void (kept.published.activity = v),

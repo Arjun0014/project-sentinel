@@ -12,7 +12,7 @@ import type { HandoffCheckView, HandoffView, ResumeView, Tone } from '../../../t
 import * as fmt from '../../core/format'
 import type { Kit } from '../kit'
 import { card, field, listItem, note, pair } from '../primitives'
-import { ACCENT, G } from '../theme'
+import { G } from '../theme'
 
 const LOOK: Record<HandoffCheckView['state'], { glyph: string; tone: Tone }> = {
   ok: { glyph: G.ok, tone: 'good' },
@@ -56,7 +56,6 @@ export function resumeCard(kit: Kit, view: ResumeView, isAwaiting: boolean, isRe
   return card(kit, {
     key: 'resume',
     title: 'Ready to resume',
-    accent: ACCENT.context,
     aside: view.isHealthy ? 'Ready' : isRelevant ? 'Not ready' : 'Not needed yet',
     footer: isAwaiting
       ? 'What the fresh context gets when you start it.'
@@ -82,7 +81,6 @@ export function handoffCard(kit: Kit, view: HandoffView): RenderElement {
   return card(kit, {
     key: 'last-handoff',
     title: 'Last handoff',
-    accent: ACCENT.context,
     aside,
     footer: 'Counted from the tool calls Control Room saw, never from what Claude said.',
     rows: k => [

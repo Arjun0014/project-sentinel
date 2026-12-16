@@ -86,6 +86,7 @@ import { endsWithQuestion } from './headline'
 import type { HudHeadline } from '../../types'
 import * as fmt from '../core/format'
 import { cardKey } from '../ui/primitives'
+import { firstViews, viewOf } from '../ui/nav'
 
 type TurnKind = Autopilot.TurnKind
 
@@ -253,15 +254,19 @@ export class Runtime {
   private lastFrontierDelivered: boolean | null = null
 
   ui = {
-    tab: 'overview' as TabId,
-    activitySub: 'summary' as 'summary' | 'ops' | 'agents' | 'raw',
+    /** The section that is open, and the view each section was left at. */
+    tab: 'dashboard' as TabId,
+    views: firstViews(),
+    /** Settings: the words searched for, and the profile whose changes are shown. */
+    search: '',
+    preview: null as string | null,
     showGenerated: false,
     selectedPath: null as string | null,
     expanded: new Set<string>(),
     isPaneOpen: false,
     openPicker: null as string | null,
     showAllChanges: false,
-    /** Activity → Operations: the forms' choices and drafts, and what is open. */
+    /** Run → Operations: the forms' choices and drafts, and what is open. */
     ops: {
       queueTarget: 'boundary' as QueueTarget,
       editing: null as string | null,
@@ -445,7 +450,7 @@ export class Runtime {
     this.saveQuest = new Debounced<Quest.QuestState>(() => this.host, (host, value) => host.storeSet(STORE_ENTRIES.quest, value), LIMITS.persistDebounceMs)
     this.monitor = new ResourceMonitor(
       (pressure, previous) => this.onPressure(pressure, previous),
-      () => this.publisher.mark('resources', 'hud', 'pane'),
+      () => this.publisher.mark('resources', 'hud'),
     )
     this.historian = new Historian(this)
     this.changes = new ChangeGuard(this)
@@ -803,7 +808,7 @@ export class Runtime {
   decisionsTool: string | null = null
 
   /**
-   * The Decision Inbox: Claude is offered `decision_request` (Behavior → Decisions, on by default),
+   * The Decision Inbox: Claude is offered `decision_request` (Run → Operations, on by default),
    * so a non-urgent choice that is the person's waits in Needs review. Offered once per session; turned
    * off mid-session, the tool stays until the session ends and answers that the inbox is off.
    */
@@ -819,7 +824,7 @@ export class Runtime {
   /** The milestones tool's answer: the run plan updated from the whole list. A subagent's list is its own. */
   recordMilestones(input: Record<string, unknown>, agentId: string | undefined): string {
     if (!this.settings.progress.milestones) return 'Milestone tracking is off in Control Room; there is no need to call this tool.'
-    // A subagent's milestones are its own plan (Activity → Agents), never the run's.
+    // A subagent's milestones are its own plan (Agents), never the run's.
     if (agentId !== undefined) return this.ops.noteAgentPlan(agentId, { milestones: input, now: this.clock() }) ? 'Recorded as your own plan.' : 'Recorded.'
     if (this.run === null) return 'Recorded.'
     const session = Chain.currentSession(this.run)?.index ?? 1
@@ -1755,7 +1760,7 @@ export class Runtime {
     this.windowHold = anomaly
     this.historian.report('window', 'The context window changed unexpectedly', Epoch.anomalyText(anomaly))
     this.trace(`context: window change held, Autopilot does not act on the threshold until you choose: ${Epoch.anomalyText(anomaly)} (Claude Code ${this.engineVersion ?? '?'})`)
-    if (this.settings.ui.toasts) this.host?.toast('Model window changed unexpectedly: Autopilot paused its handoff. Control Room → Context says why.', 8000)
+    if (this.settings.ui.toasts) this.host?.toast('Model window changed unexpectedly: Autopilot paused its handoff. Control Room says why.', 8000)
     this.publisher.mark('hud', 'pane')
   }
 
@@ -3477,7 +3482,7 @@ export class Runtime {
     if (status === 'ok' && changed.length > 0) this.noteEvidenceEdits(changed.map(c => c.path), now)
     // The handoff notes written: proof for the notes' verdict (features/handoffArtifact.ts).
     if (status === 'ok' && agentId === undefined) this.noteNotesWrite(tool, input)
-    // A subagent's own task list is its plan (Activity → Agents shows it as its track).
+    // A subagent's own task list is its plan (Agents shows it as its track).
     if (status === 'ok' && agentId !== undefined && Plan.isPlanTool(tool)) this.ops.noteAgentPlan(agentId, { tool, input, result: result?.result, now })
     // Claude's own task list is the run's plan.
     if (status === 'ok' && agentId === undefined && Plan.isPlanTool(tool) && this.run !== null) {
@@ -3928,19 +3933,20 @@ export class Runtime {
   }
 
   /**
-   * Activity → Operations, opened (from a status bar chip or alert, or `/cr queue`, `/cr watch`,
-   * `/cr decisions`, `/cr agents`), with `focusKey`'s field focused. False where no panel can be
-   * shown (a headless run): the caller answers in words instead.
+   * Run → Operations, opened (from a status bar chip or alert, or `/cr queue`, `/cr watch`, `/cr decisions`), with
+   * `focusKey`'s field focused. False where no panel can be shown (a headless run): the caller answers in words instead.
    */
   async openOps(focusKey?: string, section?: string): Promise<boolean> {
-    return this.openActivity('ops', focusKey, section)
+    return this.openAt('run', 'ops', focusKey, section)
   }
 
-  /** Activity, at one of its views (Operations, Agents), opened as `openOps` opens Operations. */
-  async openActivity(sub: 'summary' | 'ops' | 'agents' | 'raw', focusKey?: string, section?: string): Promise<boolean> {
-    const isChange = this.ui.tab !== 'activity' || this.ui.activitySub !== sub
-    this.ui.tab = 'activity'
-    this.ui.activitySub = sub
+  /** The panel, opened at any place: a section, one of its views, and there a card or a field. */
+  async openAt(tab: TabId, view?: string, focusKey?: string, section?: string): Promise<boolean> {
+    const to = viewOf(tab, view ?? this.ui.views[tab]).id
+    const isChange = this.ui.tab !== tab || this.ui.views[tab] !== to
+    this.ui.tab = tab
+    this.ui.views[tab] = to
+    this.ui.search = ''
     this.ui.openPicker = null
     this.publisher.mark('pane', 'ops')
     const host = this.host
@@ -3981,12 +3987,16 @@ export class Runtime {
     })
   }
 
-  setTab(tab: TabId): void {
-    const isChange = this.ui.tab !== tab
+  /** A section, at one of its views when named, else at the view it was left at. */
+  setTab(tab: TabId, view?: string): void {
+    const to = viewOf(tab, view ?? this.ui.views[tab]).id
+    const isChange = this.ui.tab !== tab || this.ui.views[tab] !== to
     this.ui.tab = tab
+    this.ui.views[tab] = to
     this.ui.openPicker = null
+    if (isChange) this.ui.search = ''
     this.publisher.mark('pane')
-    // A new section starts at its top, wherever the last one was scrolled to.
+    // Another page starts at its top, wherever the last one was scrolled to; the page that is open never moves by itself.
     if (isChange) void this.host?.scrollPaneToTop().catch(() => undefined)
   }
 
@@ -4226,7 +4236,7 @@ export class Runtime {
   }
 
   /**
-   * The message goes to the fresh context, in the Mission Queue (Activity → Operations shows it, and it
+   * The message goes to the fresh context, in the Mission Queue (Run → Operations shows it, and it
    * can be changed there), queued before `then` moves the handoff on. The drop reason says where it went.
    */
   private async carryMessage(e: { text: string; attachments?: readonly unknown[] }, why: string, then: (() => Promise<string>) | null = null): Promise<{ drop: string }> {

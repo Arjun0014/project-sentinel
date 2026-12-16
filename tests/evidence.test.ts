@@ -30,6 +30,7 @@ import {
 import { healthOf } from '../hooks/features/handoff'
 import { fakeHost } from './fixtures/fake-host'
 import { SESSION, world } from './fixtures/world'
+import { go } from './fixtures/pane'
 
 // Milestone evidence (1.7.0): a completed milestone keeps what it stood on (green checks, its files' blob ids,
 // HEAD), and later changes make its verification stale, never "wrong". Later milestones that legitimately
@@ -469,8 +470,7 @@ describe('milestone evidence on the surfaces', () => {
     await w.clock.advance(300)
     for (const surface of ['terminal', 'desktop'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 60 }, view: {} } })
-      await ui.press({ key: 'tab-activity' })
-      await w.clock.advance(300)
+      await go(ui, w, 'run', 'mission')
       const text = textOf(await ui.drawn())
       expect(text, surface).toContain('verification stale')
       expect(text, surface).toMatch(/cache\.ts changed since \d\d:\d\d · rerun Tests/)
@@ -479,8 +479,7 @@ describe('milestone evidence on the surfaces', () => {
     }
     // Accept: the files as they are now are the evidence; the attention goes.
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: 100, placement: 'dock', scroll: { offset: 0, bodyRows: 60 }, view: {} } })
-    await ui.press({ key: 'tab-activity' })
-    await w.clock.advance(300)
+    await go(ui, w, 'run', 'mission')
     await ui.press({ key: 'evidence-accept' })
     await w.clock.advance(300)
     await ui.redraw()

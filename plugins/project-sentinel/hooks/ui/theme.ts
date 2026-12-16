@@ -32,16 +32,18 @@ export function toneProps(tone: Tone): ColorProps {
 }
 
 /**
- * Each section's accent, a theme key: its card titles and its tab indicator,
- * nothing more. One quiet hue per place, so the eye learns where it is.
+ * Each section's accent, a theme key: its place in the navigation, nothing
+ * more. One quiet hue per place, so the eye learns where it is.
  */
 export const ACCENT: Record<TabId, string> = {
-  overview: 'claude',
+  dashboard: 'claude',
+  run: 'suggestion',
   context: 'ide',
-  behavior: 'autoAccept',
-  guardrails: 'planMode',
-  activity: 'suggestion',
-  setup: 'inactive',
+  agents: 'autoAccept',
+  runtime: 'planMode',
+  security: 'warning',
+  extensions: 'remember',
+  settings: 'inactive',
 }
 
 /** The colors drawn into SVG (Desktop, mobile), where theme keys do not reach. */
@@ -80,6 +82,8 @@ export const G = {
   notch: '█',
   /** The status bar's top edge under Kit: a line at the top of its row, right under Kit's feet. */
   edge: '▔',
+  /** The current section, at the left edge of the section column. */
+  edgeLeft: '▌',
   /** Work: one square per milestone, filled when done. Never a line, so it reads apart from context. */
   square: '■',
   squareOpen: '□',
@@ -158,12 +162,12 @@ export function svgBar(input: { fraction: number; marker?: number | null; tone: 
     input.marker === undefined || input.marker === null || !Number.isFinite(input.marker)
       ? ''
       : `<rect x="${Math.max(0, Math.min(w - 2, Math.round(input.marker * w) - 1))}" y="0" width="2" height="${h}" rx="1" fill="${SVG_COLOR.accent}"/>`
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${SVG_ROOT_STYLE}` +
+  return svgSpan(
+    w,
+    h,
     `<rect x="0" y="${y}" width="${w}" height="${track}" rx="${track / 2}" fill="#8E8E93" fill-opacity="0.25"/>` +
-    (fill > 0 ? `<rect x="0" y="${y}" width="${fill}" height="${track}" rx="${track / 2}" fill="${SVG_COLOR[input.tone]}"/>` : '') +
-    tick +
-    `</svg>`
+      (fill > 0 ? `<rect x="0" y="${y}" width="${fill}" height="${track}" rx="${track / 2}" fill="${SVG_COLOR[input.tone]}"/>` : '') +
+      tick,
   )
 }
 
@@ -252,6 +256,13 @@ export const SVG_ROOT_STYLE = '<style>:root{color-scheme:light dark}</style>'
 /** An SVG document of `w` × `h` CSS pixels, transparent on every theme. */
 export const svgDoc = (w: number, h: number, body: string): string =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${SVG_ROOT_STYLE}${body}</svg>`
+
+/**
+ * The same for a drawing that spans its place (a meter, a chart): the surface gives it the place's own width, a little
+ * more or less than was reckoned from the columns, and it stretches to it instead of leaving a margin at either side.
+ */
+export const svgSpan = (w: number, h: number, body: string): string =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">${SVG_ROOT_STYLE}${body}</svg>`
 
 /**
  * The work track at most `max` stops wide: one stop per milestone while they
@@ -436,6 +447,23 @@ export function svgStateIcon(state: HudState, lineHeight = 16): string {
   return svgDoc(s, h, h === s ? body : `<g transform="translate(0 ${(h - s) / 2})">${body}</g>`)
 }
 
+/** Each section's icon: 16 pixels, one stroke weight, gray at rest and in the brand's orange while current. */
+const SECTION_ICON: Record<TabId, string> = {
+  dashboard: '<rect x="2" y="2" width="5" height="6" rx="1.2"/><rect x="9" y="2" width="5" height="3.4" rx="1.2"/><rect x="2" y="10.4" width="5" height="3.6" rx="1.2"/><rect x="9" y="7.6" width="5" height="6.4" rx="1.2"/>',
+  run: '<circle cx="3.4" cy="12.6" r="1.6"/><circle cx="12.6" cy="3.4" r="1.6"/><path d="M5 12.6 H9.4 A2.3 2.3 0 0 0 9.4 8 H6.6 A2.3 2.3 0 0 1 6.6 3.4 H11"/>',
+  context: '<circle cx="8" cy="8" r="6"/><path d="M8 8 V2 A6 6 0 0 1 13.2 11 Z" fill="STROKE" fill-opacity="0.35"/>',
+  agents: '<circle cx="5.4" cy="5.4" r="2.2"/><path d="M1.8 13 A3.8 3.8 0 0 1 9 13"/><circle cx="11.4" cy="6.4" r="1.7"/><path d="M11 10.2 A3 3 0 0 1 14.2 13"/>',
+  runtime: '<rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M4.8 6.2 L6.8 8 L4.8 9.8 M8.2 10 H11.2"/>',
+  security: '<path d="M8 1.8 L13.2 3.8 V7.6 C13.2 10.8 11 13.2 8 14.2 C5 13.2 2.8 10.8 2.8 7.6 V3.8 Z"/><path d="M5.8 7.9 L7.4 9.5 L10.4 6.3"/>',
+  extensions: '<path d="M6.2 3.6 A1.7 1.7 0 0 1 9.6 3.6 V4.4 H12 V7 H12.6 A1.7 1.7 0 0 1 12.6 10.4 H12 V13.4 H2.8 V4.4 H6.2 Z"/>',
+  settings: '<path d="M2 4.6 H8.4 M11.6 4.6 H14 M2 11.4 H4.4 M7.6 11.4 H14"/><circle cx="10" cy="4.6" r="1.6"/><circle cx="6" cy="11.4" r="1.6"/>',
+}
+
+export function svgSectionIcon(id: TabId, isCurrent: boolean): string {
+  const color = isCurrent ? SVG_COLOR.accent : '#8E8E93'
+  return svgDoc(16, 16, `<g fill="none" stroke="${color}" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">${SECTION_ICON[id].replace('STROKE', color)}</g>`)
+}
+
 /** The cache's time left as a clock-face glyph: ● full, ◕ ◑ ◔ emptying, ○ none. */
 export function clockGlyph(fraction: number | null): string {
   if (fraction === null || !Number.isFinite(fraction) || fraction <= 0) return G.clock[0]
@@ -486,15 +514,25 @@ export function svgSpark(values: readonly number[], input: { tone: Tone; width: 
 // remote surfaces and as glyphs in the terminal, from the same pure cells.
 
 
-/** The kinds of work in a turn: a theme key for the terminal, a color for SVG, a word for the legend. */
+/**
+ * The colors of things told apart by hue in one drawing. Three, because any two marks of a turn's strip may touch and
+ * no fourth hue stays apart from these for every kind of color vision; each is clear of both a light and a dark page
+ * (checked with the dataviz palette validator, all pairs, on white and on #1f1e1d). Anything else is gray.
+ */
+export const SERIES = { one: '#338CED', two: '#E76624', three: '#00A888', rest: '#8E8E93' } as const
+
+/**
+ * The kinds of work in a turn: a theme key for the terminal, a color for SVG, a word for the legend. Looking (files,
+ * searches, the web), changing and running (commands and checks) have a hue each; agents and the rest are gray.
+ */
 export const TIMELINE: Record<TimelineKind, { key: string; svg: string; label: string }> = {
-  read: { key: 'ide', svg: '#5A9BF6', label: 'read' },
-  edit: { key: 'autoAccept', svg: '#A27CF2', label: 'edit' },
-  run: { key: 'planMode', svg: '#3BB7A8', label: 'run' },
-  check: { key: 'success', svg: '#30B158', label: 'check' },
-  web: { key: 'suggestion', svg: '#7C95F5', label: 'web' },
-  agent: { key: 'claude', svg: '#D97757', label: 'agent' },
-  other: { key: 'inactive', svg: '#8E8E93', label: 'other' },
+  read: { key: 'ide', svg: SERIES.one, label: 'look' },
+  web: { key: 'ide', svg: SERIES.one, label: 'look' },
+  edit: { key: 'claude', svg: SERIES.two, label: 'change' },
+  run: { key: 'planMode', svg: SERIES.three, label: 'run' },
+  check: { key: 'planMode', svg: SERIES.three, label: 'run' },
+  agent: { key: 'inactive', svg: SERIES.rest, label: 'agent, other' },
+  other: { key: 'inactive', svg: SERIES.rest, label: 'agent, other' },
 }
 
 export type TimelineSpan = { kind: TimelineKind; start: number; end: number; isFailed: boolean }
@@ -537,16 +575,13 @@ export function svgTimeline(input: { spans: readonly TimelineSpan[]; from: numbe
     .map(s => {
       const x = xOf(s.start)
       const width = Math.max(2, xOf(s.end) - x)
+      // A failed call is told apart by its height as well as by its color.
       const fill = s.isFailed ? SVG_COLOR.bad : TIMELINE[s.kind].svg
-      return `<rect x="${x.toFixed(1)}" y="1" width="${width.toFixed(1)}" height="${h - 2}" rx="2" fill="${fill}"/>`
+      const top = s.isFailed ? 0 : 2
+      return `<rect x="${x.toFixed(1)}" y="${top}" width="${width.toFixed(1)}" height="${h - 2 * top}" rx="2" fill="${fill}"/>`
     })
     .join('')
-  return (
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">${SVG_ROOT_STYLE}` +
-    `<rect x="0" y="${Math.round(h / 2) - 1}" width="${w}" height="2" rx="1" fill="#8E8E93" fill-opacity="0.3"/>` +
-    bars +
-    `</svg>`
-  )
+  return svgSpan(w, h, `<rect x="0" y="${Math.round(h / 2) - 1}" width="${w}" height="2" rx="1" fill="#8E8E93" fill-opacity="0.3"/>${bars}`)
 }
 
 /** A legend's square in the exact color a strip draws with: rounded as the strip's bars are. */

@@ -1,10 +1,9 @@
 /**
- * Activity → Operations: the run over time, in one place (docs/ORCHESTRATION.md).
+ * Run → Operations: the run over time, in one place (docs/ORCHESTRATION.md).
  *
  *   NEEDS REVIEW    decisions Claude left for the person; a watcher that waits for them; a held message
  *   MISSION QUEUE   work for later, and when each item goes
  *   WATCHERS        the run parked until a time; Claude Code's own wake-ups beside them, read only
- *   AGENTS          what is actually running, as Claude Code reports it
  *   RUN BUDGET      optional limits; one quiet row while none is set
  *
  * Progressive disclosure: an empty card is one line, a row's details open in place, every form
@@ -13,17 +12,14 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { DecisionView, OpsView, PaneModel, QueueItemView, QueueTarget, Tone, WatchStrategy, WatcherView } from '../../../types'
+import type { DecisionView, OpsView, PaneShell, QueueItemView, QueueTarget, Tone, WatchStrategy, WatcherView } from '../../../types'
 import * as fmt from '../../core/format'
 import { sentenceCase } from '../../core/text'
 import { howWords } from '../../features/ops'
 import { clockAhead, untilWords } from '../../features/when'
 import type { Kit } from '../kit'
-import { buttons, callout, card, clip, footnote, isNative, link, listItem, meterBar, note, picker, row, spaced, stepper, switchControl } from '../primitives'
-import { ACCENT, G, toneProps } from '../theme'
-import { agentsLink } from './agents'
-
-const accent = ACCENT.activity
+import { buttons, callout, card, clip, footnote, isNative, link, listItem, meterBar, note, picker, row, spaced, stepper, switchControl, twoUp } from '../primitives'
+import { G, toneProps } from '../theme'
 
 const TARGETS: readonly { value: QueueTarget; label: string; hint: string }[] = [
   { value: 'boundary', label: 'Next safe boundary', hint: 'When the milestone under way completes or the turn ends' },
@@ -112,7 +108,7 @@ function watcherNeeds(k: Kit, w: WatcherView, ops: OpsView): RenderElement {
   })
 }
 
-function reviewCard(kit: Kit, pane: PaneModel, ops: OpsView): RenderElement {
+function reviewCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
   const open = ops.decisions.filter(d => d.status === 'open')
   const waiting = ops.decisions.filter(d => d.status !== 'open')
   const count = open.length + (ops.held === null ? 0 : 1)
@@ -120,7 +116,6 @@ function reviewCard(kit: Kit, pane: PaneModel, ops: OpsView): RenderElement {
   return card(kit, {
     key: 'ops-review',
     title: 'Needs review',
-    accent,
     aside: count === 0 ? 'Nothing waits for you' : String(count),
     footer: 'Claude leaves a decision here when it is yours and need not stop the work. Permission prompts and confirmations stay Claude Code’s own and are never deferred here.',
     rows: k => [
@@ -183,7 +178,6 @@ function queueCard(kit: Kit, ops: OpsView): RenderElement {
   return card(kit, {
     key: 'ops-queue',
     title: 'Mission Queue',
-    accent,
     aside: ops.queue.length === 0 ? 'Empty' : String(ops.queue.length),
     footer: 'Work you give Claude for later, without interrupting it now. It is kept with the run (across /clear and handoffs) and goes only at the boundary you choose, never into a turn under way. /cr queue <text> adds one from the prompt box.',
     rows: k => [
@@ -255,7 +249,7 @@ function watcherBlock(k: Kit, ops: OpsView, w: WatcherView): RenderElement {
   )
 }
 
-function watchersCard(kit: Kit, pane: PaneModel, ops: OpsView): RenderElement {
+function watchersCard(kit: Kit, pane: PaneShell, ops: OpsView): RenderElement {
   const { Box, Input } = kit.ui
   const u = kit.actions.update
   const isOn = pane.settings.ops.watchers
@@ -263,7 +257,6 @@ function watchersCard(kit: Kit, pane: PaneModel, ops: OpsView): RenderElement {
   return card(kit, {
     key: 'ops-watchers',
     title: 'Watchers',
-    accent,
     aside: ops.watchers.length === 0 ? (isOn ? 'None armed' : 'Off') : String(ops.watchers.length),
     footer: 'A watcher parks the run until a time, then wakes Claude to check what it was waiting for. It never clears a run that moved on since it was armed. Watchers run while Claude Code runs: closed, nothing wakes, and an overdue one waits for you when the session is open again. No background service is installed.',
     rows: k => [
@@ -307,7 +300,7 @@ function watchersCard(kit: Kit, pane: PaneModel, ops: OpsView): RenderElement {
             ),
       row(k, {
         key: 'ops-watchers-on',
-        label: 'Watchers',
+        label: 'Let watchers park the run',
         subtitle: isOn ? 'Park the run until a time, then wake it' : 'Off: nothing parks or wakes the run',
         control: switchControl(k, { key: 'ops-watchers-on', isOn, onPress: () => u(d => void (d.ops.watchers = !d.ops.watchers)) }),
       }),
@@ -356,7 +349,6 @@ function budgetCard(kit: Kit, ops: OpsView): RenderElement {
   return card(kit, {
     key: 'ops-budget',
     title: 'Run budget',
-    accent,
     aside: !b.isSet ? 'Off' : b.state === 'reached' ? 'Reached' : b.state === 'near' ? 'Near a limit' : undefined,
     footer: isEditing ? 'Limits only what Project Sentinel can measure: cost as Claude Code reports it, wall-clock time, handoffs. At a limit, nothing stops a turn under way: automation waits at the next boundary.' : undefined,
     rows: k =>
@@ -418,7 +410,7 @@ function budgetCard(kit: Kit, ops: OpsView): RenderElement {
 // ---------------------------------------------------------------------------
 // The page
 
-export function operationsPage(kit: Kit, pane: PaneModel, ops: OpsView | undefined): RenderElement {
+export function operationsPage(kit: Kit, pane: PaneShell, ops: OpsView | undefined): RenderElement {
   const { Box } = kit.ui
   if (ops === undefined) return note(kit, 'Loading…', 'ops-loading')
   const needs = ops.watchers.filter(w => w.needs !== null)
@@ -464,11 +456,12 @@ export function operationsPage(kit: Kit, pane: PaneModel, ops: OpsView | undefin
             ],
           })}
       {needs.map(w => watcherNeeds(kit, w, ops))}
-      {reviewCard(kit, pane, ops)}
-      {queueCard(kit, ops)}
-      {watchersCard(kit, pane, ops)}
-      {agentsLink(kit, ops)}
-      {budgetCard(kit, ops)}
+      {twoUp(
+        kit,
+        'ops-cards',
+        k => [reviewCard(k, pane, ops), queueCard(k, ops)],
+        k => [watchersCard(k, pane, ops), budgetCard(k, ops)],
+      )}
       {ops.log.length === 0
         ? null
         : (

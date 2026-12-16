@@ -14,8 +14,8 @@ import type { CacheMissView, CacheView, ColdResumeView, Tone } from '../../../ty
 import * as fmt from '../../core/format'
 import { coldCostWords } from '../../features/cache'
 import type { Kit } from '../kit'
-import { apart, card, listItem, meterBar, note, pair, row, spaced, stepper, switchControl, textRuns } from '../primitives'
-import { ACCENT, G, clockGlyph } from '../theme'
+import { apart, card, link, listItem, meterBar, note, pair, row, spaced, stepper, switchControl, textRuns } from '../primitives'
+import { G, clockGlyph } from '../theme'
 
 /** The idle limits Keep warm offers, in minutes. */
 const IDLE_STEPS = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 420, 480] as const
@@ -146,18 +146,25 @@ function missItem(kit: Kit, m: CacheMissView, i: number): RenderElement {
         rightTone: m.severity === 'warn' ? 'warn' : 'muted',
         isDim: m.kind === 'lifecycle',
       })}
-      <Box key={`miss-${i}-advice`} marginLeft={3}>
-        {note(kit, `${CERTAINTY_WORD[m.certainty]}. ${m.advice}`, `miss-${i}-note`)}
+      <Box key={`miss-${i}-advice`} marginLeft={3} flexDirection="column">
+        {m.verdict === null ? note(kit, `${CERTAINTY_WORD[m.certainty]}. ${m.advice}`, `miss-${i}-note`) : note(kit, `${m.verdict.headline} ${m.verdict.advice ?? m.advice}`, `miss-${i}-note`)}
+        {m.incidentId === null ? null : link(kit, { key: `miss-${i}-evidence`, label: 'See the evidence', onPress: () => kit.actions.openIncident(m.incidentId) }).element}
       </Box>
     </Box>
   )
+}
+
+/** Claude Code's own reading of the cache beside ours, and whether the two agree. Neither promises what the next request reads. */
+export function nativeLine(n: NonNullable<CacheView['native']>, now: number): string {
+  const state = !n.isWarm ? 'lapsed' : n.expiresAt === null ? 'warm' : n.expiresAt > now ? `warm until ${fmt.clock(n.expiresAt)}` : 'warm a moment ago'
+  const last = n.causes.length === 0 ? '' : ` Its last miss: ${n.causes.join('; ')}.`
+  return `Claude Code says it is ${state}${n.agrees === false ? ', which differs from what its requests show here' : ''}.${last}`
 }
 
 const CERTAINTY_WORD: Record<CacheMissView['certainty'], string> = { proven: 'Proven cause', likely: 'Likely cause', unknown: 'Cause unknown' }
 
 export function cacheCards(kit: Kit, cache: CacheView, settings: { keepWarm: boolean; maxIdleMinutes: number; guardModelSwitch: boolean; stablePolicies: boolean }): RenderElement[] {
   const u = kit.actions.update
-  const accent = ACCENT.context
   const state = cacheState(cache, kit.now)
   const kw = keepWarmStatus(cache)
   const idle = settings.maxIdleMinutes
@@ -171,7 +178,6 @@ export function cacheCards(kit: Kit, cache: CacheView, settings: { keepWarm: boo
     card(kit, {
       key: 'cache',
       title: 'Cache',
-      accent,
       aside: cache.warmth === 'none' ? 'Nothing cached yet' : lifetime,
       footer: cache.warmth === 'none' ? undefined : 'The expiry, the hit ratio and the causes are derived from the tokens Claude Code reports.',
       rows: k => [
@@ -185,6 +191,7 @@ export function cacheCards(kit: Kit, cache: CacheView, settings: { keepWarm: boo
           ? null
           : meterBar(k, { key: 'cache-left', fraction: state.fraction ?? 0, tone: cache.warmth === 'warm' ? 'info' : 'muted', width: k.columns, alt: state.text }),
         cache.warmth === 'none' ? null : pair(k, { key: 'cache-under', left: `${fmt.tokens(cache.cachedTokens)} tokens cached · ${fmt.plural(cache.requests, 'request')}`, right: hit ?? undefined }),
+        cache.native === null ? null : note(k, nativeLine(cache.native, kit.now), 'cache-native', cache.native.agrees === false ? 'warn' : 'muted'),
         (cache.warmth === 'none' ? (_k: Kit, _key: string, el: RenderElement) => el : apart)(
           k,
           'cache-keep',
@@ -229,8 +236,7 @@ export function cacheCards(kit: Kit, cache: CacheView, settings: { keepWarm: boo
       card(kit, {
         key: 'cache-health',
         title: 'Cache health',
-        accent,
-        aside: preventable > 0 ? `${fmt.plural(cache.misses.length, 'rebuild')} · ${preventable} preventable` : fmt.plural(cache.misses.length, 'rebuild'),
+          aside: preventable > 0 ? `${fmt.plural(cache.misses.length, 'rebuild')} · ${preventable} preventable` : fmt.plural(cache.misses.length, 'rebuild'),
         rows: k => cache.misses.slice(0, 4).map((m, i) => missItem(k, m, i)),
       }),
     )
@@ -265,7 +271,6 @@ export function coldResumeCard(kit: Kit, cold: ColdResumeView, cache: CacheView,
   return card(kit, {
     key: 'cold-resume',
     title: 'Cold Resume Guard',
-    accent: ACCENT.context,
     aside: settings.coldResume ? `Asks above ${fmt.tokens(at)}` : 'Off',
     footer: 'Asks in Claude Code’s own dialog before the message goes: Continue, Start fresh (only when Ready to resume is ready), Compact first (it reads the context once), or Cancel (your message comes back). Never while Claude works.',
     rows: k => [
@@ -293,17 +298,4 @@ export function coldResumeCard(kit: Kit, cold: ColdResumeView, cache: CacheView,
       cold.last === null ? null : note(k, `Last asked ${fmt.clock(cold.last.at)}: ${cold.last.choice}`, 'cold-last'),
     ],
   })
-}
-
-/** What the cache holds, in a line, for Overview's lifecycle card: its state is the line above it, said once. */
-export function cacheSummary(cache: CacheView): string {
-  if (cache.warmth === 'none') return 'Nothing cached yet'
-  const parts = [`${fmt.tokens(cache.cachedTokens)} cached`]
-  if (cache.hitRatio !== null) parts.push(`${Math.round(cache.hitRatio * 100)}% read from cache`)
-  return parts.join(' · ')
-}
-
-/** The cache's lifetime in a few words, for a card's aside; null while it is not known. */
-export function lifetimeWords(cache: CacheView): string | null {
-  return cache.ttl === null ? null : `${LIFETIME[cache.ttl]} cache`
 }

@@ -15,15 +15,58 @@ export function actionsOf(rt: Runtime): Actions {
     openPane: () => void rt.openPane(true),
     closePane: () => void rt.closePane(),
     togglePane: () => void rt.togglePane(),
-    setTab: tab => rt.setTab(tab),
+    setTab: (tab, view) => rt.setTab(tab, view),
     togglePicker: key => rt.togglePicker(key),
-    setActivitySub: sub => {
-      rt.ui.activitySub = sub
-      rt.publisher.mark('pane')
-    },
     toggleChanges: () => {
       rt.ui.showAllChanges = !rt.ui.showAllChanges
       rt.publisher.mark('pane')
+    },
+    previewProfile: id => {
+      rt.ui.preview = id
+      rt.publisher.mark('pane')
+    },
+    searchSettings: text => {
+      rt.ui.search = text.trim().slice(0, 60)
+      rt.publisher.mark('pane')
+    },
+    historyScope: scope => {
+      rt.ui.history = { ...rt.ui.history, scope, exported: null, confirming: null }
+      rt.publisher.mark('history')
+      // Every project's record is read only when it is looked at.
+      if (scope === 'all') void rt.historian.loadAll()
+    },
+    historyDays: days => {
+      rt.ui.history.days = days
+      rt.publisher.mark('history')
+    },
+    historyFilter: filter => {
+      rt.ui.history.filter = filter
+      rt.publisher.mark('history')
+    },
+    openIncident: id => {
+      rt.ui.history.selected = id
+      rt.publisher.mark('history')
+      if (id !== null && (rt.ui.tab !== 'context' || rt.ui.views.context !== 'analytics' || !rt.ui.isPaneOpen)) void rt.openAt('context', 'analytics')
+    },
+    ackIncident: id => {
+      if (id === 'all') for (const i of rt.historian.openHere()) rt.historian.acknowledge(i.id)
+      else rt.historian.acknowledge(id)
+    },
+    historyExport: scope =>
+      void rt.historian.exportFile(scope).then(done => {
+        rt.ui.history.exported = 'path' in done ? `Saved ${done.path}` : `Not saved: ${done.error}`
+        rt.publisher.mark('history')
+      }),
+    historyConfirm: scope => {
+      rt.ui.history.confirming = scope
+      rt.publisher.mark('history')
+    },
+    historyForget: () => {
+      const scope = rt.ui.history.confirming
+      if (scope === null) return
+      rt.ui.history = { ...rt.ui.history, confirming: null, selected: null, exported: null }
+      void rt.historian.forget(scope).catch(() => undefined)
+      rt.publisher.mark('history')
     },
     toggleGenerated: () => {
       rt.ui.showGenerated = !rt.ui.showGenerated
@@ -31,7 +74,11 @@ export function actionsOf(rt: Runtime): Actions {
     },
     scrollToTop: () => void rt.host?.scrollPaneToTop().catch(() => undefined),
     update: change => void rt.requestFromPanel(draft => void change(draft)),
-    applyProfile: id => void rt.applyProfileById(id),
+    applyProfile: id => {
+      rt.ui.preview = null
+      rt.applyProfileById(id)
+      rt.publisher.mark('pane')
+    },
     changeLater: () => rt.sayToPerson(rt.changes.later()),
     changeNow: () => rt.sayToPerson(rt.changes.now()),
     changeCancel: () => rt.sayToPerson(rt.changes.cancel()),
@@ -42,7 +89,10 @@ export function actionsOf(rt: Runtime): Actions {
       rt.update(s => saveCustomProfile(s, clean, Date.now()))
       rt.host?.toast(`Profile “${clean}” saved`, 3000)
     },
-    deleteProfile: id => rt.update(s => deleteCustomProfile(s, id)),
+    deleteProfile: id => {
+      rt.ui.preview = null
+      rt.update(s => deleteCustomProfile(s, id))
+    },
     handoff: () => void rt.requestHandoff().then(text => rt.sayToPerson(text)),
     fresh: () => void rt.startFreshContext().then(text => rt.sayToPerson(text)),
     freshForce: () => void rt.forceFresh().then(text => rt.sayToPerson(text)),
@@ -76,7 +126,8 @@ export function actionsOf(rt: Runtime): Actions {
     dismissOnboarding: () => rt.dismissOnboarding(),
 
     openOps: section => void rt.openOps(undefined, section),
-    openAgents: () => void rt.openActivity('agents'),
+    openAgents: () => void rt.openAt('agents', 'now'),
+    openAt: (tab, view) => void rt.openAt(tab, view),
     acceptEvidence: key => void rt.acceptEvidence(key).then(text => rt.sayToPerson(text)),
     toggleOpsRow: id => {
       const open = rt.ui.ops.expanded

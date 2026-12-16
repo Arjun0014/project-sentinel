@@ -15,7 +15,7 @@
  *   waitingUser      Claude asked the person something, or a handoff waits for them
  *   complete         every milestone done
  *   done / failing   the last turn's outcome, in counted words
- *   sleeping         a watcher parks the run until its time (Activity → Operations)
+ *   sleeping         a watcher parks the run until its time (Run → Operations)
  *   ready            nothing has happened in this context yet
  *
  * Pure: a projection of the Runtime, like the other views.
@@ -197,22 +197,25 @@ export function runNowOf(rt: Runtime, now: number): { state: HudHeadline['state'
 }
 
 /**
- * What needs a look, most pressing first: failing checks, calls with trouble, decisions to review,
+ * What needs a look, most pressing first: failing checks, calls with trouble, an incident, decisions to review,
  * the guard, the machine, the budget, a watcher, queued work due, agents, the level. The
- * orchestration layer's chips open Activity → Operations; each shows only while it matters.
+ * chips that name a place open it; each shows only while it matters.
  */
-export function chipsOf(hud: Pick<HudModel, 'failing' | 'attention' | 'guard' | 'load' | 'agents' | 'quest'> & { ops?: HudOps | null; isWorking?: boolean }): HudChip[] {
+export function chipsOf(hud: Pick<HudModel, 'failing' | 'attention' | 'guard' | 'load' | 'agents' | 'quest'> & { ops?: HudOps | null; incidents?: HudModel['incidents']; isWorking?: boolean }): HudChip[] {
   const chips: HudChip[] = []
   const ops = hud.ops ?? null
-  if (hud.failing.length > 0) chips.push({ key: 'failing', text: `${hud.failing.join(', ')} failing`, tone: 'bad' })
-  if (hud.attention > 0) chips.push({ key: 'attention', text: fmt.plural(hud.attention, 'issue'), tone: 'warn' })
+  if (hud.failing.length > 0) chips.push({ key: 'failing', text: `${hud.failing.join(', ')} failing`, tone: 'bad', opens: 'activity' })
+  if (hud.attention > 0) chips.push({ key: 'attention', text: fmt.plural(hud.attention, 'issue'), tone: 'warn', opens: 'activity' })
+  // An incident nobody has seen to yet stays across contexts, until it is.
+  const incident = hud.incidents?.latest ?? null
+  if (incident !== null) chips.push({ key: 'incident', text: incident.title, tone: incident.severity === 'critical' ? 'bad' : 'warn', opens: 'incident', ref: incident.id })
   // Decisions to review: the headline says it when one blocks the run.
   if (ops !== null && ops.review > 0 && (ops.blocking === 0 || hud.isWorking === true)) chips.push({ key: 'review', text: `Review ${ops.review}`, tone: 'warn', opens: 'ops' })
   if (hud.guard.isOn && hud.guard.continued > 0) chips.push({ key: 'guard', text: `Kept going ×${hud.guard.continued}`, tone: 'warn' })
   const load = hud.load
   const isHigh = (t: Tone) => t === 'warn' || t === 'bad'
-  if (load !== null && isHigh(load.cpuTone)) chips.push({ key: 'cpu', text: `CPU ${Math.round(load.cpu ?? 0)}%`, tone: load.cpuTone })
-  if (load !== null && isHigh(load.ramTone)) chips.push({ key: 'ram', text: `RAM ${Math.round(load.ram ?? 0)}%`, tone: load.ramTone })
+  if (load !== null && isHigh(load.cpuTone)) chips.push({ key: 'cpu', text: `CPU ${Math.round(load.cpu ?? 0)}%`, tone: load.cpuTone, opens: 'machine' })
+  if (load !== null && isHigh(load.ramTone)) chips.push({ key: 'ram', text: `RAM ${Math.round(load.ram ?? 0)}%`, tone: load.ramTone, opens: 'machine' })
   if (ops?.budget != null && ops.budget.tone !== 'muted') chips.push({ key: 'budget', text: ops.budget.text, tone: ops.budget.tone, opens: 'ops' })
   // A watcher armed while the run is not asleep (Claude works, or the person does): its countdown.
   if (ops?.watcher != null && !ops.isSleeping && ops.watcher.status === 'armed') chips.push({ key: 'watcher', text: `Watcher ${ops.watcher.left}`, tone: 'info', opens: 'ops' })
