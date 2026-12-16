@@ -346,6 +346,8 @@ describe('runtime', () => {
     })
     rt.onTurnStart({ turnId: 't1', text: 'Implement the parser and tests' })
     rt.stepResponse({ turnId: 't1', index: 0, model: 'claude-opus-5-5', messageCount: 3 }, step(60_000, 'tool_use'))
+    // The context's first answer: where Claude Code compacts is read before the point is acted on.
+    await flush()
     expect(rt.autopilot.state).toBe('pending')
     expect(await rt.onStop({ stopHookActive: false, lastMessage: "You'll need to finish it yourself. TODO.", background: [], wakeups: [], permissionMode: 'default' })).toBeNull()
   })

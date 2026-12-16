@@ -271,6 +271,8 @@ export type AutopilotEvent =
 
 export type AutopilotEffect =
   | { kind: 'appendPending'; tokens: number; threshold: number; window: number | undefined }
+  /** The note saying so, taken back where it has not gone out yet. */
+  | { kind: 'dropPending' }
   | { kind: 'submitHandoff' }
   | { kind: 'submitRetry' }
   | { kind: 'verifyHandoff' }
@@ -652,6 +654,14 @@ export function step(model: Autopilot, event: AutopilotEvent, cfg: AutopilotConf
     const next = set(model, { threshold: event.threshold, isClamped: event.isClamped })
     if (model.state === 'off') {
       return { model: set(next, { state: 'armed', note: 'Watching the context' }), effects: none }
+    }
+    // A handoff that only waits for the step under way, and the point it crossed moved past it: nothing is due any more.
+    const point = handoffPoint(next)
+    if (model.state === 'pending' && model.triggeredTokens !== null && (point === null || model.triggeredTokens < point)) {
+      return {
+        model: set(next, { state: 'armed', triggeredTokens: null, triggeredAt: null, note: 'Watching the context' }),
+        effects: [{ kind: 'dropPending' }, { kind: 'notify', text: `The handoff point is ${point === null ? 'not known now' : `${kTokens(point)} now`}, so this context carries on.`, level: 'info' }],
+      }
     }
     return { model: next, effects: none }
   }

@@ -1762,11 +1762,19 @@ export class Runtime {
   private isFillAsked = false
 
   /** That estimate, read once in a context after its first answer, and when a page that shows it opens. It is local and costs nothing. */
-  async refreshFill(): Promise<void> {
+  refreshFill(): Promise<void> {
+    if (this.fillRead !== null) return this.fillRead
     this.compactReadAt = this.clock()
-    const usage = await this.host?.usageSummary().catch(() => null)
-    if (usage !== null && usage !== undefined) this.noteBreakdown(usage.context.breakdown)
+    const read = async (): Promise<void> => {
+      const usage = await this.host?.usageSummary().catch(() => null)
+      if (usage !== null && usage !== undefined) this.noteBreakdown(usage.context.breakdown)
+    }
+    this.fillRead = read().finally(() => (this.fillRead = null))
+    return this.fillRead
   }
+
+  /** That read while it is under way: one at a time, and a handoff that would rest on it waits for it. */
+  private fillRead: Promise<void> | null = null
 
   /** Claude Code's own word on the prompt cache, where it gives one: read only, beside the figures derived here. */
   private noteNativeCache(usage: unknown): void {
@@ -1965,7 +1973,7 @@ export class Runtime {
     }
     this.heldTraced = ''
     // Over the handoff point, as far as a reading that may be old says: Claude Code's compaction point is read again first.
-    if (this.autopilot.state === 'armed' && tokens >= (this.autopilot.threshold ?? Number.POSITIVE_INFINITY) && this.isCompactPointDue(tokens)) {
+    if (this.autopilot.state === 'armed' && tokens >= (this.autopilot.threshold ?? Number.POSITIVE_INFINITY) && (this.fillRead !== null || this.isCompactPointDue(tokens))) {
       const session = this.sessionId
       void this.refreshFill().then(() => {
         // The turn's own end looks again; another context has nothing to do with this size.
@@ -2312,6 +2320,9 @@ export class Runtime {
       case 'appendPending':
         // Mid-turn: it goes with the batch of tool results the crossing step asked for (app/notes.ts).
         this.tell('autopilot', prompts.pendingNotice({ tokens: effect.tokens, threshold: effect.threshold, window: effect.window }))
+        return
+      case 'dropPending':
+        this.notesBox.drop('autopilot')
         return
       case 'notify':
         if (this.settings.ui.toasts) host.toast(effect.text, effect.level === 'error' ? 8000 : 5000)
@@ -3211,7 +3222,8 @@ export class Runtime {
       void this.refreshFill()
       // What is offered, once in a context: the suggestions and Automatic rest on it. Skipped where nothing is suggested.
       if (this.settings.extensions.smart !== 'manual') void this.extensions.refresh()
-    } else if (tokens < (this.autopilot.threshold ?? 0) && this.isCompactPointDue(tokens)) {
+    } else if (this.autopilot.state === 'pending' || this.isCompactPointDue(tokens)) {
+      // Announced and not begun: looked at with each answer, for the point may move past it (seen live: one request later).
       void this.refreshFill()
     }
     this.showUsage()
@@ -3292,6 +3304,8 @@ export class Runtime {
     this.historian.add({ turns: 1 })
     if (input.reason === 'answer') this.planUsage = PlanUsage.noteAnswered(this.planUsage)
     await this.refreshUsage(false, input.reason === 'answer')
+    // The announced handoff begins with this turn's end: only if the point it crossed is still there.
+    if (this.autopilot.state === 'pending') await this.refreshFill()
     const host = this.host
     const now = host === null ? Date.now() : await this.engineNow()
     // A turn whose start this runtime never saw began before a reload of the plugin.

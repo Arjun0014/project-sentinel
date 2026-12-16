@@ -74,6 +74,48 @@ describe('Claude Code’s auto-compact point', () => {
     f.rt.stopTimers()
   })
 
+  test('a context that is large from its first answer: the point read with it decides, not the one from before', async () => {
+    const f = await session(367_000)
+    await f.rt.onTurnStart({ turnId: 'd', text: 'Go' })
+    // Claude Code raises the point with this very request.
+    f.point.at = 819_000
+    await f.step('d', 0, 410_000)
+    expect(f.rt.autopilot).toMatchObject({ state: 'armed', threshold: 700_000, isClamped: false })
+    expect(f.kept.toasts.filter(t => t.includes('handoff point'))).toEqual([])
+    f.rt.stopTimers()
+  })
+
+  test('raised only after the handoff was announced: what has not begun is called off, its note with it', async () => {
+    const f = await session(367_000)
+    await f.rt.onTurnStart({ turnId: 'e', text: 'Go' })
+    await f.step('e', 0, 410_000)
+    expect(f.rt.autopilot.state).toBe('pending')
+    f.point.at = 819_000
+    await f.step('e', 1, 412_000)
+    expect(f.rt.autopilot).toMatchObject({ state: 'armed', threshold: 700_000, triggeredTokens: null })
+    expect(f.kept.toasts.at(-1)).toBe('The handoff point is 700k now, so this context carries on.')
+    // Passed for good: announced again, and begun when the turn ends.
+    await f.step('e', 2, 702_000)
+    expect(f.rt.autopilot.state).toBe('pending')
+    await f.rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'ok' })
+    await f.advance(1_000)
+    expect(f.kept.submitted.filter(t => t.includes('final handoff for this context window'))).toHaveLength(1)
+    f.rt.stopTimers()
+  })
+
+  test('raised with the turn’s last request: the announced handoff is called off at the turn’s end, and no prompt goes out', async () => {
+    const f = await session(367_000)
+    await f.rt.onTurnStart({ turnId: 'g', text: 'Go' })
+    await f.step('g', 0, 410_000)
+    expect(f.rt.autopilot.state).toBe('pending')
+    f.point.at = 819_000
+    await f.rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'ok' })
+    await f.advance(1_000)
+    expect(f.rt.autopilot).toMatchObject({ state: 'armed', threshold: 700_000 })
+    expect(f.kept.submitted).toEqual([])
+    f.rt.stopTimers()
+  })
+
   test('back to its usual size after a clear: the handoff comes before Claude Code would compact', async () => {
     const f = await session(819_000)
     expect(f.rt.autopilot).toMatchObject({ threshold: 700_000, isClamped: false })
