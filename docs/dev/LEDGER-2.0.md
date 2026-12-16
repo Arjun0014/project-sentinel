@@ -35,13 +35,16 @@ publish or release without the owner's review. Each line here is done and tested
 | The real terminal: every section at 150 columns, the main ones at 80, 100 and 200, the wheel, clicks, pickers, the three bar sizes, Kit, an agent, a finding, the cache question, handoffs by hand and by itself | `.build/desk` (scripts below) | pictures in `docs/images`, the rest in `.build/desk/walk` |
 | The regression matrix | [REGRESSION-2.0.md](REGRESSION-2.0.md) | read against the tests |
 | The final report; going back to 1.8 | [REPORT-2.0.md](REPORT-2.0.md) | 1.8.0's own code run over a store 2.0 wrote |
+| Desktop's own look, as a pilot: the frame, Dashboard, Run → Operations (branch `sentinel-2.0-desktop`) | `ui/desk/*`; facts shared through `ui/pane/dashboard.tsx`, `operations.tsx` | `glass.test.ts`; the preview in both themes; every page on the other surfaces the same before and after. **Not seen in the app** |
+| The Desktop side without the app | `tools/desktop-wire` | a real CLI 2.1.348 attached to as the app attaches; a real wheel in a real Chromium |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Not done
 
-- **The Desktop design is not approved.** D-1 was answered on 16 December: the owner looked at 2.0 in the app. Structure and
-  functions are good; the look is to be made anew, with a pilot of Dashboard and Run → Operations first. Their words, what is known
-  and the order of work: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md). Nothing of it is built.
+- **The Desktop design is not approved.** The owner looked at 2.0 in the app on 16 December (D-1). A pilot of the new look is built and
+  waits to be drawn by the app and looked at by the owner. Their words, what is built, what is left:
+  [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
+- **On Desktop the panel never scrolls to a card it was opened at** (a chip, `/cr agents`): the key is not one the app lists.
 - **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
   build in a worktree of its own.
 - Seen in the app through their screenshots: every section draws, the section column's active row is a hard-edged block (no rounded
@@ -62,7 +65,8 @@ publish or release without the owner's review. Each line here is done and tested
 Reference files kept for development (git-ignored, `.build/dev2`): `docs` (the public mod declarations, the engine
 interface read in full, the caching docs, the changelog), `evidence/store.json` (the plugin's store right after the
 incident), `patchlib.py` (exact-text patches), `probes` (scratch plugins that try engine calls, event patterns and, in `ui`, drawing props),
-`asar.py` and `slice.py` (search the Desktop app's bundle, print a stretch of one file; both only read),
+`asar.py` and `slice.py` (search the Desktop app's bundle, print a stretch of one file; both only read), `exegrep.py` (the same for
+Claude Code's own program: its words for each request are in it),
 `aitc` (AI Traffic Control at `bf619053`: licence, file tree, its rules in `rules/` and their samples in `fixtures/`),
 `secrelax.sh [relax]` then `seceval.cjs [pack or rule] [n]` (our Security rules over those samples; `relax` takes the placeholder
 check off, as most of their keys are alphabet runs), `floor.sh` (strict validation and every test on 2.1.289). `.build/types348`

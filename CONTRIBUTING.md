@@ -70,8 +70,9 @@ This page lists them and how to check your work.
 - **Presentation never changes behaviour.** Focus view and the status bar only draw.
 - **Hooks stay fast.** A hook has a 10-second own-time budget, so long work runs from timers.
   Don't block `session.end`.
-- **Same tree everywhere, through the design system.** Pages are built only from the components in
-  `hooks/ui/primitives.tsx`, which draw natively per surface. Decide capabilities by surface
+- **One set of facts, a look for each surface.** Pages are built only from the components in
+  `hooks/ui/primitives.tsx`, which draw natively per surface; on Claude Desktop, where `isGlass` says so, from those in
+  `hooks/ui/desk/parts.tsx`. What a page says and does is worked out once, for both. Decide capabilities by surface
   (`uiOf`), not by whether an element exists in the table. Never use the terminal's `Select`: its
   options cannot be picked or closed with the pointer. Read [docs/DESIGN.md](docs/DESIGN.md) first.
 - **Surface modules stand alone.** A `Client` surface module (Kit's `hooks/kit.client.tsx`) runs on
@@ -86,7 +87,9 @@ This page lists them and how to check your work.
   (read as a hook on a pattern: pass an object), no `get`/`set` accessors (use methods), no tests or
   system files in the plugin folder, and every `Client` named with a fixed path in its element.
   Gating hooks decide before `next(e)` or pass it on; nothing answers a permission check.
-- **Every SVG goes through `svgDoc` (`ui/theme.ts`)** or carries its root style: Desktop draws an
+- **The session's theme is the person's.** Nothing touches `$.theme` (`npm run source` refuses it), and a drawing in `ui/desk/ink.ts`
+  works its colors out from the text's, so it suits a light and a dark theme.
+- **Every other SVG goes through `svgDoc` (`ui/theme.ts`)** or carries its root style: Desktop draws an
   interactive SVG in a sandboxed frame, and without `color-scheme: light dark` the frame is
   painted with an opaque (white) canvas on a dark page.
 - **One clock per subsystem.** Cache figures are timed by `Runtime.clock()` (the fake host's clock
@@ -97,7 +100,8 @@ This page lists them and how to check your work.
 
 Tests live in the repository's `tests/` folder, written as if they sat beside `hooks/`
 (`import … from '../hooks/…'`), and run with `npm test`, which assembles `.build/mod` and runs
-`claude plugin test` on it:
+`claude plugin test` on it. The runner writes the version of that Claude Code into `tests/fixtures/engine.ts`: a test that says it
+runs on a newer one has nothing to look at on an older, which refuses such a drawing (`drawsGlass`).
 
 - **Pure logic:** settings, profiles, permissions classifier, guard heuristics, Autopilot reducer
   (and its recovery after a reload), context epochs, the handoff notes' verdict and the loop
@@ -159,6 +163,8 @@ Unit tests don't paint. Before a release:
   Claude Code's `/effort` and `/model` save your default for new sessions: pass `--model` instead,
   or put it back after a test. `/cr advisor <model>` runs Claude Code's `/advisor`, which saves
   `advisorModel` in your user settings: put that back too.
+- What only Desktop's side shows (a scroll, a press, a redraw) through [`tools/desktop-wire`](tools/desktop-wire/README.md): a
+  real Claude Code over the app's own requests, and its pane in a real Chromium, with no model.
 - Desktop first through [`tools/desktop-preview`](tools/desktop-preview/README.md): it renders
   the status bar's and the panel's `desktop` element trees as HTML with the CSS the app's own
   renderer gives them (units, row alignment, the picker), so layout and graphics are faithful; the

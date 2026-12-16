@@ -20,3 +20,6 @@ tools/desktop-preview/out/
 
 # The Kit benchmark's transpiled copy (tools/test/kitbench.mjs removes it when it ends)
 tools/test/kit.bench.mjs
+
+# Python leaves these beside the preview.
+__pycache__/

@@ -92,6 +92,8 @@ approves the pilot.
   that has an absolute child, so the content beside a layer holds an empty one (`raised`).
 - *The ink.* The app gives each `Svg` the text's color. Every color is worked out from it (`oklch(from currentColor …)`): the same drawing is
   night glass under light text and frosted glass under dark text. Text keeps theme keys. Nothing asks which theme is on.
+- *Quiet faces* (a button that is not the loud one, a pill, a hairline) need no layer: a `Box` with a see-through fill and border
+  (`face`, `flat`).
 - *Pressable things* are a plain `Button` around a `Box`, so the drawing is ours and the focus ring, the keyboard and the press are the app's.
   Such a `Button` may hold nothing absolute: its layer is beside it, under it.
 - *Information marks* open upward, inside their own card's width: what comes later in the tree paints over what came before, and the pane

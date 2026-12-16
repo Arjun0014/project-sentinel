@@ -9,7 +9,8 @@ published or released**; the manifests still say 1.8.0. Specification: [PROJECT_
 needs the owner:
 
 1. **The Desktop app.** The owner has now looked at it there: the structure and the functions are good, **the visual design is not
-   approved**, and the wheel still pulls back at times. The redesign and its order: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
+   approved**, and the wheel still pulls back at times. A pilot of a new look is built on the branch `sentinel-2.0-desktop` and
+   waits to be seen in the app: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
 2. **CI.** It has not run on this branch: it starts on a pull request, or by hand once the branch is pushed. macOS and Linux are
    therefore untested for 2.0.
 3. **A real model.** Every live session was answered by a stand-in for the API. What Anthropic's service does with the cache was
@@ -38,7 +39,7 @@ needs the owner:
 | 3.2 | Cache Change Guard | Done | T, C (asked at 248k, staged, applied at the clear) | |
 | 3.3 | Frontier Max without effort | Done | T, C | |
 | 4.1–4.3 | Eight sections, the design system, the Dashboard, the status bar in three sizes | Done | T, C (80 to 200 columns), P (dark and light) | D. Cards of one's own choice on the Dashboard were not built |
-| 4.4 | The wheel that pulls back on Desktop | **Partly** | The needless redraws are gone (T); the app's code was read | Not reproduced, so not proven fixed |
+| 4.4 | The wheel that pulls back on Desktop | **Partly** | The needless redraws are gone (T); the app's code was read; looked for with `tools/desktop-wire` against a real engine and a real wheel | Still seen by the owner, not reproduced, not fixed |
 | 5 | Context Intelligence, Activity | Done | T, C, P | Tokens per milestone are not shown: no figure there would be honest |
 | 6.1 | Skills: Auto, Light, Manual, Off, pins | Done | T, C on both versions | |
 | 6.2 | MCP servers and connectors | Partly, by decision | T, C | Hide and hold are built. Adding, signing in and removing stay Claude Code's `/mcp`; *always loaded* is not offered |

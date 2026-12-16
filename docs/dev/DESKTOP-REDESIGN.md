@@ -1,7 +1,8 @@
-# The Desktop redesign: the owner's decisions and what is known so far
+# The Desktop redesign: the owner's decisions, what is built, what is left
 
-D-1 was answered on 16 December 2026, after the owner looked at 2.0 in the Desktop app. **The visual design there is not
-approved.** The information architecture and the functionality are. Nothing of the redesign is built yet.
+D-1 was answered on 16 December 2026, after the owner looked at 2.0 in the Desktop app. **The visual design there was not
+approved**; the information architecture and the functionality were. A pilot of the new look (the frame, the Dashboard, Run → Operations)
+is built on the branch `sentinel-2.0-desktop`. **The owner has not seen it, and it has not been drawn by the app yet.**
 
 ## The owner's words
 
@@ -40,63 +41,53 @@ approved.** The information architecture and the functionality are. Nothing of t
 > I want a genuinely impressive Desktop experience worthy of Project Sentinel 2.0. Explore the actual limits of the platform and
 > demonstrate the strongest achievable design before we commit to applying it everywhere.
 
-## Before any edit: the owner's Desktop runs this folder
+Their original words on the scroll fault (specification, 4.4): *Intermittently, mouse-wheel scrolling in Claude Desktop Control Room moves
+back slowly or prevents scrolling down, including at the top/bottom; dragging the scrollbar temporarily resolves it.*
 
-The marketplace `control-room` in the owner's settings is this repository as a directory, and their Desktop showed the 2.0 panel (with
-`1.8.0` in About) while the installed copy in the plugin cache is still 1.8.0's code. So `plugins/project-sentinel` here is what their
-sessions load, over their real store. **Build in a separate worktree**, and bring over only what passed `npm run check`. Whether a save
-here reloads a session that is open was not tested.
+## The owner's Desktop runs the main checkout
 
-## What their screenshots show (39 of 16 December, 21:21 to 21:27)
+The marketplace `control-room` in the owner's settings is `C:\Web UI\Control Room Mod` as a directory, so `plugins/project-sentinel` there
+is what their sessions load, over their real store. This work is in a worktree, `.build/desktop`. Merging the branch into that checkout is
+what puts the pilot before the owner; do it only with both checks green. Whether a save there reloads an open session was not tested.
 
-- The expanded Dashboard leaves more than half of the page empty: one small card on the left, three cards on the right.
-- Every surface is the same grey on grey; sections differ only in the color of one word. The active row of the section column is a
-  hard-edged light block.
-- A sentence under nearly every row and a paragraph under nearly every card.
-- Fields are narrower than their placeholders (*Update the README with*, *a command, or words witl*).
-- A card with nothing in it is a line at the top of an empty page.
-- Server rows are four lines high, with two buttons each.
-- What works: the native controls, the two navigation levels when narrow, the bars in *What fills it*, the day charts.
+## What is built
 
-## The concept (`Sentinel_Desktop.html`, untracked, the owner's file)
+The rules are in [DESIGN.md](../DESIGN.md#desktop-sentinel-glass). The code is `hooks/ui/desk/`:
 
-A near-black blue ground with violet and blue light; a run hero with a wave of light, the run's state as a pill and one coral primary
-button among quiet ones; four tinted metric tiles (icon, name, one large figure, a few words, a slim bar with the handoff mark); then
-two cards of short rows. Guidance sits behind a small *i*. Colors by section: Dashboard `#ad9eff`, Run `#ff9c7c`, Context `#69ceff`,
-Agents `#ca97ff`, Runtime `#ffbc66`, Security `#64ebc0`, Extensions `#ff91c9`, Settings `#bdc9ea`. Operations: a large title, one
-full-width field with its button per card, the choice under it. The owner wants better than this.
+| File | Holds |
+| --- | --- |
+| `ink.ts` | Colors worked out from the text's, and every drawing as SVG source: ground, card glass, the run's light, dial, bars, milestones, switch, icons |
+| `elements.ts` | The element table as 2.1.337 takes it, typed (the declarations laid here are an older engine's) |
+| `parts.tsx` | `isGlass` (the gate), layers, cards, tiles, rows, buttons, notices, help behind a mark |
+| `shell.tsx` | The frame: ground, sign, sections beside or above the page, the views, the profile |
+| `dashboard.tsx`, `operations.tsx` | The two pilot pages |
 
-## What the declarations of 2.1.348 allow (read, **not yet seen on Desktop**)
+Their facts, words, choices and actions come from `ui/pane/dashboard.tsx` and `ui/pane/operations.tsx`, which the terminal draws from too.
+The other sections keep their plain cards on the new ground until the pilot is approved.
 
-Installed: Desktop 19.9903.1, engine 2.1.345.
+Checked: 60, 78, 90, 158 and 170 columns in the preview, dark, the Dashboard also light (78 and 158 are the owner's own widths); every page at
+36 to 260 columns by `tests/glass.test.ts`; every control of the plain pages is on the glass ones; every page on the terminal, VS Code and
+the phones drawn before and after, the same but for ids and clocks. **Not checked:** the app itself, the status bar beside it (not
+redesigned), a screen reader, how heavy it feels while scrolling (a page is 80 to 90 KB against about 30 before).
 
-| For | What there is | Limits |
-| --- | --- | --- |
-| Surfaces | `Box` `backgroundColor` with a raw color, rounded borders, `position: "absolute"` with offsets | No radius of its own; whether a color may carry alpha is still to be checked |
-| Glow | `Box` `blur`, 0 to 4 cells | Desktop only; at most 4 in a tree; holds only `Box`, `Text`, a still `Svg`; sharp without a GPU or with reduced transparency |
-| Gradients, light, icons, gauges | `Svg` (up to 131,072 characters), as an image | Width and height in CSS pixels, so a drawing behind a card must fit its place; `alt` is required |
-| Tooltips without a redraw | `hover: { display: "flex" }` on an absolute `Box` in a keyed `Box`, or under a `scope` | Not for the keyboard or a screen reader: help needs a way to open by a press too. Clipped by the pane |
-| Moving or recoloring on hover | `hover` `backgroundColor`, `borderColor`, offsets; on `Text` colors and weight | |
-| Type | `Text` `size` (caption to title), `weight`, `tabular`, `maxLines` | Five sizes; from 2.1.299 |
-| Pressable cards | A `Button` around a `Box` and an `Svg` | From 2.1.337; no absolute or blurred `Box` inside |
-| Motion | SMIL or CSS inside an `Svg`; a `Client` module with its own clock | `isInteractive` puts each drawing in a frame of its own: few, if any |
-| Real glass behind the panes | `$.theme.set({ backdrop: { scene, glass: { blur, tint, opacity } } })` | **It is the whole session's look, and one theme stands at a time.** Only as a setting the person turns on, off as it comes; `clear` removes another plugin's theme too |
+## What the platform allows (read in the app's renderer, 19.9903.1; probed on 2.1.289 and 2.1.348)
 
-Versions are in the changelog only for `size` and its like. For the rest: probe with `claude plugin test` on 2.1.289, 2.1.345 or later
-(`.build/dev2/probes`), then read how the app draws each (`.build/dev2/asar.py`, read only; the ledger names the file).
+- Colors may carry alpha (`#rrggbbaa`, `rgba()`). On 2.1.289 a `Button` with elements, `blur`, `maxLines`, named spacing, text sizes and
+  offsets with a fraction refuse the whole drawing; `rows` on `Input` is dropped. `maxLines` came in 2.1.326, such buttons in 2.1.337.
+- Widths in percent are whole numbers; the engine refuses `12.5%`.
+- An `Svg` is an image, given the text's color as `color`. With a layer it fills any card exactly (DESIGN.md says how).
+- Hover cards are lifted above everything, and opened by the keyboard too, only in the status bar's place, not in a pane.
+- `blur` was not needed: a filter inside an `Svg` does it. `$.theme` is not used, and `npm run source` refuses it.
 
-## The scroll fault
+## What is left, in order
 
-Still there with 2.0, so the needless redraws were not its cause, or not all of it. What the app's code shows is in
-[the ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only). To trace: the offset sent
-and the one answered, `bodyRows` and `contentRows`, our own calls to scroll (`onceDrawn` tries up to three times, `setTab` goes to the
-top), and what redraws while one scrolls. It is fixed only when it was reproduced in the app and then no longer happens.
-
-## Order
-
-1. A worktree. Probes of the table above, then the app's renderer.
-2. `docs/DESIGN.md`: two presentation systems over the same models; the decisions above as rules.
-3. Desktop tokens and primitives of its own; the terminal's drawing stays as it is, byte for byte where possible.
-4. Dashboard and Run → Operations, at 60, 90 and 170 columns, in the preview and then in the app.
-5. The scroll fault, on its own.
-6. The owner looks at the pilot **before** any other section changes.
+1. **A scroll to a card on Desktop never lands.** The engine knows only the keys the app lists, its buttons; `scrollPaneTo(cardKey(…))` is
+   refused three times over. A card's mark (`help-ops-queue` for `ops-queue`) is a button at its head: aim there when the glass is drawn.
+   The same for `callout-change`, which has no mark (its first button will do).
+2. **The app.** Merge, then look at both pages narrow and wide in a disposable chat, with computer control (ask for it), and scroll with a
+   real wheel: just opened from the status bar, after pressing a section, and while a turn runs.
+3. **The scroll fault.** [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only) has
+   what was read and measured. Next suspect: the app keeping a focused control in view after each redraw while the pane was opened with
+   `focus` (our `openPane(true)`). It is fixed only when it was reproduced and then no longer happens.
+4. **Show the owner the pilot**, with pictures from the app, before any other section changes.
+5. After their yes: the other sections, then the README's pictures.

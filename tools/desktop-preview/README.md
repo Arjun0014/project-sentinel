@@ -10,7 +10,7 @@ a failing check after the turn, away with the cache warm, with Kit) at 120, 96 a
 then every view of the panel's eight sections at 60 and 170 columns (the Dashboard and Analytics at 90 too), over a
 synthetic record (`tests/fixtures/history.ts`: no figure in it was measured), and prints each drawn element tree.
 `preview.py` renders those trees as HTML with the CSS Desktop's own renderer gives them (read from
-the app's bundle, Claude Desktop 2.26454):
+the app's bundle, Claude Desktop 19.9903.1), with its own sizes and colors for both themes (its stylesheet's, worked out in Chrome):
 
 - a `Box` is a flex box: `width`, `minWidth`, `columnGap` and horizontal margin and padding in
   `ch`, `height` in `lh`, `rowGap` and vertical margin and padding in half lines; a bordered box
@@ -31,6 +31,8 @@ python tools/desktop-preview/preview.py --state pane-context-analytics   # only 
 python tools/desktop-preview/preview.py --reuse --light                  # the last run's trees again, in the light theme
 ```
 
+`--columns 78` draws one width only; `--hover tile-cache` draws the `Box` with that key as if the pointer were on it.
+
 It writes `tools/desktop-preview/out/preview.html` (git-ignored). To capture it:
 
 ```bash
@@ -41,7 +43,7 @@ Add `--force-device-scale-factor=1.25` to see it at a fractional display scale, 
 drawing's smoothed edges can show seams (it found Kit's).
 
 Faithful: the layout (what shares a row, what grows, what is cut short, how items align), overflow
-at narrow widths, and the graphics themselves. Close guesses: Desktop's font, its design tokens
-(control height, radii, paddings) and its colors. It found the 1.2.0 white bar's cause (an
+at narrow widths, and the graphics themselves. Close guesses: what its controls
+look like beyond their size. It found the 1.2.0 white bar's cause (an
 interactive SVG with no width), checked the 1.3.0 grid at 512 to 960 pixels, and matched the app's
 own rendering of 1.3.0 (seen in the app); the real app still has the last word.
