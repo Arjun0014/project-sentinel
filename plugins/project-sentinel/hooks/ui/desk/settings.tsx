@@ -202,7 +202,7 @@ export function glassAbout(kit: Kit, pane: PaneShell): RenderElement {
             hue: 'steel',
             width: w,
             rows: r => [
-              row(r, { key: 'reset-words', label: 'Every setting back to how it came', subtitle: 'Your runs, their history and what was found stay.', control: { element: actions(r, 'about-actions', [{ key: 'reset', label: 'Reset all settings', kind: 'chosen', hue: 'red', size: 'small', onPress: r.actions.resetSettings }])!, width: 20 } }),
+              row(r, { key: 'reset-words', label: 'Every setting back to how it came', subtitle: 'Your own security rules, exceptions and packs go with them. Your saved profiles, the runs and their history stay.', control: { element: actions(r, 'about-actions', [{ key: 'reset', label: 'Reset all settings', kind: 'chosen', hue: 'red', size: 'small', onPress: r.actions.resetSettings }])!, width: 20 } }),
             ],
           }),
       ])}

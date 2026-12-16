@@ -164,7 +164,7 @@ function line(k: Kit, r: ExtensionRowView, input: ReturnType<ListInput['each']>)
           )}
         </Box>
       </Box>
-      {r.note === null || (said !== null && said.includes(r.note)) ? null : note(k, r.note, `ext-${r.id}-note`, r.state === 'failed' ? 'warn' : 'muted')}
+      {r.note === null || (said !== null && said.includes(r.note)) ? null : <Box paddingLeft={2.6}>{note(k, r.note, `ext-${r.id}-note`, r.state === 'failed' ? 'warn' : 'muted')}</Box>}
       {small.length < 2 ? null : <Box paddingLeft={2.6}>{buttons(k, small, `ext-${r.id}-extra`, true)}</Box>}
     </Box>,
   )

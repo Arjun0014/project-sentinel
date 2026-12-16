@@ -66,20 +66,85 @@ const weightOf = (path: string): number => {
 const CHANGES_SHOWN = 4
 
 
-export function profilesPage(kit: Kit, pane: PaneShell): RenderElement {
-  const { Input } = kit.ui
+/** The changes that tell most come first. */
+const ordered = (list: ReturnType<typeof diffSystems>): ReturnType<typeof diffSystems> =>
+  list
+    .map((c, i) => ({ c, i }))
+    .sort((a, b) => weightOf(a.c.path) - weightOf(b.c.path) || a.i - b.i)
+    .map(x => x.c)
+
+/** The profiles, the one that is applied, and what was changed since. */
+export function profileState(pane: PaneShell) {
   const s = pane.settings
   const profiles = listProfiles(s)
   const active = profiles.find(p => p.id === s.profile)
-  const ordered = (list: ReturnType<typeof diffSystems>) =>
-    list
-      .map((c, i) => ({ c, i }))
-      .sort((a, b) => weightOf(a.c.path) - weightOf(b.c.path) || a.i - b.i)
-      .map(x => x.c)
-  const changes = active === undefined ? [] : ordered(diffSystems(active.systems, systemsOf(s)))
-  const shown = pane.showAllChanges || changes.length <= CHANGES_SHOWN + 1 ? changes : changes.slice(0, CHANGES_SHOWN)
-  const previewed = profiles.find(p => p.id === pane.preview)
+  return { profiles, active, changes: active === undefined ? [] : ordered(diffSystems(active.systems, systemsOf(s))) }
+}
 
+/** What another profile would change, with the way to use it; null with none looked at. */
+export function previewCard(kit: Kit, pane: PaneShell): RenderElement | null {
+  const s = pane.settings
+  const { profiles } = profileState(pane)
+  const previewed = profiles.find(p => p.id === pane.preview)
+  if (previewed === undefined) return null
+  const diff = ordered(diffSystems(systemsOf(s), previewed.systems))
+  return card(kit, {
+    key: 'preview',
+    title: `${previewed.name} would change`,
+    aside: fmt.plural(diff.length, 'setting'),
+    rows: k => [
+      ...diff.slice(0, 16).map(c => row(k, { key: `preview-${c.path}`, label: c.label, value: `${c.from} ${G.chevron} ${c.to}` })),
+      diff.length > 16 ? note(k, `and ${diff.length - 16} more`, 'preview-more') : null,
+      diff.length === 0 ? emptyState(k, 'Nothing: every setting already reads so.', 'preview-none') : null,
+      buttons(
+        k,
+        [
+          { key: `apply-${previewed.id}`, label: `Use ${previewed.name}`, onPress: () => k.actions.applyProfile(previewed.id), isPrimary: true },
+          { key: 'preview-close', label: 'Not now', onPress: () => k.actions.previewProfile(null) },
+          { key: `delete-${previewed.id}`, label: 'Delete it', isDanger: true, onPress: () => k.actions.deleteProfile(previewed.id), isHidden: previewed.isBuiltin },
+        ],
+        'preview-actions',
+      ),
+    ],
+  })
+}
+
+/** What was changed since the profile was applied, the ways back and on; null while nothing was. */
+export function changesCard(kit: Kit, pane: PaneShell): RenderElement | null {
+  const { Input } = kit.ui
+  const { active, changes } = profileState(pane)
+  const shown = pane.showAllChanges || changes.length <= CHANGES_SHOWN + 1 ? changes : changes.slice(0, CHANGES_SHOWN)
+  if (changes.length === 0 || active === undefined) return null
+  return card(kit, {
+      key: 'changes',
+      title: `Changed from ${active.name}`,
+      aside: fmt.plural(changes.length, 'change'),
+      rows: k => [
+        ...shown.map(c => row(k, { key: `change-${c.path}`, label: c.label, value: `${c.from} ${G.chevron} ${c.to}` })),
+        shown.length < changes.length || pane.showAllChanges
+          ? row(k, {
+              key: 'changes-all',
+              label: pane.showAllChanges ? 'Every change is listed' : `${changes.length - shown.length} more`,
+              isDim: true,
+              control: link(k, { key: 'changes-all', label: pane.showAllChanges ? 'Show fewer' : `View all ${changes.length}`, onPress: kit.actions.toggleChanges }),
+            })
+          : null,
+        Input === undefined
+          ? null
+          : row(k, {
+              key: 'profile-save',
+              label: 'Keep as a profile',
+              // A native text field is far wider than its placeholder, so it moves under the label sooner.
+              control: { element: <Input key="profile-save" value="" placeholder="Type a name" submitLabel={isNative(k) ? 'Save' : 'save'} onSubmit={name => kit.actions.saveProfile(name)} />, width: isNative(k) ? 36 : 18 },
+            }),
+        buttons(k, [{ key: 'profile-revert', label: `Back to ${active.name}`, onPress: () => kit.actions.applyProfile(active.id) }], 'profile-actions'),
+      ],
+    })
+}
+
+export function profilesPage(kit: Kit, pane: PaneShell): RenderElement {
+  const s = pane.settings
+  const { profiles, changes } = profileState(pane)
   const listCard = (kit: Kit) =>
     card(kit, {
       key: 'profiles',
@@ -104,71 +169,20 @@ export function profilesPage(kit: Kit, pane: PaneShell): RenderElement {
       },
     })
 
-  const previewCard = (kit: Kit) => {
-    if (previewed === undefined) return null
-    const diff = ordered(diffSystems(systemsOf(s), previewed.systems))
-    return card(kit, {
-      key: 'preview',
-      title: `${previewed.name} would change`,
-      aside: fmt.plural(diff.length, 'setting'),
-      rows: k => [
-        ...diff.slice(0, 16).map(c => row(k, { key: `preview-${c.path}`, label: c.label, value: `${c.from} ${G.chevron} ${c.to}` })),
-        diff.length > 16 ? note(k, `and ${diff.length - 16} more`, 'preview-more') : null,
-        diff.length === 0 ? emptyState(k, 'Nothing: every setting already reads so.', 'preview-none') : null,
-        buttons(
-          k,
-          [
-            { key: `apply-${previewed.id}`, label: `Use ${previewed.name}`, onPress: () => k.actions.applyProfile(previewed.id), isPrimary: true },
-            { key: 'preview-close', label: 'Not now', onPress: () => k.actions.previewProfile(null) },
-            { key: `delete-${previewed.id}`, label: 'Delete it', onPress: () => k.actions.deleteProfile(previewed.id), isHidden: previewed.isBuiltin },
-          ],
-          'preview-actions',
-        ),
-      ],
-    })
-  }
-
-  const changesCard = (kit: Kit) => {
-    if (changes.length === 0 || active === undefined) return null
-    return card(kit, {
-        key: 'changes',
-        title: `Changed from ${active.name}`,
-        aside: fmt.plural(changes.length, 'change'),
-        rows: k => [
-          ...shown.map(c => row(k, { key: `change-${c.path}`, label: c.label, value: `${c.from} ${G.chevron} ${c.to}` })),
-          shown.length < changes.length || pane.showAllChanges
-            ? row(k, {
-                key: 'changes-all',
-                label: pane.showAllChanges ? 'Every change is listed' : `${changes.length - shown.length} more`,
-                isDim: true,
-                control: link(k, { key: 'changes-all', label: pane.showAllChanges ? 'Show fewer' : `View all ${changes.length}`, onPress: kit.actions.toggleChanges }),
-              })
-            : null,
-          Input === undefined
-            ? null
-            : row(k, {
-                key: 'profile-save',
-                label: 'Keep as a profile',
-                // A native text field is far wider than its placeholder, so it moves under the label sooner.
-                control: { element: <Input key="profile-save" value="" placeholder="Type a name" submitLabel={isNative(k) ? 'Save' : 'save'} onSubmit={name => kit.actions.saveProfile(name)} />, width: isNative(k) ? 36 : 18 },
-              }),
-          buttons(k, [{ key: 'profile-revert', label: `Back to ${active.name}`, onPress: () => kit.actions.applyProfile(active.id) }], 'profile-actions'),
-        ],
-      })
-  }
-
   return twoUp(
     kit,
     'profiles-page',
     k => [listCard(k)],
-    k => [previewCard(k), changesCard(k)],
+    k => [previewCard(k, pane), changesCard(k, pane)],
   )
 }
 
 // ---------------------------------------------------------------------------
 // Modules
 
-const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
+export const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
+
+export const ALWAYS_ON = 'Always on, because the rest depends on them: the run and its milestones, handoffs, the context’s size, the prompt cache’s figures, incidents.'
 
 /** Every optional part: what it does, what it costs while on, what stops when it is off. */
 export function modulesPage(kit: Kit, pane: PaneShell): RenderElement {
@@ -185,7 +199,7 @@ export function modulesPage(kit: Kit, pane: PaneShell): RenderElement {
     card(k, {
       key: 'modules',
       title: 'Modules',
-      footer: 'Always on, because the rest depends on them: the run and its milestones, handoffs, the context’s size, the prompt cache’s figures, incidents.',
+      footer: ALWAYS_ON,
       rows: r => list.map(m => moduleRow(r, m)),
     })
   if (!isTwoUp(kit)) return first(MODULES)(kit)
@@ -244,133 +258,154 @@ export function notificationsPage(kit: Kit, pane: PaneShell): RenderElement {
 // ---------------------------------------------------------------------------
 // Display
 
-const HUD_SIZE: Record<string, string> = {
+export const HUD_SIZE: Record<string, string> = {
   compact: 'What is happening and the context, on one line',
   standard: 'What is happening, over the readings',
   expanded: 'With the next milestone, the checks and what runs',
 }
 
-export function displayPage(kit: Kit, pane: PaneShell): RenderElement {
+/** The status bar's and the panel's settings, each a row. */
+export function displayRows(k: Kit, pane: PaneShell): { where: RenderElement; size: RenderElement | false; rest: RenderElement[] } {
   const s = pane.settings
+  const u = k.actions.update
+  return {
+    where: row(k, {
+      key: 'ui-hud',
+      label: 'Where it shows',
+      subtitle: s.ui.hud === 'off' ? '/cr still opens Control Room' : 'Live readings while you work',
+      control: picker(k, {
+        key: 'ui-hud',
+        value: s.ui.hud,
+        options: [
+          { value: 'band', label: 'Above prompt' },
+          { value: 'status', label: 'Status line' },
+          { value: 'both', label: 'Both' },
+          { value: 'off', label: 'Hidden' },
+        ],
+        onSelect: v => u(d => void (d.ui.hud = (['band', 'status', 'both', 'off'].includes(v) ? v : 'band') as typeof d.ui.hud)),
+      }),
+    }),
+    size:
+      s.ui.hud !== 'off' &&
+        s.ui.hud !== 'status' &&
+        row(k, {
+          key: 'ui-size',
+          label: 'Size',
+          subtitle: HUD_SIZE[s.ui.hudSize],
+          control: segmented(k, {
+            key: 'ui-size',
+            value: s.ui.hudSize,
+            options: [
+              { value: 'compact', label: 'One line' },
+              { value: 'standard', label: 'Standard' },
+              { value: 'expanded', label: 'Expanded' },
+            ],
+            onSelect: v => u(d => void (d.ui.hudSize = v === 'compact' ? 'compact' : v === 'expanded' ? 'expanded' : 'standard')),
+          }),
+        }),
+    rest: [
+      row(k, {
+        key: 'ui-load',
+        label: 'Live CPU and memory',
+        subtitle: `Machine-wide totals every ${s.resources.intervalSec} s`,
+        control: switchControl(k, { key: 'ui-load', isOn: s.ui.liveLoad, onPress: () => u(d => void (d.ui.liveLoad = !d.ui.liveLoad)) }),
+      }),
+      row(k, {
+        key: 'ui-toasts',
+        label: 'Toasts',
+        subtitle: 'Brief notes when something changes',
+        isGuide: true,
+        control: switchControl(k, { key: 'ui-toasts', isOn: s.ui.toasts, onPress: () => u(d => void (d.ui.toasts = !d.ui.toasts)) }),
+      }),
+      row(k, {
+        key: 'ui-companion',
+        label: 'Companion',
+        subtitle: s.ui.companion ? 'Kit shows what Claude is doing, and answers a click' : 'A small pixel creature on the status bar that shows what Claude is doing',
+        control: switchControl(k, { key: 'ui-companion', isOn: s.ui.companion, onPress: () => u(d => void (d.ui.companion = !d.ui.companion)) }),
+      }),
+      row(k, {
+        key: 'ui-motion',
+        label: 'Reduce motion',
+        subtitle: 'Still drawings instead of animation',
+        isGuide: true,
+        control: switchControl(k, { key: 'ui-motion', isOn: s.ui.reducedMotion, onPress: () => u(d => void (d.ui.reducedMotion = !d.ui.reducedMotion)) }),
+      }),
+      row(k, {
+        key: 'ui-open',
+        label: 'Open at start',
+        subtitle: k.surface === 'terminal' ? 'In terminals 144 columns or wider' : 'Open Control Room with each session',
+        control: switchControl(k, { key: 'ui-open', isOn: s.ui.openOnStart, onPress: () => u(d => void (d.ui.openOnStart = !d.ui.openOnStart)) }),
+      }),
+    ],
+  }
+}
+
+/** How tool calls show in the transcript. */
+export function transcriptCard(kit: Kit, pane: PaneShell): RenderElement {
+  const focus = pane.settings.focus
   const u = kit.actions.update
-  const focus = s.focus
+  return card(kit, {
+    key: 'transcript',
+    title: 'Transcript',
+    footer: 'Focus view changes what you see, never what Claude reads. Press ▸ on a row to open it.',
+    rows: k => [
+      row(k, {
+        key: 'act-focus',
+        label: 'Focus view',
+        subtitle: 'One quiet line per tool call',
+        isGuide: true,
+        control: switchControl(k, { key: 'act-focus', isOn: focus.enabled, onPress: kit.actions.toggleFocus }),
+      }),
+      focus.enabled &&
+        row(k, {
+          key: 'act-tools',
+          label: 'Tool calls',
+          control: segmented(k, {
+            key: 'act-tools',
+            value: focus.tools,
+            options: [
+              { value: 'compact', label: 'One line' },
+              { value: 'hidden', label: 'Hidden' },
+            ],
+            onSelect: v => u(d => void (d.focus.tools = v === 'hidden' ? 'hidden' : 'compact')),
+          }),
+        }),
+      focus.enabled && row(k, { key: 'act-results', label: 'Tool results', control: switchControl(k, { key: 'act-results', isOn: focus.results, onPress: () => u(d => void (d.focus.results = !d.focus.results)) }) }),
+      focus.enabled && row(k, { key: 'act-diffs', label: 'Inline file diffs', control: switchControl(k, { key: 'act-diffs', isOn: focus.diffs, onPress: () => u(d => void (d.focus.diffs = !d.focus.diffs)) }) }),
+      focus.enabled &&
+        row(k, {
+          key: 'act-spinner',
+          label: 'Activity line',
+          subtitle: 'A summary in the spinner while Claude works',
+          isGuide: true,
+          control: switchControl(k, { key: 'act-spinner', isOn: focus.spinner, onPress: () => u(d => void (d.focus.spinner = !d.focus.spinner)) }),
+        }),
+    ],
+  })
+}
+
+export function displayPage(kit: Kit, pane: PaneShell): RenderElement {
   const barCard = (kit: Kit) =>
     card(kit, {
       key: 'display',
       title: 'Status bar and panel',
-      rows: k => [
-        row(k, {
-          key: 'ui-hud',
-          label: 'Where it shows',
-          subtitle: s.ui.hud === 'off' ? '/cr still opens Control Room' : 'Live readings while you work',
-          control: picker(k, {
-            key: 'ui-hud',
-            value: s.ui.hud,
-            options: [
-              { value: 'band', label: 'Above prompt' },
-              { value: 'status', label: 'Status line' },
-              { value: 'both', label: 'Both' },
-              { value: 'off', label: 'Hidden' },
-            ],
-            onSelect: v => u(d => void (d.ui.hud = (['band', 'status', 'both', 'off'].includes(v) ? v : 'band') as typeof d.ui.hud)),
-          }),
-        }),
-        s.ui.hud !== 'off' &&
-          s.ui.hud !== 'status' &&
-          row(k, {
-            key: 'ui-size',
-            label: 'Size',
-            subtitle: HUD_SIZE[s.ui.hudSize],
-            control: segmented(k, {
-              key: 'ui-size',
-              value: s.ui.hudSize,
-              options: [
-                { value: 'compact', label: 'One line' },
-                { value: 'standard', label: 'Standard' },
-                { value: 'expanded', label: 'Expanded' },
-              ],
-              onSelect: v => u(d => void (d.ui.hudSize = v === 'compact' ? 'compact' : v === 'expanded' ? 'expanded' : 'standard')),
-            }),
-          }),
-        row(k, {
-          key: 'ui-load',
-          label: 'Live CPU and memory',
-          subtitle: `Machine-wide totals every ${s.resources.intervalSec} s`,
-          control: switchControl(k, { key: 'ui-load', isOn: s.ui.liveLoad, onPress: () => u(d => void (d.ui.liveLoad = !d.ui.liveLoad)) }),
-        }),
-        row(k, {
-          key: 'ui-toasts',
-          label: 'Toasts',
-          subtitle: 'Brief notes when something changes',
-          control: switchControl(k, { key: 'ui-toasts', isOn: s.ui.toasts, onPress: () => u(d => void (d.ui.toasts = !d.ui.toasts)) }),
-        }),
-        row(k, {
-          key: 'ui-companion',
-          label: 'Companion',
-          subtitle: s.ui.companion ? 'Kit shows what Claude is doing, and answers a click' : 'A small pixel creature on the status bar that shows what Claude is doing',
-          control: switchControl(k, { key: 'ui-companion', isOn: s.ui.companion, onPress: () => u(d => void (d.ui.companion = !d.ui.companion)) }),
-        }),
-        row(k, {
-          key: 'ui-motion',
-          label: 'Reduce motion',
-          subtitle: 'Still drawings instead of animation',
-          control: switchControl(k, { key: 'ui-motion', isOn: s.ui.reducedMotion, onPress: () => u(d => void (d.ui.reducedMotion = !d.ui.reducedMotion)) }),
-        }),
-        row(k, {
-          key: 'ui-open',
-          label: 'Open at start',
-          subtitle: kit.surface === 'terminal' ? 'In terminals 144 columns or wider' : 'Open Control Room with each session',
-          control: switchControl(k, { key: 'ui-open', isOn: s.ui.openOnStart, onPress: () => u(d => void (d.ui.openOnStart = !d.ui.openOnStart)) }),
-        }),
-      ],
-    })
-  const transcriptCard = (kit: Kit) =>
-    card(kit, {
-      key: 'transcript',
-      title: 'Transcript',
-      footer: 'Focus view changes what you see, never what Claude reads. Press ▸ on a row to open it.',
-      rows: k => [
-        row(k, {
-          key: 'act-focus',
-          label: 'Focus view',
-          subtitle: 'One quiet line per tool call',
-          control: switchControl(k, { key: 'act-focus', isOn: focus.enabled, onPress: kit.actions.toggleFocus }),
-        }),
-        focus.enabled &&
-          row(k, {
-            key: 'act-tools',
-            label: 'Tool calls',
-            control: segmented(k, {
-              key: 'act-tools',
-              value: focus.tools,
-              options: [
-                { value: 'compact', label: 'One line' },
-                { value: 'hidden', label: 'Hidden' },
-              ],
-              onSelect: v => u(d => void (d.focus.tools = v === 'hidden' ? 'hidden' : 'compact')),
-            }),
-          }),
-        focus.enabled && row(k, { key: 'act-results', label: 'Tool results', control: switchControl(k, { key: 'act-results', isOn: focus.results, onPress: () => u(d => void (d.focus.results = !d.focus.results)) }) }),
-        focus.enabled && row(k, { key: 'act-diffs', label: 'Inline file diffs', control: switchControl(k, { key: 'act-diffs', isOn: focus.diffs, onPress: () => u(d => void (d.focus.diffs = !d.focus.diffs)) }) }),
-        focus.enabled &&
-          row(k, {
-            key: 'act-spinner',
-            label: 'Activity line',
-            subtitle: 'A summary in the spinner while Claude works',
-            control: switchControl(k, { key: 'act-spinner', isOn: focus.spinner, onPress: () => u(d => void (d.focus.spinner = !d.focus.spinner)) }),
-          }),
-      ],
+      rows: k => {
+        const rows = displayRows(k, pane)
+        return [rows.where, rows.size, ...rows.rest]
+      },
     })
   return twoUp(
     kit,
     'display-page',
     k => [barCard(k)],
-    k => [transcriptCard(k)],
+    k => [transcriptCard(k, pane)],
   )
 }
 
 // ---------------------------------------------------------------------------
 // About
+
+export const ABOUT_PRIVACY = 'It keeps its settings and run history in Claude Code’s plugin store.'
 
 export function aboutPage(kit: Kit, pane: PaneShell): RenderElement {
   return card(kit, {
@@ -379,7 +414,7 @@ export function aboutPage(kit: Kit, pane: PaneShell): RenderElement {
       rows: k => [
         row(k, { key: 'about-version', label: 'Control Room', value: VERSION, valueTone: 'muted' }),
         row(k, { key: 'about-engine', label: 'Claude Code', value: pane.engine.version ?? 'unknown', valueTone: pane.engine.isSupported ? 'muted' : 'warn' }),
-        note(k, 'Runs on your machine only. No network requests, no telemetry. It keeps its settings and run history in Claude Code’s plugin store.', 'about-privacy'),
+        note(k, `Runs on your machine only. No network requests, no telemetry. ${ABOUT_PRIVACY}`, 'about-privacy'),
         buttons(k, [{ key: 'reset', label: 'Reset all settings', onPress: kit.actions.resetSettings }], 'about-actions'),
       ],
     })

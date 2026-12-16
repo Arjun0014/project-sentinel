@@ -23,6 +23,7 @@ import { isGlass, notice } from '../desk/parts'
 import { glassHandoffs, glassMission } from '../desk/run'
 import { glassActivity, glassLog, glassMachine, glassProcesses, glassServices } from '../desk/runtime'
 import { glassFindings, glassPermissions, glassScans, glassSecurity } from '../desk/security'
+import { glassAbout, glassDisplay, glassModules, glassProfiles } from '../desk/settings'
 import { glassPane } from '../desk/shell'
 import { activityPage, logPage } from './activity'
 import { agentAccessPage, agentPolicyPage } from './agentPolicy'
@@ -115,15 +116,15 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'settings/behavior':
       return behaviorPage(kit, pane, d.live)
     case 'settings/profiles':
-      return profilesPage(kit, pane)
+      return isGlass(kit) ? glassProfiles(kit, pane) : profilesPage(kit, pane)
     case 'settings/modules':
-      return modulesPage(kit, pane)
+      return isGlass(kit) ? glassModules(kit, pane) : modulesPage(kit, pane)
     case 'settings/notifications':
       return notificationsPage(kit, pane)
     case 'settings/display':
-      return displayPage(kit, pane)
+      return isGlass(kit) ? glassDisplay(kit, pane) : displayPage(kit, pane)
     case 'settings/about':
-      return aboutPage(kit, pane)
+      return isGlass(kit) ? glassAbout(kit, pane) : aboutPage(kit, pane)
     default:
       return d.glance === undefined ? note(kit, 'Loading…', 'page-loading') : isGlass(kit) ? glassDashboard(kit, pane, d.glance) : dashboardPage(kit, pane, d.glance)
   }

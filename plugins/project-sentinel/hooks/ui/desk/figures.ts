@@ -192,3 +192,16 @@ export const beacon = once((name: Icon, hue: Hue, isOn: boolean, size: number) =
       `<svg x="${n(size * 0.3)}" y="${n(size * 0.3)}" width="${n(size * 0.4)}" height="${n(size * 0.4)}" viewBox="0 0 24 24" fill="none" stroke="${ink(hue, isOn ? 1 : 0.6, isOn ? 1 : 0.65)}" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
   ),
 )
+
+/** The status bar at one of its sizes, drawn small: what each shows, for choosing. 132 by 54 pixels. */
+export const barSize = once((size: 'compact' | 'standard' | 'expanded', hue: Hue) => {
+  const words = (x: number, y: number, w: number, isBright: boolean): string => `<rect x="${x}" y="${y}" width="${w}" height="4" rx="2" fill="${isBright ? line(0.5, 0.65) : line(0.2, 0.28)}"/>`
+  const meter = (x: number, y: number, w: number, f: number): string => `<rect x="${x}" y="${y}" width="${w}" height="4" rx="2" fill="${line(0.1, 0.14)}"/><rect x="${x}" y="${y}" width="${n(w * f)}" height="4" rx="2" fill="${ink(hue)}"/>`
+  const cells = (y: number): string => [0, 1, 2, 3].map(i => words(10 + i * 29, y, 14, false) + meter(10 + i * 29, y + 7, 22, [0.7, 0.4, 0.55, 0.3][i]!)).join('')
+  const tall = size === 'compact' ? 18 : size === 'standard' ? 34 : 50
+  const body =
+    size === 'compact'
+      ? `<circle cx="12" cy="9" r="3" fill="${ink(hue)}"/>${words(20, 7, 46, true)}${meter(86, 7, 36, 0.45)}`
+      : `<circle cx="12" cy="9" r="3" fill="${ink(hue)}"/>${words(20, 7, 60, true)}${cells(18)}${size === 'expanded' ? `${words(10, 38, 40, false)}${words(58, 38, 30, false)}${words(96, 38, 24, false)}` : ''}`
+  return doc(132, 54, `<g transform="translate(0 ${(54 - tall) / 2})"><rect x=".5" y=".5" width="131" height="${tall - 1}" rx="7" fill="${shade(0.97, 0.13, 0.03, 0.8, 0.6)}" stroke="${ink(hue, 0.4, 0.45)}"/>${body}</g>`)
+})

@@ -98,7 +98,9 @@ const mount = <S extends 'desktop' | 'vscode' | 'mobile' | 'terminal'>($: Engine
 /** A drawn panel, as far as these tests press and read it. */
 type Pressed = { press: (target: { key: string }) => Promise<unknown> }
 
-const PILOT: readonly { tab: 'dashboard' | 'run'; view?: string }[] = [{ tab: 'dashboard' }, { tab: 'run', view: 'ops' }]
+/** Every view of every section. */
+const PAGES: readonly { tab: (typeof SECTIONS)[number]['id']; view?: string }[] = SECTIONS.flatMap(s => s.views.map(v => (s.views.length > 1 ? { tab: s.id, view: v.id } : { tab: s.id })))
+const named = (p: (typeof PAGES)[number]): string => `${p.tab}/${p.view ?? ''}`
 
 /** The tags of a drawing open and close in order, and every name it refers to is in it: else the app shows its alt text instead. */
 function svgFault(source: string): string | null {
@@ -142,7 +144,7 @@ describe('glass', () => {
     const w = scene(on, '2.1.336')
     await boot($, w)
     const ui = await mount($, 'desktop', 78)
-    for (const p of PILOT) {
+    for (const p of PAGES) {
       await go(ui, w, p.tab, p.view)
       const tree = await ui.drawn()
       expect(isGlass(tree)).toBe(false)
@@ -155,7 +157,7 @@ describe('glass', () => {
     await boot($, w)
     for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
       const ui = await mount($, surface, 78)
-      for (const p of PILOT) {
+      for (const p of PAGES) {
         await go(ui, w, p.tab, p.view)
         const tree = await ui.drawn()
         expect(isGlass(tree), surface).toBe(false)
@@ -167,21 +169,21 @@ describe('glass', () => {
     }
   }))
 
-  test('offers every control the plain look has, on a busy run and on a quiet one', { timeoutMs: 40_000 }, drawn(async ($, on) => {
+  test('offers every control the plain look has, on a busy run and on a quiet one', { timeoutMs: 120_000 }, drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE, s => void (s.autopilot.enabled = true))
-    const compare = async (where: string, then?: (ui: Pressed) => Promise<void>) => {
+    const compare = async (where: string) => {
       for (const columns of [60, 120]) {
         const keys: Record<string, string[]> = {}
         for (const surface of ['vscode', 'desktop'] as const) {
           const ui = await mount($, surface, columns)
-          for (const p of PILOT) {
+          for (const p of PAGES) {
             await go(ui, w, p.tab, p.view)
-            if (then !== undefined && p.tab === 'run') await then(ui)
-            keys[surface] = [...(keys[surface] ?? []), ...controls(await ui.drawn())]
+            keys[surface] = [...(keys[surface] ?? []), ...controls(await ui.drawn()).map(k => `${named(p)} ${k}`)]
           }
           await ui.unmount()
         }
-        const missing = keys.vscode!.filter(k => !keys.desktop!.includes(k))
+        // A choice of one from a pop-up may stand there as a lit group: its options are then the controls.
+        const missing = keys.vscode!.filter(k => !keys.desktop!.includes(k) && !keys.desktop!.some(d => d.startsWith(`${k}:`)))
         expect(missing, `${where}, ${columns} columns`).toEqual([])
       }
     }
@@ -269,10 +271,10 @@ describe('glass', () => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const pane = await mount($, 'desktop', 120)
-    for (const p of PILOT) {
+    for (const p of PAGES) {
       await go(pane, w, p.tab, p.view)
       const empty = all(await pane.drawn(), 'Button').filter(b => (b.children ?? []).length > 0 && textOf(b).trim() === '' && all(b, 'Svg').length === 0)
-      expect(empty.map(keyOf), p.tab).toEqual([])
+      expect(empty.map(keyOf), named(p)).toEqual([])
     }
     await pane.unmount()
   }))
@@ -281,17 +283,17 @@ describe('glass', () => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const pane = await mount($, 'desktop', 78)
-    for (const p of PILOT) {
+    for (const p of PAGES) {
       await go(pane, w, p.tab, p.view)
       const tree = await pane.drawn()
-      expect(sources(tree).length, p.tab).toBeLessThanOrEqual(50)
+      expect(sources(tree).length, named(p)).toBeLessThanOrEqual(50)
       // The sections' icons are one picture, but for the current one and those a count stands beside; a row's are one too.
       const nav = all(tree, 'Box').find(n => keyOf(n) === 'nav')!
       for (const b of all(nav, 'Button')) expect(all(b, 'Svg').length, keyOf(b)).toBe(keyOf(b) === `tab-${p.tab}` || String(b.props?.label).endsWith('to look at') ? 1 : 0)
       for (const row of all(tree, 'Box').filter(n => /^[qw]-.*-buttons$/.test(keyOf(n)))) expect(sources(row), keyOf(row)).toHaveLength(1)
       // What shows only on hover is drawn without any, but for the light over a tile.
       const hidden = all(tree, 'Box').filter(n => n.props?.display === 'none').flatMap(sources)
-      expect(new Set(hidden).size, p.tab).toBeLessThanOrEqual(4)
+      expect(new Set(hidden).size, named(p)).toBeLessThanOrEqual(4)
     }
     await pane.unmount()
   }))
@@ -308,7 +310,7 @@ describe('glass', () => {
     expect(said).toContain('1 of 3 milestones')
   }))
 
-  test('every page draws at every width, within what the app can show', { timeoutMs: 60_000 }, drawn(async ($, on) => {
+  test('every page draws at every width, within what the app can show', { timeoutMs: 180_000 }, drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const faults: string[] = []
@@ -316,9 +318,6 @@ describe('glass', () => {
       const ui = await mount($, 'desktop', columns)
       for (const s of SECTIONS)
         for (const v of s.views) {
-          // The pages that are still plain are drawn narrow and wide; the pilot's at every width.
-          const isPilot = s.id === 'dashboard' || (s.id === 'run' && v.id === 'ops')
-          if (!isPilot && columns !== 78 && columns !== 158) continue
           await go(ui, w, s.id, s.views.length > 1 ? v.id : undefined)
           const tree = await ui.drawn()
           const at = `${s.id}/${v.id} at ${columns}`

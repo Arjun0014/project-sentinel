@@ -76,6 +76,9 @@ export function behaviorPage(kit: Kit, pane: PaneShell, live: LiveModel | undefi
         key: 'answers',
         title: 'Answer style',
         aside: native === null ? undefined : 'Paused',
+        asideTone: 'warn',
+        // Why it is paused is never behind a mark.
+        isFooterShown: native !== null,
         footer:
           native !== null
             ? `Claude Code’s own output style, ${native}, is in use and takes precedence. Set it back to Default in Claude Code (/config) to use these.`
@@ -147,6 +150,7 @@ export function behaviorPage(kit: Kit, pane: PaneShell, live: LiveModel | undefi
               key: 'gu-turn',
               label: 'Times per turn',
               subtitle: 'At most this many nudges in one turn',
+              isGuide: true,
               control: stepper(k, {
                 key: 'gu-turn',
                 display: String(s.guard.maxPerTurn),
