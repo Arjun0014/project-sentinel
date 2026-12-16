@@ -369,7 +369,7 @@ draws without it.
 
 Overview reads in the order the eye needs it. What needs the person sits on top (a callout with
 its buttons), and once after a fresh install a short **Sentinel is on** card: Autopilot protecting
-the context at its point, Frontier Max at its effort, where Guardrails live, Activity's views, and
+the context at its point, Frontier Max's policy, where Guardrails live, Activity's views, and
 that Work carries across handoffs while Context starts over, each with a way there, until *Got
 it*. Then the run: its number and session, its whole cost and its objective, and in the terminal
 the Git branch with the uncommitted files (`main · 3 uncommitted · 2 ahead`; Desktop shows Git

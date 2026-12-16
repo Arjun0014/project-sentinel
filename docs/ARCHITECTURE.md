@@ -263,8 +263,7 @@ computed from settings + live state, in this order (higher wins):
    *whether*; applies under Frontier Max too.
 6. **Subagent Control** — hard spawn limits; Frontier Max and the Agent
    Model Policy cannot exceed them.
-7. **Frontier Max** — behaviour + the chosen effort where the model takes
-   one; never switches the main model.
+7. **Frontier Max** — behaviour only; never the model or the effort.
 8. **No-Lazy-Exit Guard** — subordinate to 3–6 and to its own loop limits.
 9. **Agent Model Policy** — subagents only, a model per kind of work, set at
    the spawn and only where nothing above refused it; never the main
@@ -608,10 +607,9 @@ Sentinel does next.
   card and the status bar the level.
 * **Frontier Max** — `prompt.compose` session section (stable text → one
   cache miss per toggle, none while *Keep policies stable* holds a warm
-  cache) with automatic `prompt.submit` context fallback;
-  `turn.step` effort (`frontier.effort`, Extra High on a fresh install) where
-  the step carries an effort (never invented for models without one); never
-  changes the model. Since 1.7.0 the switch no longer turns the lazy-exit guard
+  cache) with automatic `prompt.submit` context fallback. `turn.step` only
+  observes: every request goes on exactly as Claude Code made it (2.0 removed
+  the effort override). Since 1.7.0 the switch no longer turns the lazy-exit guard
   on (the Frontier Max profile still bundles both). Behavior's *This context*
   reads the policy ledger (`app/ledger.ts`): whether and how the section
   reached Claude, request by request.

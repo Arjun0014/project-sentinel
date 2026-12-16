@@ -19,6 +19,12 @@ publish or release without the owner's review. Each line here is done and tested
 
 `rebuild.ts`, `history.ts` and `incidents.ts` are **not connected to the Runtime**: nothing is recorded or shown yet.
 
+Reference files kept for development (git-ignored): `.build/dev2/docs` (the public mod declarations, the engine interface
+read in full, the caching docs, the changelog), `.build/dev2/evidence/store.json` (the plugin's store right after the
+incident), `.build/dev2/patchlib.py` (exact-text patch helper). gstack's `/browse` does not start on this machine: it
+cannot read the `.gstack` folder it makes, and each try adds a `.gstack/` line to `.gitignore` (undo it). The docs are
+served as Markdown: fetch `https://code.claude.com/docs/en/<page>.md` directly.
+
 ## Decided
 
 - Incidents are always kept. Extended analytics is a module the person can turn off. No timer of its own: writes ride

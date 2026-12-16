@@ -4,8 +4,8 @@ Project Sentinel keeps long Claude Code runs on track. It adds a calm status bar
 (what the run is doing, its milestones, how full the context is, the prompt cache, machine load
 and the plan's five-hour usage, as Claude Code reports it), the **Control Room** panel beside the
 conversation, and a set of switches: **Context Autopilot** hands a run over to a fresh context
-before the current one fills up (on for a new install, at 70%), **Frontier Max** asks Claude for
-its most thorough work at Extra High effort (on for a new install), **Cache Guardian** keeps the
+before the current one fills up (on for a new install, at 70%), **Frontier Max** asks Claude to
+investigate, finish and verify (on for a new install), **Cache Guardian** keeps the
 prompt cache in view (and, if you ask, warm while you are away), **permission categories** can ask
 before or refuse risky kinds of calls on top of Claude Code's own permissions (a new install leaves
 every call to Claude Code), **Operations** orchestrates the run over time (work you queue for
@@ -307,8 +307,8 @@ your session uses:
 
 A section of plain-language policies for the features you turned on (Frontier Max, answer styles,
 subagent limits, machine load, milestones), readable in the panel. It never hides instructions.
-Frontier Max (on for a new install, at Extra High) raises effort where the model has an effort
-setting, and never changes the model. Project Sentinel never sets the main conversation's model; the
+Frontier Max (on for a new install) is such a policy and nothing else. Project Sentinel never sets
+the model or the reasoning effort of a request: each one goes on as Claude Code made it. The
 Agent Model Policy (off by default) sets only a subagent's model, at its start.
 
 ### What it stores

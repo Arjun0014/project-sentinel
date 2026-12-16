@@ -37,8 +37,7 @@ Settings carried over from Control Room's store (below) win over a fresh install
 written moments earlier at the same first load: that install is not new, so no card shows.
 
 **Classic**, an install from before 1.7.0, differs from Normal in two places: Autopilot is off
-(`autopilot.enabled`), and Frontier Max is off with its effort at Maximum (`frontier.enabled`,
-`frontier.effort`). The permission defaults are the same in both: every category Default since 1.8
+(`autopilot.enabled`), and Frontier Max is off (`frontier.enabled`). The permission defaults are the same in both: every category Default since 1.8
 (see Permissions).
 
 **Coming from Control Room.** Before 1.4.0 the plugin was called Control Room, and Claude Code
@@ -65,7 +64,7 @@ In the panel: **Context**.
 | `thresholdPercent` | 10–95 | 70 | Percent of the live context window |
 | `thresholdTokens` | 10,000–10,000,000 | 700,000 | `/cr autopilot 700k` |
 | `continuation` | `clear` / `compact` / `manual` | `clear` | `clear` is preferred. `manual` writes the handoff and waits for **Start fresh context** (`/cr fresh`). |
-| `fallbackToCompact` | on / off | on | Compact only if `/clear` is refused |
+| `fallbackToCompact` | on / off | off (on before 2.0) | If `/clear` is refused, compact instead. Off, the context is kept and the handoff waits for you. An install on a stock profile is moved to off once, and told; a profile you saved keeps what you saved. |
 | `autoContinue` | on / off | on | Submit the continuation prompt automatically in the fresh context |
 | `handoffFile` | a relative path inside the project | `NEXT_SESSION_PROMPT.md` | Paths that would leave the project are rejected |
 | `waitMinutes` | 0–240 | 20 | How long a written handoff waits for finite background work (tests, builds, renders, agents) before it goes on and leaves that work running for the fresh context (0: never waits). Servers and watchers are never waited for. Context → Autopilot → *Wait for background work*. `/cr handoff wait [30m]` gives a waiting handoff longer once. |
@@ -93,13 +92,13 @@ In the panel: **Behavior**.
 | Setting | Values | Default | Notes |
 | --- | --- | --- | --- |
 | `enabled` | on / off | on (Classic: off) | `/cr frontier on\|off`. Since 1.7.0 it no longer turns the lazy-exit guard on; the Frontier Max profile still sets both. |
-| `effort` | `max` / `xhigh` / `high` / `keep` | `xhigh`, *Extra High* (Classic: `max`) | Sent only to models that take an effort setting. `keep` leaves the session's effort alone and applies only the policy. |
-| `subagentEffort` | on / off | off | Also raise subagents' effort (costs more) |
+
+Since 2.0 it has no effort setting: the reasoning effort is the one you choose in Claude Code (`/effort`). The `effort` and
+`subagentEffort` an older store holds are dropped at its first load.
 
 Frontier Max adds Project Sentinel's strongest engineering policy (finish the work, verify it,
-report what was and was not verified) to Claude's system prompt, and asks for the chosen effort on
-each request where the model has an effort setting. It never changes the model. Behavior → *This
-context* shows whether and how it reached Claude: in the system prompt, as a note while a warm cache
+report what was and was not verified) to Claude's system prompt. It never changes the model or the
+effort. Behavior → *This context* shows whether and how it reached Claude: in the system prompt, as a note while a warm cache
 holds the earlier prompt, or with a prompt where the system prompt's hook is not reached.
 
 ### Release check (`qa`)
@@ -456,4 +455,4 @@ the [README](../README.md#profiles). Custom profiles are saved from
 Setup with a name. Saving a name again replaces that profile, and custom profiles can be
 deleted there. `profile` records which profile was applied last. When the current settings differ from it, the
 panel reads "Normal · edited" and Setup lists each change in the panel's own words
-(`Effort  Maximum › High`), with *Back to Normal* and *Keep as a profile*.
+(`Hand off at  70% › 80%`), with *Back to Normal* and *Keep as a profile*.

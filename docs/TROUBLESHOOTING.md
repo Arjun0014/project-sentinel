@@ -386,10 +386,9 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
 
 ## Frontier Max
 
-- **Claude Code's effort indicator says `medium`**: it shows the session's own setting (`/effort`).
-  Frontier Max sets the effort of each request as it goes out, so the indicator does not change.
-  Behavior → Frontier Max → *This context* says the effort sent, and `/cr diagnostics` lists it
-  request by request (seen live: `xhigh` on every request while the indicator read `medium`).
+- **The effort is lower than it was before 2.0**: Frontier Max used to set the effort of each request
+  as it went out. It no longer does: the effort is the one you choose in Claude Code (`/effort`), and
+  its indicator says what is sent.
 - **Is it really in force?** *This context* says how it reached Claude: in the system prompt, as a
   note beside a held system prompt (turned on while the cache was warm), or with the prompt where the
   system prompt's hook is not reached. It is there from the first request of a session, after a

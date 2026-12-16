@@ -6,6 +6,26 @@ format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ver
 `plugins/project-sentinel/.claude-plugin/plugin.json` and in `.claude-plugin/marketplace.json` must
 match. `claude plugin tag plugins/project-sentinel` checks this when tagging a release.
 
+## [Unreleased]
+
+Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what is not: docs/dev/LEDGER-2.0.md.
+
+### Changed
+
+- **Frontier Max is its engineering policy, nothing else.** Its effort setting, the subagents' effort switch and the
+  effort it put on each request are gone, from the settings and from every profile. Requests go at the effort chosen in
+  Claude Code (`/effort`). An install that had an effort set is told once.
+- **A handoff never compacts by itself.** When the fresh context cannot be started, Autopilot keeps this one, with its run
+  and notes, and waits. *If clearing fails, compact* is off in the defaults and every stock profile; an install on a stock
+  profile is moved once and told, and a profile the person saved keeps what they saved.
+
+### Added (developers)
+
+- `core/migrations.ts`: settings from older versions are brought forward in one pure step.
+- `features/rebuild.ts`, `features/history.ts`, `features/incidents.ts`: the evidence behind a cache rebuild and the records
+  for Analytics & History. Tested, not yet wired to the Runtime.
+- `tools/replay/rebuilds.mjs`: runs the rebuild analysis over this machine's own transcripts (read only, no model call).
+
 ## [1.8.0] - 2026-11-16
 
 A second hardening pass for long runs across many contexts. One long context now means one main model and one stable prompt cache: Project Sentinel
