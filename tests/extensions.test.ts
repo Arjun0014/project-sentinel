@@ -10,6 +10,7 @@ import { projectKey } from '../hooks/features/history'
 import { BREAKDOWN, installed, worldWith } from './fixtures/extensions'
 import { fakeHost, flush } from './fixtures/fake-host'
 import { projectRecord } from './fixtures/history'
+import { drawsGlass } from './fixtures/engine'
 import { go } from './fixtures/pane'
 import { SESSION } from './fixtures/world'
 
@@ -512,26 +513,13 @@ const isNode = (v: unknown): v is Node => typeof v === 'object' && v !== null &&
 const textOf = (v: unknown): string => (typeof v === 'string' ? v : isNode(v) ? (v.type === 'Button' ? `[${String(v.props?.label ?? '')}]` : (v.children ?? []).map(textOf).join('')) : '')
 const paneProps = (bodyColumns: number) => ({ title: 'Control Room', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows: 80 }, view: {} })
 
-/**
- * Whether the Claude Code running the tests draws what a newer one is drawn: the pages below say they run on a newer version,
- * and the oldest one refuses a property it does not know.
- */
-async function drawsNewer($: Engine): Promise<boolean> {
-  try {
-    await (await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(120) })).unmount?.()
-    return true
-  } catch (error) {
-    if (String(error).includes('is not allowed')) return false
-    throw error
-  }
-}
-
 describe('the pages', () => {
   test('the six pages and Agents → Access, in the terminal and on Desktop; a choice made on one shows on it', { timeoutMs: 40_000 }, async ($, on) => {
     const w = worldWith(on, { tokens: 100_000, now: Date.now(), settings: defaultSettings() })
     await $.session.start(SESSION)
     await w.clock.advance(400)
-    if (!(await drawsNewer($))) return
+    // On an older engine the newer one's pages cannot be drawn (tests/fixtures/engine.ts).
+    if (!drawsGlass) return
     for (const surface of ['terminal', 'desktop'] as const) {
       for (const columns of [60, 150]) {
         const where = `${surface} ${columns}`
@@ -580,7 +568,8 @@ describe('the pages', () => {
     const w = worldWith(on, { version: '2.1.310', tokens: 100_000, now: Date.now(), settings: defaultSettings() })
     await $.session.start(SESSION)
     await w.clock.advance(400)
-    if (!(await drawsNewer($))) return
+    // On an older engine the newer one's pages cannot be drawn (tests/fixtures/engine.ts).
+    if (!drawsGlass) return
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(120) })
     for (const [view, expected] of [['servers', 'Hiding a server’s tools needs Claude Code 2.1.331 or newer'], ['tools', 'Hiding a tool needs Claude Code 2.1.331'], ['packs', 'a pack covers skills alone']] as const) {
       await go(ui, w, 'extensions', view)

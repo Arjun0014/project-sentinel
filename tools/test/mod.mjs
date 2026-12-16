@@ -15,7 +15,7 @@
 // The plugin folder is the one the marketplace names (`.claude-plugin/marketplace.json`).
 
 import { spawnSync } from 'node:child_process'
-import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -61,6 +61,16 @@ function run(command, args) {
   return result.status ?? 1
 }
 
+/** Tells the assembled tests which Claude Code they run on (tests/fixtures/engine.ts). */
+function nameEngine(mod) {
+  const said = spawnSync('claude', ['--version'], { encoding: 'utf8', shell: process.platform === 'win32' })
+  const version = /\d+\.\d+\.\d+/.exec(said.stdout ?? '')?.[0]
+  if (version === undefined) return mod
+  const file = join(mod, 'tests', 'fixtures', 'engine.ts')
+  writeFileSync(file, readFileSync(file, 'utf8').replace("ENGINE: string = ''", `ENGINE: string = '${version}'`))
+  return mod
+}
+
 const what = process.argv[2]
 if (what === 'assemble') {
   console.log(assemble())
@@ -72,7 +82,7 @@ if (what === 'assemble') {
   }
   process.exit(run(process.execPath, [join(REPO, 'node_modules', 'typescript', 'bin', 'tsc'), '-p', mod]))
 } else if (what === 'test') {
-  process.exit(run('claude', ['plugin', 'test', assemble(process.argv.slice(3))]))
+  process.exit(run('claude', ['plugin', 'test', nameEngine(assemble(process.argv.slice(3)))]))
 } else {
   console.error('usage: node tools/test/mod.mjs assemble | typecheck | test')
   process.exit(2)

@@ -9,6 +9,7 @@ import * as draw from '../hooks/ui/desk/ink'
 import { SECTIONS } from '../hooks/ui/nav'
 import { ABOUT } from '../hooks/ui/pane/operations'
 import { incidentList, projectRecord } from './fixtures/history'
+import { drawsGlass } from './fixtures/engine'
 import { go } from './fixtures/pane'
 import { SESSION, world } from './fixtures/world'
 
@@ -113,8 +114,15 @@ function svgFault(source: string): string | null {
   return null
 }
 
+/** A test that looks at a drawing: on an engine that refuses it there is nothing to look at (tests/fixtures/engine.ts). */
+const drawn =
+  (run: ($: Engine, on: On) => Promise<void>) =>
+  async ($: Engine, on: On): Promise<void> => {
+    if (drawsGlass) await run($, on)
+  }
+
 describe('glass', () => {
-  test('is drawn on Desktop from 2.1.337 on, every section in its own hue', async ($, on) => {
+  test('is drawn on Desktop from 2.1.337 on, every section in its own hue', drawn(async ($, on) => {
     const w = scene(on, '2.1.337')
     await boot($, w)
     const ui = await mount($, 'desktop', 78)
@@ -127,9 +135,9 @@ describe('glass', () => {
       grounds.add(sources(tree)[0] ?? '')
     }
     expect(grounds.size).toBe(SECTIONS.length)
-  })
+  }))
 
-  test('is not drawn by an older engine, which would refuse the whole panel: the plain look stands', async ($, on) => {
+  test('is not drawn by an older engine, which would refuse the whole panel: the plain look stands', drawn(async ($, on) => {
     const w = scene(on, '2.1.336')
     await boot($, w)
     const ui = await mount($, 'desktop', 78)
@@ -139,9 +147,9 @@ describe('glass', () => {
       expect(isGlass(tree)).toBe(false)
       expect(textOf(tree)).toContain('Control Room')
     }
-  })
+  }))
 
-  test('is Desktop’s alone: the terminal, VS Code and the phones keep theirs on the newest engine', async ($, on) => {
+  test('is Desktop’s alone: the terminal, VS Code and the phones keep theirs on the newest engine', drawn(async ($, on) => {
     const w = scene(on, '2.1.348')
     await boot($, w)
     for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
@@ -156,9 +164,9 @@ describe('glass', () => {
       }
       await ui.unmount()
     }
-  })
+  }))
 
-  test('offers every control the plain look has, on a busy run and on a quiet one', { timeoutMs: 40_000 }, async ($, on) => {
+  test('offers every control the plain look has, on a busy run and on a quiet one', { timeoutMs: 40_000 }, drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE, s => void (s.autopilot.enabled = true))
     const compare = async (where: string, then?: (ui: Pressed) => Promise<void>) => {
       for (const columns of [60, 120]) {
@@ -197,9 +205,9 @@ describe('glass', () => {
     await press(second, 'w-W-1-reschedule')
     await second.unmount()
     await compare('a watcher open')
-  })
+  }))
 
-  test('its controls do what they say: a press, a field, a choice', async ($, on) => {
+  test('its controls do what they say: a press, a field, a choice', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await boot($, w)
     const ui = await mount($, 'desktop', 120)
@@ -216,9 +224,9 @@ describe('glass', () => {
     await w.clock.advance(300)
     expect(await ui.find({ key: 'ops-watch-label' })).toBeUndefined()
     expect((await ui.find({ key: 'ops-watchers-on' }))?.props.label).toBe('Let watchers park the run: off')
-  })
+  }))
 
-  test('routine guidance waits behind a mark, on hover and by a press; what matters is in sight', async ($, on) => {
+  test('routine guidance waits behind a mark, on hover and by a press; what matters is in sight', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const ui = await mount($, 'desktop', 78)
@@ -240,9 +248,9 @@ describe('glass', () => {
     await ui.press({ key: 'help-ops-queue' })
     await w.clock.advance(300)
     expect(shown(await ui.drawn())).not.toContain(ABOUT.queue.slice(0, 40))
-  })
+  }))
 
-  test('an incident, its cost and its ways on are in sight on the Dashboard', async ($, on) => {
+  test('an incident, its cost and its ways on are in sight on the Dashboard', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const ui = await mount($, 'desktop', 78)
@@ -252,9 +260,9 @@ describe('glass', () => {
     expect(said).toContain('See the evidence')
     expect(said).toContain('Tests failing')
     expect(said).toContain('1 of 3 milestones')
-  })
+  }))
 
-  test('every page draws at every width, within what the app can show', { timeoutMs: 60_000 }, async ($, on) => {
+  test('every page draws at every width, within what the app can show', { timeoutMs: 60_000 }, drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const faults: string[] = []
@@ -304,7 +312,7 @@ describe('glass', () => {
       await ui.unmount()
     }
     expect(faults).toEqual([])
-  })
+  }))
 
   test('its colors come from the text’s: no drawing is for one theme alone', () => {
     const made = [draw.ground('sky'), draw.cardGlass('mint'), draw.heroArt('sky', 0.5), draw.dial(0.4, 0.8, '40%', '400k of 1M', 'normal', 176), draw.bar(0.5, 0.8, 'sky', 12), draw.milestones('done,now,open', false), draw.icon('run', 'coral', 18), draw.tipGlass(), draw.well()]
@@ -317,15 +325,15 @@ describe('glass', () => {
     for (const x of made) for (const m of x.matchAll(/<stop[^>]*stop-color="#fff"/g)) expect(x.slice(0, m.index)).toContain('id="')
   })
 
-  test('holds still with nothing under way, and under Reduce motion', async ($, on) => {
+  test('holds still with nothing under way, and under Reduce motion', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE, s => void (s.ui.reducedMotion = true))
     await busy($, w)
     const ui = await mount($, 'desktop', 120)
     await go(ui, w, 'dashboard')
     expect(sources(await ui.drawn()).some(x => x.includes('<animate'))).toBe(false)
-  })
+  }))
 
-  test('moves only where the run is: the milestone under way and its state’s light', async ($, on) => {
+  test('moves only where the run is: the milestone under way and its state’s light', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const ui = await mount($, 'desktop', 120)
@@ -336,9 +344,9 @@ describe('glass', () => {
     await $.turn.complete({ answer: 'done', durationMs: 4_000, isAborted: false, turnId: 't1', reason: 'answer' })
     await w.clock.advance(300)
     expect(sources(await ui.drawn()).some(x => x.includes('<animate'))).toBe(false)
-  })
+  }))
 
-  test('a short page’s ground fills the pane, and the minimized panel stays the plain glance', async ($, on) => {
+  test('a short page’s ground fills the pane, and the minimized panel stays the plain glance', drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await boot($, w)
     const ui = await mount($, 'desktop', 120, 41)
@@ -348,7 +356,7 @@ describe('glass', () => {
     const tree = await widget.drawn()
     expect(all(tree, 'Svg')).toEqual([])
     expect(textOf(tree)).toContain('Sentinel')
-  })
+  }))
 
   test('the figures of a dial and a bar survive what is not a figure', () => {
     for (const f of [0, 0.5, 1, 7, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
