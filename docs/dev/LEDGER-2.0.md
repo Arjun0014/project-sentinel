@@ -41,9 +41,8 @@ publish or release without the owner's review. Each line here is done and tested
 
 ## Not done
 
-- **The Desktop design is not approved.** The owner looked at 2.0 in the app on 16 December (D-1). A pilot of the new look is built and
-  waits to be drawn by the app and looked at by the owner. Their words, what is built, what is left:
-  [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
+- **The Desktop look is approved** (17 December, after the owner tried the pilot), and built for the frame, the Dashboard and Run → Operations.
+  Every other page is still plain cards. The plan for each, and the owner's words: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md).
 - **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
   build in a worktree of its own. A conversation keeps the version it was started with: on 17 December this one, open since the 16th at
   13:12, still ran 1.8.0 (its policy text names an effort, which 2.0 does not), while a newer one had written 2.0's entries to the store.

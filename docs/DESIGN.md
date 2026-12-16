@@ -62,8 +62,8 @@ action, word helper and control key, never their drawing: a change of looks on o
 
 Used on Claude Desktop from Claude Code 2.1.337 (`caps.card`). An older engine refuses a whole drawing for one prop it does not know, so
 below that version, in VS Code and on the phones the panel keeps the plain native look described further down. The pilot is the frame
-(header, sections, views), the Dashboard and Run → Operations; the other pages keep the plain cards, on the same ground, until the owner
-approves the pilot.
+(header, sections, views), the Dashboard and Run → Operations; the other pages keep the plain cards, on the same ground, until each
+is built (the owner approved the look on 17 December; the plan is in [DESKTOP-REDESIGN.md](dev/DESKTOP-REDESIGN.md)).
 
 **Rules**
 

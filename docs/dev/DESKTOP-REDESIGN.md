@@ -2,7 +2,7 @@
 
 D-1 was answered on 16 December 2026, after the owner looked at 2.0 in the Desktop app. **The visual design there was not
 approved**; the information architecture and the functionality were. A pilot of the new look (the frame, the Dashboard, Run → Operations)
-is built on the branch `sentinel-2.0-desktop`, merged into `sentinel-2.0` on 17 December for the owner to try. **Not approved yet.** The app's own
+is built on the branch `sentinel-2.0-desktop`, merged into `sentinel-2.0` on 17 December. **The owner approved its look the same day.** The app's own
 pane code has drawn it, in a lab; the app's window has not.
 
 ## The owner's words
@@ -87,14 +87,75 @@ the glass as first built, 45 ms now; the Dashboard 11, 30 and 27 ms. The scrolli
 - Hover cards are lifted above everything, and opened by the keyboard too, only in the status bar's place, not in a pane.
 - `blur` was not needed: a filter inside an `Svg` does it. `$.theme` is not used, and `npm run source` refuses it.
 
+## The owner approved the look (17 December)
+
+After trying the pilot in their app: *"the new Dashboard and Run → Operations look good, we can do the rest, decide for each how it should look
+and behave and implement that way, im still getting the scroll bug, we will try to fix that last. focus on the ui/ux"*. So: every other page
+in the glass, each with a design of its own, the decisions ours; **the wheel fault last** (it happens in the pilot too).
+
+## The plan for the rest (decided from reading every page; nothing of it is built yet)
+
+### 1. The shared parts learn the glass
+
+All 27 remaining views are made of `ui/primitives.tsx` and `ui/charts.tsx`. Give `Kit` an optional `glass` (its parts and the section's
+hue), set only in `glassPane` (`desk/shell.tsx`), and let each shared part begin with `if (kit.glass !== undefined) return kit.glass.card(kit, input)`.
+No import from `primitives` to `desk` is needed (types only), the terminal's, VS Code's and the phones' drawing is not touched, and every
+control keeps its key and its action. The glass forms go in a new `desk/shared.tsx`:
+
+| Part | In the glass |
+| --- | --- |
+| `card` | `panel` with an icon and a hue from one table by card key (the section's own where it names none). `footer` goes behind the information mark; `isFooterShown` keeps one in sight that says something is paused, costs or is lost (Answer style under a native output style). `asideTone` for a state worth a color |
+| rows in a card | neighbors of one kind are set together: settings rows with a hairline between them (`ruled`), list lines close together (tag them in a `WeakSet`, as `EMPTY_LINES` does) |
+| `row` | label, its line under it in `footnote`, the control at the right; a wide control under them, by the rule it has now |
+| `switchControl` | a switch made of two Boxes, no picture. Its accessible name must be the row's: let `Control` carry `labeled(label)` |
+| `segmented` | one rounded group of plain buttons, the chosen one lit in the section's hue (`face`), no picture |
+| `stepper` | `−  70%  +` in one rounded face, text glyphs, no picture |
+| `picker` | the app's own `Select`, as now; `link` as `more`; `withButton` and `buttons` as `action`. `isPrimary` is lit in the section's hue; coral stays for the one loud thing of a page. Add `isDanger` for Delete and Reset: a red tint |
+| `callout` | `notice`, same keys |
+| `listItem` | a mark in a small tinted circle: the glyph it has, in its tone's hue, as a Box and a Text. Never an icon picture: lists run to 60 lines |
+| `metrics` | small sunk tiles in equal columns: caption, figure (`heading`, tabular), a line under it |
+| `meterBar`, `gauge` | `draw.bar` where a limit is marked; a track and a fill of Boxes otherwise (whole percent) |
+| `workTrack`, `timelineStrip`, `columns` | `draw.milestones`, a rounded strip in the same colors as its legend, gradient columns with the handoff line |
+| `barList` | bars of Boxes, no pictures; `dayChart`, `growthChart`: one drawing each, gradient area or columns in `ink` colors |
+| `legend`, `diffSquares`, `dots` | text glyphs in color |
+| `opener`, `field`, `pair`, `note`, `emptyState`, `steps` | a turning chevron and the words; a quiet label column; `footnote` size; `calm`; numbered circles |
+| `twoUp` | `split` |
+
+### 2. Each page its own lead
+
+| Page | What leads it, and how it behaves |
+| --- | --- |
+| Run → Mission | The objective in `title` size over the milestone bar, state pill, *Next*. Under it the milestones as a path: a mark for each, joined by a line, the current one lit, its evidence or what it waits for under it; stale ones amber with *Accept files as they are*. Beside it: checks (state, history as dots, time), the quest level as a ring |
+| Run → Handoffs | Ready to resume as a pill (Ready, Not ready only while a fresh start is in play). The last handoff as two lists with their scores, *Left for* and *Picked up*. The run's contexts as columns with the handoff line; checkpoints as a path that opens in place |
+| Context → Now | The dial large, with the state's words, tokens, where it hands off and the actions it offers; the growth curve beside it. Then what fills it, the plan's windows, what is worth a look (amber, in sight) |
+| Context → Cache | A ring that runs out (`draw.ring`) with *Warm, lapses in 41 min*, cached tokens and the share read from it. *Keep warm* as a card of its own with its clocks; the two protections; the Cold Resume Guard; rebuilds, each with its cause. Drawing only: `features/cache.ts` and `app/cacheGuardian.ts` do not change |
+| Context → Autopilot | The same dial, smaller, then the handoff as three drawn stages (finish the step, write the notes, start fresh), the one under way lit, what holds it and the ways out. Settings beside it |
+| Context → Analytics | Scope and days as one bar at the top. Figures as tiles, incidents next, then the shape, causes, lists, our own cost, what is kept |
+| Agents → Now | Claude at the head, each agent a card hung under its parent: light, name, type, what it does now, its time, its own plan as a bar, Stop, Message, Details. None: said in the middle with a sign, with the way to Policy |
+| Agents → Policy, Access | Cards from the shared parts; Access picks the kind as a lit group, then switches |
+| Runtime → Activity | What needs a look first, the turn's strip with its legend, then the journal as a path by session; changes with their balance, a diff opens in place |
+| Runtime → Processes, Services | One card a thing: the address large, its port, whose it is, how sure, its actions. The output opens in place |
+| Runtime → Machine | Two dials (processor, memory) with their ceilings marked and their last minutes as a curve; the limit under them |
+| Runtime → Tool log | Search and filter in one bar, close lines, failures lit |
+| Security → Overview | The shield, large: on (mint) or off (steel), with the switch; open findings by weight as four tiles; then what happens to each kind, what it can see, this session |
+| Security → the rest | Findings with their weight as the mark's color, opened in place. Permissions in two columns of groups, the value's word in its tone; what Default means behind the mark. Rules, Exceptions, Scans from the shared parts |
+| Extensions → Overview | Four tiles (servers, skills, plugins, tokens in each request), what needs a look, suggestions with their two answers, what was used as bars |
+| Extensions → lists, Packs | One line a thing with its light, its facts, its choice, pin. Packs as a grid of cards, the one in use lit; *What changes* opens beside it |
+| Settings | Behavior, Notifications and Modules from the shared parts, each card its icon. Profiles as a grid to choose from, the one in use lit. Display with the three sizes of the status bar drawn small to pick from. About with the sign |
+| Status bar, minimized panel | Last of the looks: the same hues and dial, read `ui/hud.tsx` first. It is drawn often: no big layer, few pictures |
+
+### 3. What it must keep
+
+- Every control of the plain page is on the glass one (`tests/glass.test.ts` compares keys: widen its `PILOT` to every view), at every width from
+  36 to 260; under 50 pictures a page, also with 60 log lines and 40 skills; one loud button; a button never empty.
+- Build in this order: shared parts, then Run, Context, Agents, Runtime, Security, Extensions, Settings, the status bar. After each section
+  `bash .build/dev2/t.sh glass ui opsui` and a picture narrow, wide and light with `tools/desktop-wire/look.mjs`. Commit each.
+- Then both full checks, the pages of the other surfaces before and after (`gold.sh`, `goldcmp.py … nodesktop`), DESIGN.md, the changelog, the
+  README's pictures. Then merge fast-forward into `sentinel-2.0` so the owner can try it in a new chat, and tell them so.
+
 ## What is left, in order
 
-1. **The owner sees the pilot.** No session can be given control of the Claude app's window (refused for good, by design), so the look in the
-   app and the wheel there are the owner's to try. They were shown the pictures of 17 December and said yes to a merge: the pilot is in
-   `sentinel-2.0` in the main checkout since then, local only. The app's own Claude Code (2.1.345) reads the plugin from that folder
-   (`claude plugin list`), so a new conversation draws the pilot; one already open keeps the version it started with. Their verdict is what
-   is waited for. The merge is no approval of the look.
-2. **The scroll fault.** [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only) has all
-   that was tried. What is needed is `/cr diagnostics`, typed right after the wheel misbehaved, in that conversation. It is fixed only when
-   it was reproduced and then no longer happens.
-3. After their yes to the look: the other sections, then the README's pictures (`look.mjs` makes them).
+1. The plan above.
+2. **The scroll fault, last, as the owner asked.** They still see it with the pilot. [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only)
+   has all that was tried. Ask them then for *Panel scrolled* from `/cr diagnostics`, typed right after it happened in a chat that draws the pilot.
+   No session can be given control of the Claude app's window.
