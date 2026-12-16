@@ -444,6 +444,42 @@ describe('ui', () => {
     expect(saved(w).profile).toBe('low-resource')
   })
 
+  test('a change that would rewrite a large warm cache is asked about on top of the page, and waits there once staged', { timeoutMs: 30_000 }, async ($, on) => {
+    const settings = defaultSettings()
+    settings.cache.stablePolicies = false
+    const w = world(on, { tokens: 844_000, settings })
+    w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
+    on('turn.start', ($, e) => ({ turnId: e.turnId }))
+    on('turn.step', async function* ($, e) {
+      const usage = { input_tokens: 0, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 844_000, model: e.model }
+      return { turnId: e.turnId, index: e.index, answer: '', toolUses: [], stopReason: 'end_turn' as const, usage }
+    })
+    await boot($, w)
+    await $.turn.start({ text: 'go', turnId: 't1' })
+    for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-5-5', effort: 'high', messageCount: 2 })) void _
+    await w.clock.advance(300)
+    for (const surface of ['terminal', 'desktop'] as const) {
+      const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
+      await ui.press({ key: 'tab-behavior' })
+      await w.clock.advance(300)
+      await ui.press({ key: 'fr-on' })
+      await w.clock.advance(2000)
+      expect(saved(w).frontier.enabled, surface).toBe(true)
+      const asked = textOf(await ui.drawn())
+      expect(asked, surface).toContain('This change rewrites the prompt cache')
+      expect(asked, surface).toContain('844k cached tokens')
+      await ui.press({ key: 'change-later' })
+      await w.clock.advance(2000)
+      expect(saved(w).frontier.enabled, surface).toBe(true)
+      expect(textOf(await ui.drawn()), surface).toContain('WAITS FOR THE NEXT FRESH CONTEXT')
+      expect(w.store['settings.staged.v1'], surface).toBeDefined()
+      await ui.press({ key: 'staged-drop' })
+      await w.clock.advance(2000)
+      expect(w.store['settings.staged.v1'], surface).toBeUndefined()
+      await ui.unmount()
+    }
+  })
+
   test('mobile draws choices in place, as buttons', { timeoutMs: 30_000 }, async ($, on) => {
     const w = world(on)
     await boot($, w)
@@ -935,7 +971,7 @@ describe('ui', () => {
     const base: CacheView = {
       warmth: 'unknown', ttl: null, ttlSource: null, expiresAt: null, lastRequestAt: 1, cachedTokens: 345_000, requests: 3, hitRatio: 0.98, read: 1, written: 1, model: null,
       keepWarm: { isOn: false, nextAt: null, isProbe: false, reason: 'Off', refreshes: 0, lastAt: null, lastRead: null, lastHit: null, verified: 'unknown', maxIdleMinutes: 120, isRefreshing: false, error: null, main: 'none', pausedReason: null, log: [], timing: { phase: 'off', headline: 'Off', requestedMs: 7_200_000, effectiveMs: 7_200_000, capWhy: null, idleSince: null, idleForMs: null, stopsAt: null, leftMs: null, hold: null, nextRefreshAt: null, noRefreshWhy: 'Off', ttl: null, ttlSource: null, expiresAt: null, refreshes: 0, lastRefresh: null } },
-      misses: [], policies: { isStable: true, isHolding: false }, guardModelSwitch: true,
+      misses: [], policies: { isStable: true, isHolding: false }, guardModelSwitch: true, native: null,
     }
     // The status line says it may have lapsed; the line under it says only what the cache holds.
     expect(cacheState(base, 10).text).toContain('May have lapsed')

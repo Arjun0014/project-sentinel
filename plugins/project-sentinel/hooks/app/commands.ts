@@ -9,7 +9,7 @@ import type { CommandRunResult } from 'claude-code'
 import { ANSWER_STYLE_INFO, answerStyleLabel } from '../core/answers'
 import * as fmt from '../core/format'
 import { listProfiles } from '../core/profiles'
-import { AGENT_CATEGORIES, AGENT_MODEL_CHOICES, ANSWER_STYLES, type AgentCategory, type AgentModelChoice, type AnswerStyle, defaultSettings } from '../core/settings'
+import { AGENT_CATEGORIES, AGENT_MODEL_CHOICES, ANSWER_STYLES, type AgentCategory, type AgentModelChoice, type AnswerStyle, type Settings, defaultSettings } from '../core/settings'
 import { CATEGORY_LABEL, SUGGESTED } from '../features/agentModels'
 import { advisorLine } from '../features/advisor'
 import type { CacheView } from '../../types'
@@ -30,7 +30,8 @@ const HELP = [
   'Control Room  (/cr or /control-room)',
   '  /cr                       open or close Control Room',
   '  /cr status                everything at a glance',
-  '  /cr profile [name]        list profiles, or switch (normal, classic, frontier, low-resource, release-qa, yours)',
+  '  /cr profile [name]        list profiles, or switch (normal, guarded, classic, frontier, low-resource, release-qa, yours)',
+  '  /cr change [later|now|cancel]   a change that would rewrite a large warm cache: what waits, and your choice',
   '  /cr autopilot on|off|70%|700k',
   '  /cr handoff               hand off now, then continue in a fresh context',
   '  /cr handoff now           hand off without waiting for background work (it keeps running for the fresh context)',
@@ -61,6 +62,15 @@ const HELP = [
   '  /cr companion on|off      Kit, a small companion on the status bar · /cr motion on|off',
   '  /cr reset confirm         back to Normal (custom profiles are kept)',
 ].join('\n')
+
+/**
+ * A setting changed by a command, through the Cache Change Guard: `done` when it is in force, else what it waits for and
+ * the three ways on.
+ */
+function set(rt: Runtime, change: (draft: Settings) => Settings | void, done: () => string, what: string | null = null): { text: string } {
+  const outcome = rt.request(change, what)
+  return { text: outcome === 'applied' ? done() : rt.changes.words() }
+}
 
 const onOff = (word: string | undefined): boolean | null =>
   word === undefined ? null : ['on', 'true', 'yes', '1', 'enable', 'enabled'].includes(word) ? true : ['off', 'false', 'no', '0', 'disable', 'disabled'].includes(word) ? false : null
@@ -262,7 +272,18 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
         return { text: `Active: ${rt.profileLabel()}\n${list.join('\n')}` }
       }
       const name = words.slice(1).join(' ')
-      return rt.applyProfileById(name) ? { text: `Profile ${rt.profileLabel()} applied.` } : { text: `No profile named "${name}". Try /cr profile.` }
+      const outcome = rt.applyProfileById(name)
+      return { text: outcome === null ? `No profile named "${name}". Try /cr profile.` : outcome === 'applied' ? `Profile ${rt.profileLabel()} applied.` : rt.changes.words() }
+    }
+    // The Cache Change Guard: what waits, and the person's choice.
+    case 'change':
+    case 'changes':
+    case 'pending': {
+      if (a1 === undefined) return { text: rt.changes.words() }
+      if (a1 === 'later' || a1 === 'fresh') return { text: rt.changes.later() }
+      if (a1 === 'now') return { text: rt.changes.now() }
+      if (a1 === 'cancel' || a1 === 'drop') return { text: rt.changes.cancel() }
+      return { text: 'Usage: /cr change [later|now|cancel]' }
     }
     case 'autopilot':
     case 'auto': {
@@ -271,26 +292,24 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
       if (a1 === 'resume') return { text: rt.resumeAutopilot() }
       if (a1 === 'recheck') return { text: rt.recheckLoop() }
       const toggle = onOff(a1)
-      if (toggle !== null) {
-        rt.update(s => {
-          s.autopilot.enabled = toggle
-        })
-        return { text: `Autopilot ${toggle ? 'on' : 'off'}.` }
-      }
+      if (toggle !== null) return set(rt, s => void (s.autopilot.enabled = toggle), () => `Autopilot ${toggle ? 'on' : 'off'}.`)
       const m = a1 === undefined ? null : /^(\d+(?:\.\d+)?)(%|k|m)?$/.exec(a1)
       if (m === null) return { text: 'Usage: /cr autopilot on|off|70%|700k|pause|resume|recheck' }
       const n = Number(m[1])
-      rt.update(s => {
-        s.autopilot.enabled = true
-        if (m[2] === '%') {
-          s.autopilot.thresholdMode = 'percent'
-          s.autopilot.thresholdPercent = n
-        } else {
-          s.autopilot.thresholdMode = 'tokens'
-          s.autopilot.thresholdTokens = m[2] === 'k' ? n * 1000 : m[2] === 'm' ? n * 1_000_000 : n
-        }
-      })
-      return { text: `Autopilot on. Hands off at ${m[2] === '%' ? `${rt.settings.autopilot.thresholdPercent}%` : fmt.tokens(rt.settings.autopilot.thresholdTokens)}.` }
+      return set(
+        rt,
+        s => {
+          s.autopilot.enabled = true
+          if (m[2] === '%') {
+            s.autopilot.thresholdMode = 'percent'
+            s.autopilot.thresholdPercent = n
+          } else {
+            s.autopilot.thresholdMode = 'tokens'
+            s.autopilot.thresholdTokens = m[2] === 'k' ? n * 1000 : m[2] === 'm' ? n * 1_000_000 : n
+          }
+        },
+        () => `Autopilot on. Hands off at ${m[2] === '%' ? `${rt.settings.autopilot.thresholdPercent}%` : fmt.tokens(rt.settings.autopilot.thresholdTokens)}.`,
+      )
     }
     // Each says what really happened: a handoff begun, a fresh context started, or why not.
     case 'handoff': {
@@ -342,49 +361,54 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
     case 'focus': {
       const toggle = onOff(a1)
       if (toggle === null) return { text: `Usage: /cr ${verb} on|off` }
-      rt.update(s => {
-        if (verb === 'frontier') s.frontier.enabled = toggle
-        if (verb === 'guard') s.guard.enabled = toggle
-        if (verb === 'qa') s.qa.enabled = toggle
-        if (verb === 'focus') s.focus.enabled = toggle
-      })
       const name = { frontier: 'Frontier Max', guard: 'Lazy-exit guard', qa: 'Release check', focus: 'Focus view' }[verb]
-      return { text: `${name} ${toggle ? 'on' : 'off'}.` }
+      return set(
+        rt,
+        s => {
+          if (verb === 'frontier') s.frontier.enabled = toggle
+          if (verb === 'guard') s.guard.enabled = toggle
+          if (verb === 'qa') s.qa.enabled = toggle
+          if (verb === 'focus') s.focus.enabled = toggle
+        },
+        () => `${name} ${toggle ? 'on' : 'off'}.`,
+      )
     }
     case 'resources':
     case 'res': {
       if (a1 === undefined) return { text: 'Usage: /cr resources off|low|medium|high|<cpu>/<ram>' }
       const custom = /^(\d{2,3})\/(\d{2,3})$/.exec(a1)
-      if (['off', 'low', 'medium', 'high'].includes(a1)) {
-        rt.update(s => {
-          s.resources.level = a1 as 'off' | 'low' | 'medium' | 'high'
-        })
-      } else if (custom !== null) {
-        rt.update(s => {
-          s.resources.level = 'custom'
-          s.resources.cpu = Number(custom[1])
-          s.resources.ram = Number(custom[2])
-        })
-      } else return { text: 'Usage: /cr resources off|low|medium|high|<cpu>/<ram>' }
-      const r = rt.settings.resources
-      if (r.level === 'off') return { text: 'Machine load limit off. Readings only.' }
-      const ceilings = rt.effective().resources.ceilings
-      return { text: `Machine load ${r.level.charAt(0).toUpperCase()}${r.level.slice(1)}: ceilings at CPU ${ceilings?.cpu ?? r.cpu}% · RAM ${ceilings?.ram ?? r.ram}%. Claude was told.` }
+      if (!['off', 'low', 'medium', 'high'].includes(a1) && custom === null) return { text: 'Usage: /cr resources off|low|medium|high|<cpu>/<ram>' }
+      return set(
+        rt,
+        s => {
+          if (custom === null) s.resources.level = a1 as 'off' | 'low' | 'medium' | 'high'
+          else s.resources = { ...s.resources, level: 'custom', cpu: Number(custom[1]), ram: Number(custom[2]) }
+        },
+        () => {
+          const r = rt.settings.resources
+          if (r.level === 'off') return 'Machine load limit off. Readings only.'
+          const ceilings = rt.effective().resources.ceilings
+          return `Machine load ${r.level.charAt(0).toUpperCase()}${r.level.slice(1)}: ceilings at CPU ${ceilings?.cpu ?? r.cpu}% · RAM ${ceilings?.ram ?? r.ram}%. Claude was told.`
+        },
+      )
     }
     case 'agents':
     case 'subagents': {
       if (a1 === undefined) return { text: 'Usage: /cr agents unlimited|off|ask|<n>' }
       const n = Number(a1)
-      rt.update(s => {
-        if (a1 === 'unlimited' || a1 === 'unrestricted') s.subagents.mode = 'unrestricted'
-        else if (a1 === 'off' || a1 === 'block' || a1 === 'none') s.subagents.mode = 'block'
-        else if (a1 === 'ask') s.subagents.mode = 'ask'
-        else if (Number.isInteger(n) && n > 0) {
-          s.subagents.mode = 'limit'
-          s.subagents.limit = n
-        }
-      })
-      return { text: `Subagents: ${rt.subagentLabel()}.` }
+      return set(
+        rt,
+        s => {
+          if (a1 === 'unlimited' || a1 === 'unrestricted') s.subagents.mode = 'unrestricted'
+          else if (a1 === 'off' || a1 === 'block' || a1 === 'none') s.subagents.mode = 'block'
+          else if (a1 === 'ask') s.subagents.mode = 'ask'
+          else if (Number.isInteger(n) && n > 0) {
+            s.subagents.mode = 'limit'
+            s.subagents.limit = n
+          }
+        },
+        () => `Subagents: ${rt.subagentLabel()}.`,
+      )
     }
     case 'router':
       return {
@@ -418,11 +442,8 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
         const list = ANSWER_STYLES.map(s => `  ${s.padEnd(10)} ${ANSWER_STYLE_INFO[s].label}: ${ANSWER_STYLE_INFO[s].hint}`)
         return { text: `Answer style: ${answerStyleLabel(rt.settings.answers.style)}\n${list.join('\n')}\nUsage: /cr style ${ANSWER_STYLES.join('|')}` }
       }
-      rt.update(s => {
-        s.answers.style = style
-      })
       const native = rt.nativeOutputStyle === null ? '' : ` Claude Code's own output style, ${rt.nativeOutputStyle}, is in use and takes precedence until you set it back to Default.`
-      return { text: `Answer style ${answerStyleLabel(style)}.${native}` }
+      return set(rt, s => void (s.answers.style = style), () => `Answer style ${answerStyleLabel(style)}.${native}`)
     }
     case 'cache': {
       if (a1 === undefined) return { text: cacheText(rt) }
@@ -437,13 +458,16 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
       const toggle = onOff(a2 ?? (onOff(a1) !== null ? a1 : undefined))
       const what = onOff(a1) !== null ? 'keep' : a1
       if (toggle === null || !['keep', 'warm', 'keepwarm', 'stable', 'policies', 'guard', 'switch'].includes(what)) return { text: usage }
-      rt.update(s => {
-        if (what === 'keep' || what === 'warm' || what === 'keepwarm') s.cache.keepWarm = toggle
-        if (what === 'stable' || what === 'policies') s.cache.stablePolicies = toggle
-        if (what === 'guard' || what === 'switch') s.cache.guardModelSwitch = toggle
-      })
       const name = what === 'stable' || what === 'policies' ? 'Keep policies stable' : what === 'guard' || what === 'switch' ? 'Ask before a model switch' : 'Keep warm'
-      return { text: `${name} ${toggle ? 'on' : 'off'}.${name === 'Keep warm' && toggle ? ` It refreshes the cache before it lapses while you are away, for up to ${fmt.minutes(rt.settings.cache.maxIdleMinutes)}, and checks that it worked.` : ''}` }
+      return set(
+        rt,
+        s => {
+          if (what === 'keep' || what === 'warm' || what === 'keepwarm') s.cache.keepWarm = toggle
+          if (what === 'stable' || what === 'policies') s.cache.stablePolicies = toggle
+          if (what === 'guard' || what === 'switch') s.cache.guardModelSwitch = toggle
+        },
+        () => `${name} ${toggle ? 'on' : 'off'}.${name === 'Keep warm' && toggle ? ` It refreshes the cache before it lapses while you are away, for up to ${fmt.minutes(rt.settings.cache.maxIdleMinutes)}, and checks that it worked.` : ''}`,
+      )
     }
     case 'companion':
     case 'kit':
@@ -468,8 +492,7 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
     }
     case 'reset': {
       if (a1 !== 'confirm') return { text: 'This resets every Control Room setting (custom profiles kept). Run /cr reset confirm to proceed.' }
-      rt.update(s => ({ ...defaultSettings(), customProfiles: s.customProfiles }))
-      return { text: 'Settings reset to Normal. Your profiles are kept.' }
+      return set(rt, s => ({ ...defaultSettings(), customProfiles: s.customProfiles }), () => 'Settings reset to Normal. Your profiles are kept.', 'the reset to Normal')
     }
     default:
       void a2

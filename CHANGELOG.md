@@ -34,13 +34,25 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   recorded is said to be unavailable. `/cr history [context|run|project|all]`, `export`, `forget`, `keep <days>`, `on|off`.
   The panel's pages for it are not built yet.
 - A reload or a resume that costs the cache is now seen: the first request after it is compared with the one before.
+- **A setting that would rewrite a large warm cache asks first.** One question for the whole change (a profile is one
+  change): at the next fresh context (recommended, it costs nothing there), now, or cancel. What costs nothing applies at
+  once, and nothing that restricts is ever held back. What waits survives a reload and a restart, is checked again at the
+  boundary and applied once, before the first request. `/cr change [later|now|cancel]`.
+- Claude Code's own reading of the cache is kept beside Project Sentinel's (Claude Code 2.1.333 or newer). It informs that
+  question and never reaches Keep warm. The panel does not show it yet.
+- A limit on Project Sentinel's own small model requests (an unclear early stop, an unrecognised background task): they can
+  be turned off, and a run makes at most 24 of them, counted across handoffs. Past that, rules decide.
+- After a handoff, Claude is told which tools rebuilt the cache here when loaded late, so it loads them first if the work
+  needs them.
 
 ### Added (developers)
 
 - `app/historian.ts` (the one writer of history and incidents), `app/historyCommands.ts`, and `updateStore` in
   `app/persist.ts` (compare-and-set where the engine has it).
-- `core/modules.ts`, `features/cacheChange.ts`, `features/extensions.ts`, and the settings for every 2.0 module: tested,
-  not yet wired to the Runtime or shown.
+- `app/changes.ts`: every control, profile and `/cr` setting that touches what Claude is sent goes through
+  `Runtime.request`; `Runtime.update` is for changes that cost the cache nothing. `Runtime.mayAskModel` is the one gate in
+  front of small model requests.
+- `core/modules.ts`, `features/extensions.ts`, and the settings for every 2.0 module: tested, not yet shown.
 - [docs/CAPABILITIES.md](docs/CAPABILITIES.md): which engine calls were seen working on 2.1.348 and 2.1.289, and how a newer
   event is used without stopping the plugin from loading on the older one.
 - `core/migrations.ts`: settings from older versions are brought forward in one pure step.

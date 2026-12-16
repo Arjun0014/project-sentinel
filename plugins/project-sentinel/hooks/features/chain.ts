@@ -87,6 +87,8 @@ export type Run = {
    * across any number of handoffs. Absent before 1.8.0; read through `dependenciesOf`.
    */
   dependencies?: Dependency[]
+  /** Small model requests Project Sentinel made for this run (Settings → Modules limits them), and the latest ones. Absent before 2.0. */
+  aux?: { calls: number; recent: { at: number; purpose: 'early-stop' | 'background-task'; about: string }[] }
 }
 
 export function newSession(id: string, index: number, start: SessionStart, now: number): SessionEntry {

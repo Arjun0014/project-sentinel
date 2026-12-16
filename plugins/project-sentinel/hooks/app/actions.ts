@@ -30,11 +30,15 @@ export function actionsOf(rt: Runtime): Actions {
       rt.publisher.mark('activity')
     },
     scrollToTop: () => void rt.host?.scrollPaneToTop().catch(() => undefined),
-    update: change => rt.update(draft => void change(draft)),
+    update: change => void rt.requestFromPanel(draft => void change(draft)),
     applyProfile: id => void rt.applyProfileById(id),
+    changeLater: () => rt.sayToPerson(rt.changes.later()),
+    changeNow: () => rt.sayToPerson(rt.changes.now()),
+    changeCancel: () => rt.sayToPerson(rt.changes.cancel()),
     saveProfile: name => {
       const clean = name.trim()
       if (clean === '') return
+      // Bookkeeping: what is in force does not change.
       rt.update(s => saveCustomProfile(s, clean, Date.now()))
       rt.host?.toast(`Profile “${clean}” saved`, 3000)
     },
@@ -61,12 +65,12 @@ export function actionsOf(rt: Runtime): Actions {
     },
     toggleRow: id => rt.toggleRow(id),
     toggleFocus: () =>
-      rt.update(s => {
+      void rt.requestFromPanel(s => {
         s.focus.enabled = !s.focus.enabled
       }),
     resetSettings: () => {
-      rt.update(s => ({ ...defaultSettings(), customProfiles: s.customProfiles }))
-      rt.host?.toast('Settings reset to Normal (Autopilot at 70%, Frontier Max’s policy)', 3000)
+      const outcome = rt.requestFromPanel(s => ({ ...defaultSettings(), customProfiles: s.customProfiles }), 'the reset to Normal')
+      if (outcome === 'applied') rt.host?.toast('Settings reset to Normal (Autopilot at 70%, Frontier Max’s policy)', 3000)
     },
     copy: (text, surface) => void rt.host?.copy(text, surface),
     dismissOnboarding: () => rt.dismissOnboarding(),

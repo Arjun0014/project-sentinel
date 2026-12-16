@@ -329,7 +329,7 @@ export type PlanUsageModel = {
  * `waiting`: a written handoff waits for background work (the Handoff Supervisor's ways out). `stuck`:
  * a handoff step that has not moved on (the supervisor found it stalled).
  */
-export type HudAlertKind = 'pending' | 'awaiting' | 'waiting' | 'stuck' | 'load' | 'watcher' | 'suggest' | 'budget' | 'held' | 'loop' | 'window'
+export type HudAlertKind = 'pending' | 'awaiting' | 'waiting' | 'stuck' | 'load' | 'watcher' | 'suggest' | 'budget' | 'held' | 'loop' | 'window' | 'change'
 
 export type HudAlert = {
   kind: HudAlertKind
@@ -567,6 +567,11 @@ export type CacheView = {
   misses: CacheMissView[]
   policies: { isStable: boolean; isHolding: boolean }
   guardModelSwitch: boolean
+  /**
+   * Claude Code's own reading (2.1.333), beside the figures derived here; null where it gives none. `agrees`: both say
+   * warm, or both say not; null while ours is not known. A warm reading is not a promise that the next request hits.
+   */
+  native: { at: number; isWarm: boolean; expiresAt: number | null; ttl: '5m' | '1h' | null; recacheTokens: number | null; causes: string[]; agrees: boolean | null } | null
 }
 
 export type ValidationStatus = 'passed' | 'failed' | 'running' | 'blocked' | 'background' | 'stopped'
@@ -640,8 +645,21 @@ export type StatusView = { text: string; tone: Tone }
 
 export type AgentView = { id: string; type: string; description: string; status: string }
 
+/** A change of settings that may rewrite a large warm cache (app/changes.ts): each setting, and what it does to the cache. */
+export type ChangeItemView = { path: string; label: string; from: string; to: string; impact: 'none' | 'held' | 'potential' | 'confirmed'; why: string }
+
+export type ChangeView = {
+  /** Shown and not chosen on yet: at the next fresh context, now, or not at all. */
+  asking: { what: string; cost: string; items: ChangeItemView[]; tokens: number } | null
+  /** Waiting for the next fresh context. */
+  staged: { what: string; items: ChangeItemView[]; at: number } | null
+  /** What this context's start applied, and what did not take. */
+  last: { at: number; applied: string[]; failed: string[] } | null
+}
+
 export type PaneModel = {
   tab: TabId
+  change: ChangeView
   /** Setup lists every change from the profile, not only the most telling few. */
   showAllChanges: boolean
   /** The expandable picker that is open, by key (terminal and mobile draw choices in place). */

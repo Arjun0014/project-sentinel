@@ -47,6 +47,10 @@ export type Actions = {
   scrollToTop: () => void
   update: (change: (draft: ControlRoomSettings) => void) => void
   applyProfile: (id: string) => void
+  /** The Cache Change Guard's question: at the next fresh context, now, or not at all (with none open, the staged changes: now, or dropped). */
+  changeLater: () => void
+  changeNow: () => void
+  changeCancel: () => void
   saveProfile: (name: string) => void
   deleteProfile: (id: string) => void
   handoff: () => void

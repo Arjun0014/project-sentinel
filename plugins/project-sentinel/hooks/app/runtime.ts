@@ -71,6 +71,7 @@ import { ResourceMonitor } from './monitor'
 import { Debounced, type Onboarding, findRunBySession, hasPriorUse, loadHistory, loadIndex, loadSettings, nextRunNumber, onboardingOf, saveRun } from './persist'
 import { CARRIED_MARK, type CarriedMarker, carriedWrites, configDirFromEnv, configDirOf, isFormerHud, readFormerStore } from './formerStore'
 import { CacheGuardian } from './cacheGuardian'
+import { ChangeGuard, type ChangeOutcome } from './changes'
 import { Historian } from './historian'
 import { handleCommand } from './commands'
 import { type FreshPurpose, Operations, isTurnOnlyCompact } from './operations'
@@ -79,6 +80,8 @@ import { PolicyLedger, policyRenderOf, recordLine } from './ledger'
 import { type NoteKind, NoteBox } from './notes'
 import { Publisher } from './publisher'
 import * as CacheModel from '../features/cache'
+import { type NativeCache, nativeCacheOf } from '../features/rebuild'
+import { costlyLoads } from '../features/history'
 import { endsWithQuestion } from './headline'
 import type { HudHeadline } from '../../types'
 import * as fmt from '../core/format'
@@ -300,6 +303,10 @@ export class Runtime {
   readonly ops: Operations
   /** Analytics & History: what outlives a context (counts, incidents, why the cache was rebuilt). */
   readonly historian: Historian
+  /** The Cache Change Guard: every change of Project Sentinel's own goes through it (app/changes.ts). */
+  readonly changes: ChangeGuard
+  /** Claude Code's own reading of the prompt cache (2.1.333), as last read: shown and used for warnings, never by Keep warm. */
+  nativeCache: (NativeCache & { at: number }) | null = null
   /** The project's Git state, for the terminal (Desktop shows Git itself); null outside a repository or before the first look. */
   git: GitState | null = null
   /** The repository root, once looked up (null: not a repository). */
@@ -418,6 +425,8 @@ export class Runtime {
    */
   private nextTurn: 'notification' | null = null
   private startSource: { source: string; sessionId: string } | null = null
+  /** Claude Code said this session starts with nothing in it (not a resume, not a reload of the plugin). */
+  private isFreshStart = false
   /** True from Control Room's own /clear until the fresh session it makes is seen (or the wait ends). */
   private isOwnClear = false
   /** Resolves when classic.SessionStart{clear} reports the fresh session of Control Room's own /clear. */
@@ -439,6 +448,7 @@ export class Runtime {
       () => this.publisher.mark('resources', 'hud', 'pane'),
     )
     this.historian = new Historian(this)
+    this.changes = new ChangeGuard(this)
     this.cache = new CacheGuardian({
       host: () => this.host,
       now: () => this.clock(),
@@ -721,6 +731,9 @@ export class Runtime {
     if (memo !== null) this.cache.restoreMemo(memo, this.sessionId)
     await this.historian.load()
     if (memo !== null) this.historian.mark('Project Sentinel was loaded again')
+    // A session starting fresh takes what an earlier one left waiting; a reload or a resumed context keeps it waiting.
+    await this.changes.load(this.isFreshStart)
+    this.isFreshStart = false
     await this.refreshUsage(true)
     this.reconfigure({ isStartup: true })
     await this.recoverAutopilot()
@@ -1364,6 +1377,7 @@ export class Runtime {
       // A boundary: this context's usage is unknown until proven. A resumed transcript's size is Claude Code's own count of it.
       const isResumed = input.source === 'resume' || input.source === 'fork'
       this.openEpoch(input.source === 'compact' ? 'compact' : input.source === 'resume' ? 'resume' : input.source === 'fork' ? 'fork' : 'startup', isResumed ? { tokens: input.contextTokens ?? null, via: 'resume' } : {})
+      this.isFreshStart = input.source === 'startup'
       if (input.source === 'compact') this.publisher.mark('chain', 'hud')
       if (input.source === 'resume' || input.source === 'fork') {
         this.ops.noteResumed({ secondsSince: input.secondsSince, tokens: input.contextTokens, isExpired: input.isCacheExpired, usd: input.usd, model: input.model })
@@ -1404,6 +1418,9 @@ export class Runtime {
     this.notesWrites = []
     this.notesBaseline = null
     this.cache.resetForContext()
+    this.nativeCache = null
+    // Nothing is cached here yet: what waited for a fresh context applies now, before its first request.
+    await this.changes.atBoundary('a fresh context began')
     this.reads = []
     this.contextStartedAt = Date.now()
     if (wasOurs && this.run !== null) {
@@ -1452,6 +1469,7 @@ export class Runtime {
       cause: purpose?.cause,
       leftRunning: left,
       stale: Evidence.staleText(this.staleEvidence()),
+      earlyTools: costlyLoads(this.historian.loads).slice(0, 4),
     })
     if (left.length > 0) {
       this.trace(`autopilot: the fresh context is told what still runs (${left.map(t => `${t.id} ${t.class ?? 'unknown'}`).join(', ')})`)
@@ -1626,12 +1644,22 @@ export class Runtime {
     if (host === null) return
     const usage = await (withSummary ? host.usageSummary() : host.usage()).catch(() => null)
     if (usage === null) return
+    this.noteNativeCache(usage)
     this.applyUsage(usage)
     this.notePlanUsage(usage.rateLimits, isAfterAnswer)
     if (withSummary) {
       const at = usage.context.breakdown?.autoCompactThreshold
       this.autoCompactAt = usage.context.breakdown?.isAutoCompactEnabled === false ? undefined : at
     }
+  }
+
+  /** Claude Code's own word on the prompt cache, where it gives one: read only, beside the figures derived here. */
+  private noteNativeCache(usage: unknown): void {
+    const native = nativeCacheOf(usage)
+    if (native === null) return
+    const before = this.nativeCache
+    this.nativeCache = { ...native, at: this.clock() }
+    if (before === null || before.isWarm !== native.isWarm || before.expiresAt !== native.expiresAt) this.publisher.mark('pane')
   }
 
   /**
@@ -1863,7 +1891,10 @@ export class Runtime {
         this.publisher.mark('hud', 'pane')
         void host
           .usage()
-          .then(u => this.notePlanUsage(u.rateLimits))
+          .then(u => {
+            this.noteNativeCache(u)
+            this.notePlanUsage(u.rateLimits)
+          })
           .catch(() => this.syncUsageTicker())
       })
     } else if (!isWanted && this.usageTicker !== null) {
@@ -2065,8 +2096,8 @@ export class Runtime {
     const ask = Supervisor.toClassify({ now, waitSince: ap.waitSince, background: ap.background, asked: this.classifyAsked }).slice(0, CLASSIFY_PER_LOOK)
     for (const t of ask) {
       this.classifyAsked.add(t.id)
+      if (!this.mayAskModel('background-task', `what "${clean(t.description, 60)}" is`)) continue
       const summary: Background.TaskSummary = { id: t.id, type: 'shell', description: t.description, ...(t.command === undefined ? {} : { command: t.command }) }
-      this.historian.add({ auxCalls: 1 })
       void host
         .classify(Background.classifierText(summary), Background.CLASSIFIER_LABELS)
         .then(label => {
@@ -2080,6 +2111,32 @@ export class Runtime {
         .catch(error => this.trace(`supervisor: the isolated classifier could not answer about ${t.id}: ${error instanceof Error ? clean(error.message, 100) : String(error)}`))
     }
   }
+
+  /**
+   * The one gate in front of every small model request Project Sentinel makes of its own (there are two: an unclear early
+   * stop, a background task no rule recognises). Off in Settings → Modules, or past the run's allowance, the caller
+   * decides by rules. Each is counted with the run and said in Activity. Keep warm's refreshes are not among them.
+   */
+  mayAskModel(purpose: 'early-stop' | 'background-task', about: string): boolean {
+    const s = this.settings.supervisor
+    const used = this.run?.aux?.calls ?? this.auxCalls
+    if (s.calls === 'off' || used >= s.perRun) {
+      this.trace(`model checks: not asked ${about}: ${s.calls === 'off' ? 'turned off' : `the run's ${s.perRun} are used`}`)
+      return false
+    }
+    const now = this.clock()
+    this.auxCalls += 1
+    if (this.run !== null) {
+      this.run = { ...this.run, aux: { calls: used + 1, recent: [...(this.run.aux?.recent ?? []), { at: now, purpose, about: clean(about, 100) }].slice(-12) } }
+      this.persistRun()
+    }
+    this.historian.add({ auxCalls: 1 })
+    this.trace(`model checks: asking a small model ${about} (${used + 1} of ${s.perRun} in this run)`)
+    return true
+  }
+
+  /** Small model requests made before there is a run to count them with. */
+  private auxCalls = 0
 
   /** The main conversation showed activity: the supervisor's quiet counts from now. */
   private noteActivity(): void {
@@ -3120,6 +3177,7 @@ export class Runtime {
   }
 
   onMeasure(input: Pick<SessionUsage, 'context' | 'cost'> & { rateLimits?: readonly PlanUsage.RateLimitReading[]; changed?: readonly string[] }): void {
+    this.noteNativeCache(input)
     this.applyUsage(input)
     if (input.rateLimits !== undefined) this.notePlanUsage(input.rateLimits)
     // The session's cost grew with no turn of the conversation running: Claude Code sent a request of its own.
@@ -3165,6 +3223,8 @@ export class Runtime {
     this.cache.noteCompact(this.clock())
     this.historian.add({ compactions: 1 })
     this.historian.mark('The conversation was compacted')
+    // The system prompt is composed again and most of the cache is gone anyway: what waited costs little here.
+    void this.changes.atBoundary('the conversation was compacted')
     this.publisher.mark('hud', 'chain')
   }
 
@@ -3281,8 +3341,8 @@ export class Runtime {
   private async classifyExit(assessment: GuardAssessment, answer: string): Promise<GuardAssessment> {
     const host = this.host
     if (host === null || Guard.isConversational(this.turn.request, this.activity.turn.tools)) return { ...assessment, verdict: 'allow' }
+    if (!this.mayAskModel('early-stop', 'whether an unclear stop was early')) return { ...assessment, verdict: 'allow', reasons: [...assessment.reasons, 'decided by rules alone'] }
     try {
-      this.historian.add({ auxCalls: 1 })
       const label = await host.classify(
         prompts.guardClassifierText(this.turn.request.slice(-3000), answer.slice(-4000)),
         prompts.GUARD_CLASSIFIER_LABELS,
@@ -3698,8 +3758,8 @@ export class Runtime {
   // -------------------------------------------------------------------------
   // Settings changes (from the Control Centre, commands and profiles)
 
-  /** Applies new settings: validates, persists, reconfigures, tells Claude what changed. */
-  update(change: (draft: Settings) => Settings | void, options: { isProfile?: boolean } = {}): void {
+  /** Applies new settings: validates, persists, reconfigures, tells Claude what changed. The person's changes come through `request`. */
+  update(change: (draft: Settings) => Settings | void): void {
     const before = this.settings
     const draft = clone(before)
     const returned = change(draft)
@@ -3711,12 +3771,44 @@ export class Runtime {
     this.publisher.markAll()
   }
 
-  applyProfileById(id: string): boolean {
+  /** A change the person asked for, through the Cache Change Guard: in force at once, or waiting for their choice. */
+  request(change: (draft: Settings) => Settings | void, what: string | null = null): ChangeOutcome {
+    return this.changes.request(change, what)
+  }
+
+  /** The panel's controls: a change that waits for a choice says so, and brings the question into view. */
+  requestFromPanel(change: (draft: Settings) => Settings | void, what: string | null = null): ChangeOutcome {
+    const outcome = this.request(change, what)
+    if (outcome === 'asking') this.onceDrawn('scroll to the change question', () => this.host?.scrollPaneTo('callout-change') ?? Promise.resolve(null), OPS_SCROLL_TRIES)
+    if (outcome === 'staged') this.sayToPerson(this.changes.words())
+    return outcome
+  }
+
+  /**
+   * Settings that take effect with a fresh context: applied and saved without telling Claude (its first request carries
+   * them already), and what Claude is offered brought in line.
+   */
+  applyQuietly(next: Settings): void {
+    const before = this.settings
+    this.settings = next
+    this.saveSettings.schedule(next)
+    this.savedAt = Date.now()
+    this.reconfigure({ isStartup: true })
+    if ((before.subagents.mode === 'block') !== (next.subagents.mode === 'block')) this.host?.invalidateDescribes()
+    void this.offerMilestones()
+    void this.offerDecisions()
+    if (!before.cache.keepWarm && next.cache.keepWarm) this.cache.resetVerdict()
+    this.historian.mark('Settings that waited for a fresh context took effect')
+    this.publisher.markAll()
+  }
+
+  /** Applies a profile: null when there is none of that name; else whether it is in force or waits for a choice. */
+  applyProfileById(id: string): ChangeOutcome | null {
     const profile = findProfile(this.settings, id)
-    if (profile === undefined) return false
-    this.update(s => applyProfile(s, profile), { isProfile: true })
-    if (this.settings.ui.toasts) this.host?.toast(`Profile ${profile.name} applied`, 3000)
-    return true
+    if (profile === undefined) return null
+    const outcome = this.request(s => applyProfile(s, profile), `the ${profile.name} profile`)
+    if (outcome === 'applied' && this.settings.ui.toasts) this.host?.toast(`Profile ${profile.name} applied`, 3000)
+    return outcome
   }
 
   /** Brings live systems in line with the settings, and informs Claude of material changes. */

@@ -566,6 +566,9 @@ export function alertActions(kit: Kit, alert: NonNullable<HudModel['alert']>): A
       ]
     case 'load':
       return []
+    // A change that would rewrite a large warm cache: one question for the whole of it.
+    case 'change':
+      return changeActions(kit)
     // The circuit breaker refused a handoff: watch again, carry on here, start fresh from the notes, or pause Autopilot.
     case 'loop':
       return [
@@ -584,7 +587,14 @@ export function alertActions(kit: Kit, alert: NonNullable<HudModel['alert']>): A
   }
 }
 
-const ALERT_MARK: Record<NonNullable<HudModel['alert']>['kind'], string> = { pending: G.warn, awaiting: G.dot, waiting: G.wait, stuck: G.warn, load: G.warn, watcher: G.wait, held: G.warn, budget: G.warn, suggest: G.wait, loop: G.warn, window: G.warn }
+/** The Cache Change Guard's three ways on, the recommended one first. */
+export const changeActions = (kit: Kit): AlertAction[] => [
+  { key: 'change-later', label: 'At the next fresh context', onPress: kit.actions.changeLater, isPrimary: true },
+  { key: 'change-now', label: 'Apply now', onPress: kit.actions.changeNow },
+  { key: 'change-cancel', label: 'Cancel', onPress: kit.actions.changeCancel },
+]
+
+const ALERT_MARK: Record<NonNullable<HudModel['alert']>['kind'], string> = { pending: G.warn, awaiting: G.dot, waiting: G.wait, stuck: G.warn, load: G.warn, watcher: G.wait, held: G.warn, budget: G.warn, suggest: G.wait, loop: G.warn, window: G.warn, change: G.warn }
 
 /** What needs the person now, on a line of its own above, with its actions. */
 function alertLine(kit: Kit, alert: NonNullable<HudModel['alert']>): RenderElement {

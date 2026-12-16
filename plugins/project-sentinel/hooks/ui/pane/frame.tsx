@@ -15,8 +15,9 @@ import type { RenderElement } from 'claude-code'
 
 import type { ActivityView, ChainView, HudModel, OpsView, PaneModel, PermissionsView, ResourcesView, TabId } from '../../../types'
 import type { Kit } from '../kit'
-import { clip, navBar } from '../primitives'
+import { buttons, callout, card, clip, listItem, navBar } from '../primitives'
 import { ACCENT, G } from '../theme'
+import { changeActions } from '../hud'
 import { activityPage } from './activity'
 import { behaviorPage } from './behavior'
 import { contextPage } from './context'
@@ -89,6 +90,52 @@ function page(kit: Kit, data: PaneData): RenderElement {
 }
 
 /**
+ * The Cache Change Guard, on top of every page: the change it asks about (what differs, what it costs, three ways on),
+ * and what waits for the next fresh context, with the way to apply it now or drop it.
+ */
+export function changeCards(kit: Kit, change: PaneModel['change']): RenderElement[] {
+  const out: RenderElement[] = []
+  const words = (i: { label: string; from: string; to: string }) => `${i.label}: ${i.from} ${G.chevron} ${i.to}`
+  const asking = change.asking
+  if (asking !== null) {
+    const costly = asking.items.filter(i => i.impact === 'potential' || i.impact === 'confirmed')
+    const rest = asking.items.length - costly.length
+    out.push(
+      callout(kit, {
+        key: 'change',
+        tone: 'warn',
+        title: 'This change rewrites the prompt cache',
+        text: `${costly.map(words).join('; ')}. ${asking.cost} At the next fresh context it costs nothing.${rest === 0 ? '' : ` ${rest === 1 ? 'One other setting changes' : `${rest} other settings change`} at no cost: ${rest === 1 ? 'it applies' : 'they apply'} either way.`}`,
+        actions: changeActions(kit),
+      }),
+    )
+  }
+  const staged = change.staged
+  if (staged !== null) {
+    out.push(
+      card(kit, {
+        key: 'staged',
+        title: 'Waits for the next fresh context',
+        rows: k => [
+          ...staged.items.map((i, n) => listItem(k, { key: `staged-${n}`, glyph: G.wait, tone: 'info', text: words(i), detail: i.why })),
+          asking !== null
+            ? null
+            : buttons(
+                k,
+                [
+                  { key: 'staged-now', label: 'Apply now', onPress: kit.actions.changeNow },
+                  { key: 'staged-drop', label: 'Drop', onPress: kit.actions.changeCancel },
+                ],
+                'staged-actions',
+              ),
+        ],
+      }),
+    )
+  }
+  return out
+}
+
+/**
  * The widest a page draws. Beyond it a row's label and its control drift too
  * far apart to read as one line (an inline frame in a wide terminal spans
  * the screen, as does a Desktop pane at full size), so a wider frame centres
@@ -147,6 +194,7 @@ export function paneView(base: Kit, data: PaneData): RenderElement {
           ))}
         </Box>
       )}
+      {changeCards(kit, data.pane.change)}
       {page(kit, data)}
       <Box marginTop={1} key="footer" flexDirection="row" justifyContent="space-between" columnGap={2}>
         <Box flexShrink={1} {...clip(kit)}>

@@ -129,6 +129,8 @@ plugins/project-sentinel/
                                   or the next prompt (never appended to the transcript)
     ledger.ts                     the policy ledger: per request, whether and how the policies reached Claude
     monitor.ts                    resource sampler lifecycle (spawn, parse, restart, stop)
+    changes.ts                    Cache Change Guard: every settings change goes through it; holds one that would
+                                  rewrite a large warm cache until the person chooses, applies staged ones at a fresh context
     cacheGuardian.ts              Cache Guardian: request telemetry, Keep warm's timer and fork, its
                                   self-check, stable policies, the countdown, the cache's views
     formerStore.ts                the one-time carry-over from the store kept as Control Room; standby beside it

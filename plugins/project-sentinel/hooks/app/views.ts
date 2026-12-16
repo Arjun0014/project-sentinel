@@ -10,6 +10,8 @@
 
 import type {
   ActivityView,
+  ChangeItemView,
+  ChangeView,
   ChainRunView,
   FileChangeView,
   MissionView,
@@ -61,6 +63,8 @@ import type { Runtime } from './runtime'
 import { suggestionWords } from '../features/scout'
 import * as History from '../features/history'
 import { openOf } from '../features/incidents'
+import { type PendingItem, costWords, isCostly, itemWords } from '../features/cacheChange'
+import { nativeWords } from '../features/rebuild'
 
 function contextTone(rt: Runtime): Tone {
   const tokens = rt.usage.tokens
@@ -258,6 +262,9 @@ function alertOf(rt: Runtime, ops: HudOps | null): HudAlert | null {
   if (rt.windowHold !== null && s.autopilot.enabled) return { kind: 'window', text: `Model window changed unexpectedly: ${anomalyText(rt.windowHold)}. Autopilot holds its handoff`, tone: 'warn' }
   const handoff = handoffAlertOf(rt)
   if (handoff !== null) return handoff
+  // A change the person asked for that waits for their choice: in the panel when it is open, here when it is not.
+  const asking = rt.changes.asking
+  if (asking !== null && !rt.ui.isPaneOpen) return { kind: 'change', text: `Not applied yet: ${asking.items.filter(isCostly).map(itemWords).join('; ')}. ${costWords(asking.items, fmt.tokens(asking.tokens))}`, tone: 'warn' }
   if (rt.monitor.pressure.level === 'critical' && s.resources.level !== 'off') return { kind: 'load', text: 'Your machine is under heavy load. Claude was asked to ease off.', tone: 'bad' }
   if (rt.autopilot.state === 'pending') return { kind: 'pending', text: 'Finishing this step, then handing off', tone: 'warn' }
   if (rt.turn.isRunning) return null
@@ -544,6 +551,7 @@ export function paneOf(rt: Runtime): PaneModel {
   const isBusy = isHandoffActive(a.state) && a.state !== 'pending'
   return {
     tab: rt.ui.tab,
+    change: changeOf(rt),
     showAllChanges: rt.ui.showAllChanges,
     openPicker: rt.ui.openPicker,
     status: statusOf(rt),
@@ -659,7 +667,26 @@ function cacheViewOf(rt: Runtime): PaneModel['cache'] {
   const view = rt.cache.view(rt.clock())
   const id = rt.sessionId
   const verdictAt = (at: number) => rt.historian.incidents.find(i => i.kind === 'cache' && i.at === at && i.where.sessionId === id)?.verdict ?? null
-  return { ...view, misses: view.misses.map(m => ({ ...m, verdict: verdictAt(m.at) })) }
+  return { ...view, native: nativeCacheOf(rt, view), misses: view.misses.map(m => ({ ...m, verdict: verdictAt(m.at) })) }
+}
+
+/** Claude Code's own reading beside Project Sentinel's: whether the two say the same. A reading from before the last request says nothing of it. */
+function nativeCacheOf(rt: Runtime, view: PaneModel['cache']): PaneModel['cache']['native'] {
+  const n = rt.nativeCache
+  if (n === null || (view.lastRequestAt !== null && n.at < view.lastRequestAt)) return null
+  return { at: n.at, isWarm: n.isWarm, expiresAt: n.expiresAt, ttl: n.ttl, recacheTokens: n.recacheTokens, causes: n.causes.map(nativeWords), agrees: view.warmth === 'warm' || view.warmth === 'cold' ? (view.warmth === 'warm') === n.isWarm : null }
+}
+
+const changeItem = (i: PendingItem): ChangeItemView => ({ path: i.patch.path, label: i.label, from: i.from, to: i.to, impact: i.impact, why: i.why })
+
+/** The Cache Change Guard: what it asks about, what waits for the next fresh context, what the last one applied. */
+export function changeOf(rt: Runtime): ChangeView {
+  const { asking, staged, last } = rt.changes
+  return {
+    asking: asking === null ? null : { what: asking.what, cost: costWords(asking.items, fmt.tokens(asking.tokens)), items: asking.items.map(changeItem), tokens: asking.tokens },
+    staged: staged === null ? null : { what: staged.what, items: staged.items.map(changeItem), at: staged.at },
+    last: last === null ? null : { at: last.at, applied: last.applied, failed: last.failed },
+  }
 }
 
 /** At most this many incidents and contexts are handed to the panel at once. */

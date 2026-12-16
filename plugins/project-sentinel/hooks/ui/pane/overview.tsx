@@ -71,6 +71,7 @@ export function alertCallout(kit: Kit, data: PaneData): RenderElement | null {
     suggest: 'Watcher suggestion',
     loop: 'Handoff loop prevented',
     window: 'Model window changed unexpectedly',
+    change: 'A change waits for your choice',
   }[alert.kind]
   return callout(kit, { key: 'alert', tone: alert.tone, title, text: alert.text, actions: alertActions(kit, alert).map(a => ({ ...a, key: `alert-${a.key}` })) })
 }

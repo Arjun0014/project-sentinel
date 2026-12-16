@@ -534,6 +534,7 @@ export class CacheGuardian {
       misses: s.misses.slice(0, 8).map(m => missView(m, settings)),
       policies: { isStable: settings.stablePolicies, isHolding: this.isHoldingPolicies() },
       guardModelSwitch: settings.guardModelSwitch,
+      native: null,
     }
   }
 

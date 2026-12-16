@@ -396,6 +396,7 @@ surfaces without the panel.
 | `/cr status` | Everything at a glance |
 | `/cr help` | Command list |
 | `/cr profile [name]` | List profiles, or switch (`normal`, `guarded`, `frontier`, `low-resource`, `release-qa`, `classic`, or a custom name) |
+| `/cr change [later\|now\|cancel]` | A setting that would rewrite a large warm prompt cache waits for your choice: at the next fresh context (recommended), now, or not at all. Alone, it says what waits |
 | `/cr autopilot on\|off\|70%\|700k` | Turn Autopilot on or off, or set its threshold (`%` of the window, or tokens with `k`/`m`) |
 | `/cr autopilot pause\|resume\|recheck` | For this session only, the saved settings unchanged: pause Autopilot, resume it, or recheck the context after a handoff loop was prevented |
 | `/cr handoff` | Hand off now: notes and `NEXT_SESSION_PROMPT.md`, then continue in a fresh context. During a handoff it says what the handoff is doing instead (writing, waiting for named background work, checking the notes, starting fresh) |

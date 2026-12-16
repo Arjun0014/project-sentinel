@@ -386,6 +386,8 @@ export function continuationContext(input: {
   leftRunning?: readonly { id: string; description: string; class?: string }[]
   /** Completed milestones whose verification went stale (features/evidence.ts staleText), or null. */
   stale?: string | null
+  /** Tools whose loading in mid-conversation rebuilt the cache here before (features/history.ts costlyLoads). */
+  earlyTools?: readonly string[]
 }): string {
   const run = input.runNumber === null ? '' : ` (Control Room run #${input.runNumber}, session ${input.sessionNumber})`
   const lines = [
@@ -396,6 +398,7 @@ export function continuationContext(input: {
   if (left !== null) lines.push(left)
   if (input.stale !== undefined && input.stale !== null) lines.push(input.stale)
   if (input.policies.length > 0) lines.push(`Active Control Room policies remain in force: ${input.policies.join(', ')}.`)
+  if (input.earlyTools !== undefined && input.earlyTools.length > 0) lines.push(`If this work will need ${input.earlyTools.join(', ')}, load ${input.earlyTools.length === 1 ? 'it' : 'them'} with ToolSearch now, at the start: loading ${input.earlyTools.length === 1 ? 'it' : 'them'} later, in a large context, rebuilt the prompt cache here before. Otherwise leave ${input.earlyTools.length === 1 ? 'it' : 'them'} unloaded.`)
   const milestones = input.milestones ?? []
   const open = milestones.filter(m => m.status !== 'completed')
   if (open.length > 0) {
