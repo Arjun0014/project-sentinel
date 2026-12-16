@@ -7,7 +7,7 @@
  *   Context      How full is it, what did the cache do, when does it hand off, and what did it all cost?
  *   Agents       Who else is working, and what may they use?
  *   Runtime      What happened, what is running, and how is the machine?
- *   Security     What may Claude do?
+ *   Security     What may Claude do, and what did the local checks find?
  *   Extensions   What has Claude access to?
  *   Settings     How does Claude work, and how does the panel look?
  *
@@ -18,7 +18,7 @@
 import type { TabId } from '../../types'
 import { ACCENT } from './theme'
 
-export type AtomKey = 'glance' | 'live' | 'resources' | 'runtime' | 'extensions' | 'chain' | 'activity' | 'permissions' | 'ops' | 'history'
+export type AtomKey = 'glance' | 'live' | 'resources' | 'runtime' | 'extensions' | 'chain' | 'activity' | 'permissions' | 'security' | 'ops' | 'history'
 
 export type View = { id: string; label: string; needs: readonly AtomKey[] }
 
@@ -51,7 +51,14 @@ export const SECTIONS: readonly Section[] = [
     { id: 'machine', label: 'Machine', needs: ['resources'] },
     { id: 'log', label: 'Tool log', needs: ['activity'] },
   ]),
-  section('security', 'Security', [{ id: 'permissions', label: 'Permissions', needs: ['permissions'] }]),
+  section('security', 'Security', [
+    { id: 'overview', label: 'Overview', needs: ['security'] },
+    { id: 'findings', label: 'Findings', needs: ['security'] },
+    { id: 'permissions', label: 'Permissions', needs: ['permissions'] },
+    { id: 'rules', label: 'Rules', needs: ['security'] },
+    { id: 'exceptions', label: 'Exceptions', needs: ['security'] },
+    { id: 'scans', label: 'Scans', needs: ['security'] },
+  ]),
   section('extensions', 'Extensions', [
     { id: 'overview', label: 'Overview', needs: ['extensions', 'history'] },
     { id: 'skills', label: 'Skills', needs: ['extensions'] },

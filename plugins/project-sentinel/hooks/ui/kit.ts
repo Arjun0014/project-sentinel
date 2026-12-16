@@ -17,7 +17,7 @@ import type {
   TextProps,
 } from 'claude-code'
 
-import type { ActivityView, ControlRoomSettings, ExtensionRowView, DrawCaps, HistoryScope, HistoryView, JournalQueryView, QueueTarget, TabId, WatchStrategy } from '../../types'
+import type { ActivityView, ControlRoomSettings, CustomSecurityRule, ExtensionRowView, DrawCaps, HistoryScope, HistoryView, JournalQueryView, QueueTarget, SecurityAction, SecurityCategory, SecurityView, TabId, WatchStrategy } from '../../types'
 
 export type Ui = {
   Box: ElementConstructor<BoxProps>
@@ -111,6 +111,28 @@ export type Actions = {
   /** Agents → Access: the kind looked at, and one extension kept from it (or open again). */
   accessKind: (kind: string) => void
   accessSet: (kind: string, id: string, isOff: boolean) => void
+  // Security: what is listed, what is seen to or accepted, the rules, a text tried, a scan
+  securityAct: (category: SecurityCategory, action: SecurityAction) => void
+  securityFilter: (change: Partial<SecurityView['filter']>) => void
+  /** Opens a finding's details, or closes them. */
+  securityOpen: (id: string | null) => void
+  securitySeen: (id: string | 'all') => void
+  /** Not told again: this value alone, or the rule in this project. */
+  securityAccept: (id: string, scope: 'value' | 'project') => void
+  /** Asks before every finding is deleted; `securityForget` deletes them. */
+  securityConfirm: (isAsking: boolean) => void
+  securityForget: () => void
+  /** The built-in rules of one kind, listed; one of them off in this project, or on again. */
+  securityShow: (category: SecurityCategory | null) => void
+  securityRuleHere: (rule: string, isOn: boolean) => void
+  ruleKind: (kind: CustomSecurityRule['kind']) => void
+  ruleAdd: (pattern: string) => void
+  ruleOpen: (id: string | null) => void
+  ruleChange: (id: string, change: Partial<Pick<CustomSecurityRule, 'severity' | 'action' | 'enabled' | 'name'>> & { isHereOnly?: boolean }) => void
+  ruleRemove: (id: string) => void
+  securityTry: (text: string) => void
+  exceptionRemove: (id: string) => void
+  securityScan: (kind: 'setup' | 'changed') => void
   /** Checkpoints: take one, look at one, and put the prompt that goes on from one in the prompt box. */
   checkpointTake: () => void
   checkpointOpen: (id: string | null) => void

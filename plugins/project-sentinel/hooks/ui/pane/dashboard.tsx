@@ -299,6 +299,7 @@ function systemsCard(kit: Kit, pane: PaneShell): RenderElement {
       line(k, 'answers', 'Answer style', st.answers.text, 'settings', 'behavior'),
       line(k, 'agents', 'Subagents', st.subagents.text, 'agents', 'policy'),
       line(k, 'perms', 'Permissions', permissionWords(s), 'security', 'permissions'),
+      line(k, 'security', 'Security checks', !s.security.enabled ? 'Off' : (pane.badges.security ?? 0) > 0 ? `${pane.badges.security} to look at` : 'On', 'security', 'overview'),
     ],
   })
 }

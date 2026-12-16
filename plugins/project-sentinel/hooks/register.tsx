@@ -73,6 +73,7 @@ const extensionsAtom = atom(EXTENSIONS, Views.extensionsOf(blank))
 const chainAtom = atom(CHAIN, Views.chainOf(blank))
 const activityAtom = atom(ACTIVITY, Views.activityOf(blank))
 const permissionsAtom = atom(PERMISSIONS, Views.permissionsOf(blank))
+const securityAtom = atom(SECURITY, blank.security.view())
 const focusAtom = atom(FOCUS, Views.focusOf(blank))
 const spinnerAtom = atom(SPINNER, Views.spinnerOf(blank))
 const opsAtom = atom(OPS, Views.opsOf(blank))
@@ -362,6 +363,10 @@ export const register: Register = on => {
     if (rt.isStandby) return next(e)
     if (rt.host === null) rt.bind(hostOf($))
     await rt.ensureLoaded()
+    // Security, when it is on, before anything else keeps or passes on the words: a credential in them is masked or asked about.
+    const looked = await rt.lookedAtPrompt(e)
+    if (looked !== null && 'drop' in looked) return looked
+    if (looked !== null) e = { ...e, text: looked.text }
     // A handoff under way first: an instruction about it ("handoff now") is acted on and never sent, and
     // other words are not let into a context about to be cleared unasked. Then the Cold Resume Guard:
     // before a message re-reads a large context whose cache has surely lapsed, ask (nothing is sent
@@ -445,8 +450,10 @@ export const register: Register = on => {
   // conversation only: a subagent's batch carries its `agent_id`.
   on('classic.PostToolBatch', async ($, e, next) => {
     const answer = await next(e)
-    if (rt.isStandby || e.agent_id !== undefined) return answer
-    const notes = rt.notesForBatch()
+    if (rt.isStandby) return answer
+    // An agent's batch carries only what Security has to say about what that agent just read.
+    const own = e.agent_id === undefined ? null : rt.security.takeAgentNote(e.agent_id)
+    const notes = e.agent_id === undefined ? rt.notesForBatch() : own === null ? [] : [own]
     return notes.length === 0 ? answer : { ...answer, additionalContext: [...(answer.additionalContext ?? []), ...notes] }
   }).catch(($, e, next) => next(e))
 
@@ -508,7 +515,7 @@ export const register: Register = on => {
     let answer: Awaited<ReturnType<typeof next>> | undefined
     try {
       answer = await next(e)
-      return answer
+      return ((rt.lookedAt(tool, input, answer, e.agentId) ?? answer) as typeof answer)
     } finally {
       rt.measured(() => rt.afterTool(tool, input, e.tool_use_id, answer, e.agentId))
     }
@@ -686,6 +693,7 @@ export const register: Register = on => {
       chain: needs.includes('chain') ? await read($, chainAtom) : undefined,
       activity: needs.includes('activity') ? await read($, activityAtom) : undefined,
       permissions: needs.includes('permissions') ? await read($, permissionsAtom) : undefined,
+      security: needs.includes('security') ? await read($, securityAtom) : undefined,
       ops: needs.includes('ops') ? await read($, opsAtom) : undefined,
       history: needs.includes('history') ? await read($, historyAtom) : undefined,
     }

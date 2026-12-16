@@ -236,7 +236,7 @@ describe('first-run clarity on the surfaces', () => {
     await $.command.run({ command: 'cr', args: 'profile release-qa', origin: { kind: 'composer' }, presentation: { isFullscreen: true, columns: 120 } })
     await w.clock.advance(300)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: 66, placement: 'dock', scroll: { offset: 0, bodyRows: 80 }, view: {} } })
-    await go(ui, w, 'security')
+    await go(ui, w, 'security', 'permissions')
     const row = async (c: string) => JSON.stringify(await ui.find({ key: `row-perm-${c}` }))
     expect(await row('dangerous')).toContain('Never runs · on top of Claude Code')
     expect(await row('push')).toContain('Asks you first · on top of Claude Code')

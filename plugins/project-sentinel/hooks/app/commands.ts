@@ -21,6 +21,7 @@ import { recordLine } from './ledger'
 import { historyCommand } from './historyCommands'
 import { opsCommand } from './opsCommands'
 import { runtimeCommand } from './runtimeCommands'
+import { securityCommand } from './securityCommands'
 import { verdictLines } from '../features/rebuild'
 import { SECTIONS, placeName } from '../ui/nav'
 import { cacheState, keepWarmProof, keepWarmStatus, keepWarmTimingLines } from '../ui/pane/cache'
@@ -52,6 +53,8 @@ const HELP = [
   '  /cr services              the servers of this project that listen on a port · /cr tasks: what runs in the background',
   '  /cr journal               what happened in this run, newest first',
   '  /cr checkpoint [words]    record how the run stands · /cr checkpoints: the list · /cr checkpoint C-3 [continue]',
+  '  /cr security [on|off]     local checks of calls, results and messages · <kind> off|monitor|warn|ask|mask|block · test <text> · rule …',
+  '  /cr findings [all]        what Security found · seen [n|all] · accept <n> [rule] [reason] · /cr scan changed|setup',
   '  /cr cache                 the prompt cache: lifetime, Keep warm, recent rebuilds',
   '  /cr cache keep on|off · idle 2h · stable on|off · guard on|off',
   '  /cr diagnostics           evidence: each request\'s policies and effort, notes to Claude, Keep warm checks',
@@ -253,6 +256,8 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
   if (history !== null) return history
   const runtime = await runtimeCommand(rt, args, words)
   if (runtime !== null) return runtime
+  const security = await securityCommand(rt, args, words)
+  if (security !== null) return security
 
   switch (verb) {
     case undefined: {

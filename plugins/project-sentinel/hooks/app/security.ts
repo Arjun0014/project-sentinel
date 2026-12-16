@@ -19,7 +19,7 @@ import { maskSecrets } from '../core/mask'
 import { clean, relativeTo } from '../core/text'
 import * as fmt from '../core/format'
 import { SECURITY_ACTIONS, SECURITY_CATEGORIES } from '../core/settings'
-import type { CustomSecurityRule, SecurityAction, SecurityCategory, SecuritySeverity, SecurityView } from '../../types'
+import type { CustomSecurityRule, SecurityAction, SecurityCategory, SecurityFindingView, SecuritySeverity, SecurityView } from '../../types'
 import * as Chain from '../features/chain'
 import * as History from '../features/history'
 import { APPROVE, DECLINE, editPathOf, isEditTool, isOwnQuestionNeeded, isShellTool } from '../features/permissions/decide'
@@ -66,8 +66,11 @@ export class Security {
   private seq = 0
   /** Findings said in a toast in this session, and the calls the person allowed. */
   private told = new Set<string>()
+  /** What the person said to send as it is, in this session: not asked about again. */
+  private letThrough = new Set<string>()
   /** Something was masked in this session: a mask may come back in what Claude writes. */
   private hasMasked = false
+  private hasFailed = false
   /** What an agent's next batch of results carries (the main conversation's notes travel through the note box). */
   private agentNotes = new Map<string, string>()
   private readonly cost = { looks: 0, ms: 0, worst: 0, partial: 0 }
@@ -111,6 +114,7 @@ export class Security {
     }
     this.built = null
     this.told.clear()
+    this.letThrough.clear()
     this.agentNotes.clear()
     this.tested = null
     this.rt.publisher.mark('security')
@@ -166,6 +170,17 @@ export class Security {
     }
   }
 
+  /**
+   * A look that failed is said once, and the call goes on under Claude Code's own permissions: a fault in here must neither
+   * stop the work nor pass for a look that found nothing.
+   */
+  failed(error: unknown): void {
+    this.rt.trace(`security: a look failed (${error instanceof Error ? clean(error.message, 160) : String(error)})`)
+    if (this.hasFailed) return
+    this.hasFailed = true
+    this.rt.host?.toast('Security could not look at a call: it went on unchecked. /cr security off stops the checks; claude --debug says why.', 9_000)
+  }
+
   private text(text: string, rules: readonly TextRule[]): Hit[] {
     const scan = scanText(text, rules, () => this.rt.now())
     if (scan.isPartial) this.cost.partial += 1
@@ -207,24 +222,24 @@ export class Security {
   }
 
   /**
-   * A call about to run. `deny`: refused, with the words Claude reads; `isApproved`: the person was asked here and said yes,
-   * so they are not asked a second time.
+   * A call about to run. `deny`: refused, with the words Claude reads, and `why` in a few for the person; `isApproved`: they
+   * were asked here and said yes, so they are not asked a second time.
    */
-  async before(tool: string, input: Record<string, unknown>, agentId: string | undefined): Promise<{ deny: string } | { isApproved: true } | null> {
+  async before(tool: string, input: Record<string, unknown>, agentId: string | undefined): Promise<{ deny: string; why: string } | { isApproved: true } | null> {
     if (!this.isOn() || OWN_TOOL.test(tool)) return null
     if (this.hasMasked && isEditTool(tool)) {
       const written = [input.content, input.new_string, input.new_source].filter((x): x is string => typeof x === 'string').join('\n')
-      if (F.holdsMask(written)) return { deny: 'Project Sentinel Security: this text holds •••• where a value was masked before you read it. Writing it would put the mask in place of the real value. Edit around that line, or use a name for the value (an environment variable) instead.' }
+      if (F.holdsMask(written)) return { why: 'it would write a masked value back', deny: 'Project Sentinel Security: this text holds •••• where a value was masked before you read it. Writing it would put the mask in place of the real value. Edit around that line, or use a name for the value (an environment variable) instead.' }
     }
     const { hits, context } = this.timed(() => this.callHits(tool, input))
     const list = this.weighed(hits, context.surface)
     const first = list[0]
     if (first === undefined) return null
     const where: Context = { ...context, ...(agentId === undefined ? {} : { agentId }) }
-    const what = `${first.hit.name.toLowerCase().replace(/^claude/, 'Claude')} (${F.evidenceOf(first.hit)})`
+    const what = F.wordsOf(first.hit)
     if (first.action === 'block') {
       this.note(list, where, 'blocked')
-      return { deny: `Project Sentinel Security refused this call: ${what}. ${first.hit.advice} Do not retry it or work around it; go on without it, or tell the user it is needed.` }
+      return { why: first.hit.name, deny: `Project Sentinel Security refused this call: ${what}. ${first.hit.advice} Do not retry it or work around it; go on without it, or tell the user it is needed.` }
     }
     if (first.action === 'ask') {
       const engine = await this.rt.host?.checkTool(tool, input).catch(() => null)
@@ -235,7 +250,7 @@ export class Security {
         if (answer === ASK_ONCE) this.accept({ rule: first.hit.rule, mark: F.markOf(first.hit) }, 'value', 'You allowed it when asked')
         if (isYes) return { isApproved: true }
         const said = answer !== null && answer.trim() !== '' && answer !== DECLINE ? ` The user said: "${answer.trim().slice(0, 300)}".` : ''
-        return { deny: `Project Sentinel Security: ${what}. The user ${answer === null ? 'could not be asked, or dismissed the question' : 'declined it'}.${said} Do not retry it or work around it; go on without it, or ask them.` }
+        return { why: `you declined it (${first.hit.name})`, deny: `Project Sentinel Security: ${what}. The user ${answer === null ? 'could not be asked, or dismissed the question' : 'declined it'}.${said} Do not retry it or work around it; go on without it, or ask them.` }
       }
       // Claude Code puts it to the person itself, or refuses it: that stands, with the finding told beside it.
     }
@@ -317,17 +332,22 @@ export class Security {
   // -------------------------------------------------------------------------
   // The person's own message
 
-  /** A message about to be sent that holds a credential: sent as it is, masked, or not at all. Null: nothing to say. */
-  async prompt(text: string, hasAttachments: boolean): Promise<{ text: string } | { drop: string } | null> {
-    if (!this.isOn()) return null
+  /**
+   * A message about to be sent that holds a credential: sent as it is, masked, or not at all. Null: nothing to say.
+   * `isCommand`: it runs a slash command, whose text cannot be changed here, so Mask asks instead.
+   */
+  async prompt(text: string, hasAttachments: boolean, isCommand = false): Promise<{ text: string } | { drop: string } | null> {
+    if (!this.isOn() || text === '') return null
     const r = this.rules()
     const hits = this.timed(() => [...this.text(text, [...r.secrets.filter(x => x.confidence === 'sure'), ...r.personal]), ...this.customHits(text, null)])
     const list = this.weighed(hits, 'prompt')
+      .filter(x => !this.letThrough.has(`${x.hit.rule}|${F.markOf(x.hit)}`))
+      .map(x => (isCommand && x.action === 'redact' ? { ...x, action: 'ask' as const } : x))
     const first = list[0]
     if (first === undefined) return null
     const context: Context = { surface: 'prompt', source: 'Your message', place: null }
     const masked = () => maskHits(text, hits.filter(h => list.some(x => x.action !== 'monitor' && F.markOf(x.hit) === F.markOf(h))))
-    const what = `${first.hit.name} (${F.evidenceOf(first.hit)})`
+    const what = F.wordsOf(first.hit)
     if (first.action === 'redact') {
       this.note(list, context, 'masked')
       this.rt.sayToPerson(`Security: ${what} was masked before your message was sent.`)
@@ -336,12 +356,13 @@ export class Security {
     if (first.action === 'block' || first.action === 'ask') {
       const host = this.rt.host
       if (first.action === 'ask' && host !== null && this.rt.surfaces.length > 0) {
-        const answer = await host.ask(`Your message holds something that looks like a credential or a personal number: ${what}. What is sent becomes part of the conversation.`, [PROMPT_CHOICE.masked, PROMPT_CHOICE.asIs, PROMPT_CHOICE.box], 'Security').catch(() => PROMPT_CHOICE.box as string)
+        const answer = await host.ask(`Your message holds something that looks like a credential or a personal number: ${what}. What is sent becomes part of the conversation.`, [...(isCommand ? [] : [PROMPT_CHOICE.masked]), PROMPT_CHOICE.asIs, PROMPT_CHOICE.box], 'Security').catch(() => PROMPT_CHOICE.box as string)
         if (answer === PROMPT_CHOICE.asIs) {
+          for (const x of list) this.letThrough.add(`${x.hit.rule}|${F.markOf(x.hit)}`)
           this.note(list, context, 'allowed')
           return null
         }
-        if (answer === PROMPT_CHOICE.masked) {
+        if (answer === PROMPT_CHOICE.masked && !isCommand) {
           this.note(list, context, 'masked')
           return { text: masked() }
         }
@@ -436,15 +457,24 @@ export class Security {
     this.timer = null
   }
 
-  /** What was found before: read when Security is on, or when a page that shows it opens. */
+  /** What was found before: read once when Security is on. */
   load(): Promise<void> {
-    this.loading ??= (async () => {
-      const raw = await this.rt.host?.storeGet(STORE_ENTRIES.findings).catch(() => undefined)
-      const mine = this.list
-      this.list = mine.reduce<F.Finding[]>(F.withFinding, F.findingsOf(raw))
-      this.rt.publisher.mark('security', 'pane')
-    })()
-    return this.loading
+    return (this.loading ??= this.refresh())
+  }
+
+  /** The list as the store holds it now, other sessions' findings and what was seen to there included: read when its page opens. */
+  async refresh(): Promise<void> {
+    const host = this.rt.host
+    if (host === null) return
+    await this.flush()
+    try {
+      const raw = await host.storeGet(STORE_ENTRIES.findings)
+      // What was found while this was read is not in the store yet.
+      this.list = this.waiting.reduce<F.Finding[]>(F.withFinding, F.findingsOf(raw))
+    } catch (error) {
+      this.rt.trace(`security: findings not read (${error instanceof Error ? clean(error.message, 120) : String(error)})`)
+    }
+    this.rt.publisher.mark('security', 'pane')
   }
 
   /** Changes the list here at once, and what the store holds then. */
@@ -641,16 +671,41 @@ export class Security {
     return this.list.filter(f => f.status === 'open' && f.where.project === project && severityRank(f.severity) >= 3).length
   }
 
+  /** The findings as they are listed: open ones first, the gravest first, then the latest. */
+  ordered(status: 'open' | 'all', where: 'project' | 'all' = 'project'): F.Finding[] {
+    const project = this.rt.historian.key()
+    return this.list
+      .filter(f => (where === 'all' || f.where.project === project) && (status === 'all' || f.status === 'open'))
+      .sort((a, b) => Number(b.status === 'open') - Number(a.status === 'open') || severityRank(b.severity) - severityRank(a.severity) || b.lastAt - a.lastAt)
+  }
+
   view(): SecurityView {
     const rt = this.rt
     const s = rt.settings.security
     const ui = rt.ui.security
     const project = rt.historian.key()
     const here = this.list.filter(f => f.where.project === project)
-    const pool = ui.where === 'all' ? this.list : here
-    const found = pool
-      .filter(f => (ui.status === 'all' || f.status === 'open') && (ui.category === 'all' || f.category === ui.category))
-      .sort((a, b) => Number(b.status === 'open') - Number(a.status === 'open') || severityRank(b.severity) - severityRank(a.severity) || b.lastAt - a.lastAt)
+    const found = this.ordered(ui.status, ui.where).filter(f => ui.category === 'all' || f.category === ui.category)
+    const shown = (f: F.Finding): SecurityFindingView => ({
+      id: f.id,
+      rule: f.rule,
+      name: f.name,
+      category: f.category,
+      severity: f.severity,
+      confidence: f.confidence,
+      evidence: f.evidence,
+      at: f.at,
+      lastAt: f.lastAt,
+      n: f.n,
+      source: f.source,
+      place: f.place,
+      agent: f.agent,
+      outcome: OUTCOME_WORDS[f.outcome],
+      status: f.status,
+      advice: f.advice,
+      where: [f.where.project === project ? null : f.where.label, f.where.run === null ? null : `run ${f.where.run}, session ${f.where.session}`].filter(Boolean).join(' · '),
+      isHere: f.where.project === project,
+    })
     const nameOf = (rule: string): string => s.rules.find(r => `custom/${r.id}` === rule)?.name ?? (CALL_RULES as Record<string, { name: string }>)[rule]?.name ?? this.list.find(f => f.rule === rule)?.name ?? rule
     const other = rt.extensions.rows.find(r => r.kind === 'plugin' && r.state !== 'disabled' && /^(?:aka\b|ai-?tc|ai-traffic-control)/i.test(r.name))
     return {
@@ -658,26 +713,9 @@ export class Security {
       counts: F.countsOf(here),
       elsewhere: this.list.filter(f => f.status === 'open' && f.where.project !== project).length,
       total: this.list.length,
-      findings: found.slice(0, SHOWN).map(f => ({
-        id: f.id,
-        rule: f.rule,
-        name: f.name,
-        category: f.category,
-        severity: f.severity,
-        confidence: f.confidence,
-        evidence: f.evidence,
-        at: f.at,
-        lastAt: f.lastAt,
-        n: f.n,
-        source: f.source,
-        place: f.place,
-        agent: f.agent,
-        outcome: OUTCOME_WORDS[f.outcome],
-        status: f.status,
-        advice: f.advice,
-        where: `${f.where.project === project ? '' : `${f.where.label} · `}${f.where.run === null ? '' : `run ${f.where.run}, session ${f.where.session}`}`,
-        isHere: f.where.project === project,
-      })),
+      top: this.ordered('open').slice(0, 4).map(shown),
+      findings: found.slice(0, SHOWN).map(shown),
+      isConfirming: ui.isConfirming,
       more: Math.max(0, found.length - SHOWN),
       filter: { status: ui.status, category: ui.category, where: ui.where },
       selected: ui.selected,
@@ -687,6 +725,9 @@ export class Security {
         const checked = r.kind === 'regex' ? checkedPattern(r.pattern) : null
         return { ...r, error: checked !== null && !checked.ok ? checked.why : null, isHere: r.project === null || r.project === project }
       }),
+      editing: ui.editing,
+      draftKind: ui.draftKind,
+      said: ui.said,
       exceptions: s.exceptions.map(x => ({ id: x.id, name: nameOf(x.rule), scope: `${x.match === null ? 'the whole rule' : 'one value'}, ${x.project === null ? 'every project' : x.project === project ? 'this project' : 'another project'}`, reason: x.reason, at: x.at })),
       scan: this.scan,
       test: this.tested,
@@ -715,6 +756,19 @@ export class Security {
 
 export const OUTCOME_WORDS: Record<F.Outcome, string> = { recorded: 'written down', told: 'told to you', allowed: 'allowed by you', declined: 'declined by you', masked: 'masked', blocked: 'refused' }
 const KIND_WORDS: Record<CustomSecurityRule['kind'], string> = { regex: 'a pattern', keyword: 'a word', path: 'a path', domain: 'a domain' }
+
+/** The kinds of finding, as the page and the commands name them, with what each is about. */
+export const CATEGORY_WORDS: Record<SecurityCategory, { label: string; what: string }> = {
+  secrets: { label: 'Keys and passwords', what: 'API keys, tokens, private keys, addresses with a password in them' },
+  personal: { label: 'Personal numbers', what: 'Payment cards, bank accounts, social security and patient numbers' },
+  commands: { label: 'Destructive commands', what: 'Commands that destroy, hide their traces or read credentials' },
+  downloads: { label: 'Downloads that run', what: 'Code run as it arrives, unchecked servers and registries' },
+  tampering: { label: 'Changes to the setup', what: 'Hooks, settings, instructions, start-up files: what decides what runs later' },
+  egress: { label: 'Data sent out', what: 'Credentials sent off, remote shells, callback hosts, public file drops' },
+  injection: { label: 'Orders from outside', what: 'Text in pages, tools and packages written to instruct Claude' },
+  code: { label: 'Risky code', what: 'A few constructs that are often a hole; a hint, not a review' },
+  custom: { label: 'Your own rules', what: 'Words, patterns, paths and domains you named' },
+}
 
 /** What an action is called, and which actions a kind of finding has. */
 export const ACTION_WORDS: Record<SecurityAction, string> = { off: 'Off', monitor: 'Write down', warn: 'Tell me', ask: 'Ask me', redact: 'Mask', block: 'Refuse' }

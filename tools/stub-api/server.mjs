@@ -24,7 +24,8 @@ const textOf = content => (typeof content === 'string' ? content : (content ?? [
 function replyFor(body) {
   const file = join(folder, 'script.json')
   const script = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : []
-  const last = textOf(body.messages?.at(-1)?.content)
+  // Claude Code may end a request with a system message of its own: the words asked about are the last user message's.
+  const last = textOf(body.messages?.findLast(m => m.role === 'user')?.content)
   const fits = script.find(r => r.when !== undefined && last.includes(r.when))
   if (fits !== undefined) return fits
   const plain = script.filter(r => r.when === undefined)

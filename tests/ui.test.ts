@@ -379,12 +379,12 @@ describe('ui', () => {
     await boot($, w)
     for (const surface of ['terminal', 'mobile'] as const) {
       const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-      await go(ui, w, 'security')
+      await go(ui, w, 'security', 'permissions')
       expect(await ui.find({ type: 'Select' }), surface).toBeUndefined()
       await ui.unmount()
     }
     const desktop = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await go(desktop, w, 'security')
+    await go(desktop, w, 'security', 'permissions')
     await desktop.select({ key: 'perm-push', value: 'deny' })
     await w.clock.advance(2000)
     expect(saved(w).permissions.push).toBe('deny')
@@ -394,7 +394,7 @@ describe('ui', () => {
     const w = world(on)
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await go(ui, w, 'security')
+    await go(ui, w, 'security', 'permissions')
     expect(await ui.find({ type: 'Button', key: 'perm-push:deny' })).toBeUndefined()
     await ui.press({ key: 'perm-push' })
     await w.clock.advance(300)
@@ -1249,7 +1249,7 @@ describe('ui', () => {
       await ui.press({ key: 'changes-all' })
       await w.clock.advance(300)
       // Security: the permissions in groups a person thinks in.
-      await go(ui, w, 'security')
+      await go(ui, w, 'security', 'permissions')
       text = textOf(await ui.drawn())
       const order = ['PROJECT', 'Project edits', 'NETWORK', 'Network access', 'GIT', 'Git push', 'EXTERNAL', 'Deploy', 'SAFETY', 'Dangerous commands', 'Ask always asks you first']
       for (let i = 1; i < order.length; i++) expect(text.indexOf(order[i - 1]!), `${surface}: ${order[i]}`).toBeLessThan(text.indexOf(order[i]!))
@@ -1339,7 +1339,7 @@ describe('ui', () => {
       await go(ui, w, 'context', 'cache')
       expect(textOf(await ui.find({ key: 'card-cache' })), surface).toMatch(/● Warm/)
       // Security: Restore safe defaults and the footnote close the permission groups, after the last card.
-      await go(ui, w, 'security')
+      await go(ui, w, 'security', 'permissions')
       const keys: string[] = []
       each(await ui.drawn(), n => void (keyOf(n) !== '' ? keys.push(keyOf(n)) : undefined))
       const at = (key: string) => keys.indexOf(key)
@@ -1363,7 +1363,7 @@ describe('ui', () => {
     }
     // Restore safe defaults puts every permission back.
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
-    await go(ui, w, 'security')
+    await go(ui, w, 'security', 'permissions')
     await ui.press({ key: 'perm-reset' })
     await w.clock.advance(2000)
     expect(saved(w).permissions.commit).toBe('default')
@@ -1374,7 +1374,7 @@ describe('ui', () => {
     await boot($, w)
     const ui = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'Pane', requestId: 'control-room', props: paneProps(100) })
     expect(await ui.find({ text: /Allow was removed/ })).toBeUndefined()
-    await go(ui, w, 'security')
+    await go(ui, w, 'security', 'permissions')
     const said = await ui.find({ text: /Allow was removed in 1\.4\.0: Package installs, Git commits now use Default/ })
     expect(said).toBeDefined()
     await ui.unmount()

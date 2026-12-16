@@ -101,6 +101,16 @@ describe('Security', () => {
     expect(changedPaths('## x\nR  a.ts -> b.ts\n?? dir/\nD  c.ts\n')).toEqual(['b.ts'])
   })
 
+  test('a look that fails is said once, and neither stops the call nor passes for a clean one', async () => {
+    const { rt, f } = await started()
+    const broken = { get stdout(): string { throw new Error('boom') } }
+    expect(rt.lookedAt('Bash', { command: 'x' }, { result: broken } as never, undefined)).toBeNull()
+    expect(rt.lookedAt('Bash', { command: 'x' }, { result: broken } as never, undefined)).toBeNull()
+    const hostile = { get command(): string { throw new Error('boom') } }
+    expect(await rt.security.before('Bash', hostile, undefined).catch(() => 'threw')).toBe('threw')
+    expect(f.kept.toasts.filter(t => t.includes('went on unchecked'))).toHaveLength(1)
+  })
+
   test('a rule of one’s own: taken when it is safe, refused in words when it is not', async () => {
     const { rt } = await started()
     expect(rt.security.addRule('regex', '(a+)+$')).toContain('Not added')

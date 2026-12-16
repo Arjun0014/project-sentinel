@@ -289,7 +289,7 @@ export class Runtime {
     /** Extensions: the words searched for, the pack being looked at, the kind of agent whose access is shown. */
     extensions: { search: '', pack: null as string | null, agentKind: 'explore' },
     /** Security: which findings are listed, the one open, the kind of built-in rules being looked at. */
-    security: { status: 'open', category: 'all', where: 'project', selected: null, shows: null } as SecurityView['filter'] & { selected: string | null; shows: SecurityCategory | null },
+    security: { status: 'open', category: 'all', where: 'project', selected: null, shows: null, isConfirming: false, editing: null, draftKind: 'keyword', said: null } as SecurityView['filter'] & { shows: SecurityCategory | null } & Pick<SecurityView, 'selected' | 'isConfirming' | 'editing' | 'draftKind' | 'said'>,
     /** Runtime: what the journal shows, the task whose output is open, the tool log's search. */
     runtime: {
       query: { filter: 'all', scope: 'run', agent: null, milestone: null } as JournalQueryView,
@@ -775,6 +775,7 @@ export class Runtime {
     if (memo !== null) this.cache.restoreMemo(memo, this.sessionId)
     await this.historian.load()
     await this.extensions.ready()
+    if (this.settings.security.enabled) void this.security.load()
     if (memo !== null) this.historian.mark('Project Sentinel was loaded again')
     // A session starting fresh takes what an earlier one left waiting; a reload or a resumed context keeps it waiting.
     await this.changes.load(this.isFreshStart)
@@ -1668,6 +1669,7 @@ export class Runtime {
     this.cache.stop()
     this.ops.stop()
     this.historian.stop()
+    this.security.stop()
     this.companionTicker?.cancel()
     this.companionTicker = null
     this.usageTicker?.cancel()
@@ -1690,6 +1692,7 @@ export class Runtime {
       const host = this.host
       if (host !== null) await saveRun(host, this.run).catch(() => undefined)
     }
+    await this.security.flush()
     await this.historian.closed({ end: e.reason, at: this.clock() })
     await this.saveSettings.flush()
     await this.saveQuest.flush()
@@ -3271,6 +3274,7 @@ export class Runtime {
     void this.refreshGit()
     this.persistRun()
     void this.historian.flush()
+    void this.security.flush()
     // The run's boundary: queued work, answers and a due watcher go out from here, one at a time.
     this.ops.onTurnEnd({ reason: input.reason, kind: turnKind })
     this.publisher.mark('hud', 'pane', 'activity', 'spinner', 'chain', 'ops')
@@ -3541,7 +3545,15 @@ export class Runtime {
         return refusal
       }
     }
-    if (decision.state === 'ask' && decision.category !== null) {
+    // Security, when it is on: a call it refuses, or one the person is asked about here and not again below.
+    const security = this.security.isOn() ? await this.security.before(tool, input, agentId).catch((error: unknown) => (this.security.failed(error), null)) : null
+    if (security !== null && 'deny' in security) {
+      this.activity.refused({ id, tool, input, agentId, now: Date.now(), status: 'denied', reason: `Security: ${security.why}` })
+      this.publisher.mark('activity', 'hud')
+      return security.deny
+    }
+    const isAsked = security !== null || decision.state === 'ask'
+    if (decision.state === 'ask' && decision.category !== null && security === null) {
       const declined = await this.askFirst(tool, input, decision)
       if (declined !== null) {
         this.activity.refused({ id, tool, input, agentId, now: Date.now(), status: 'denied', reason: `Permission Policy: you declined ${PERMISSION_LABEL[decision.category].toLowerCase()}` })
@@ -3559,8 +3571,40 @@ export class Runtime {
     this.publisher.mark('activity', 'spinner', 'hud')
     this.tickWhileRunning()
     // The time the person took over a question is theirs, not the plugin's.
-    if (decision.state !== 'ask') this.historian.hookTime(Date.now() - from)
+    if (!isAsked) this.historian.hookTime(Date.now() - from)
     return null
+  }
+
+  /**
+   * What a tool gave, looked at before Claude reads it (Security on): null when it stays as it is, else the answer with what
+   * is to be masked masked. It names no message of Claude Code's own, so that one is rendered and recorded in its place. An
+   * error has no shape of its own to answer in: its words go back as a refusal's do, which Claude reads as the call's error.
+   */
+  lookedAt(tool: string, input: Record<string, unknown>, answer: ToolCallResult, agentId: string | undefined): ToolCallResult | null {
+    if (!this.security.isOn() || answer.deny !== undefined) return null
+    try {
+      return this.masked(tool, input, answer, agentId)
+    } catch (error) {
+      this.security.failed(error)
+      return null
+    }
+  }
+
+  private masked(tool: string, input: Record<string, unknown>, answer: ToolCallResult, agentId: string | undefined): ToolCallResult | null {
+    const context = answer.context === undefined ? {} : { context: answer.context }
+    if (answer.isError !== true) {
+      const own = this.security.after(tool, input, answer.result, agentId)
+      return own === null ? null : { result: own.result, ...context }
+    }
+    const said = answer.text ?? (typeof answer.result === 'string' ? answer.result : '')
+    const own = this.security.after(tool, input, said, agentId)
+    return own === null ? null : { deny: String(own.result) }
+  }
+
+  /** The person's message, before anything else looks at it (Security on): as it is (null), masked, or not sent. */
+  async lookedAtPrompt(e: { text: string; origin?: PromptOrigin; command?: unknown; attachments?: readonly unknown[] }): Promise<{ text: string } | { drop: string } | null> {
+    if (!this.security.isOn() || isOwnPrompt(e.origin) || !isPersonOrigin(e.origin)) return null
+    return this.security.prompt(e.text, (e.attachments?.length ?? 0) > 0, e.command !== undefined).catch((error: unknown) => (this.security.failed(error), null))
   }
 
   private ticker: { cancel: () => void } | null = null
@@ -3959,6 +4003,7 @@ export class Runtime {
     this.saveSettings.schedule(next)
     this.savedAt = Date.now()
     this.reconfigure({ isStartup: true })
+    if (before.security.enabled !== next.security.enabled) this.security.settingsChanged(before.security.enabled)
     if ((before.subagents.mode === 'block') !== (next.subagents.mode === 'block')) this.host?.invalidateDescribes()
     void this.offerMilestones()
     void this.offerDecisions()
@@ -3993,6 +4038,7 @@ export class Runtime {
       const isLiveWanted = this.settings.ui.liveLoad && this.settings.ui.hud !== 'off'
       void this.monitor.configure(host, this.cwd || this.root, ceilings, this.settings.resources.intervalSec, isLiveWanted)
     }
+    if (before !== undefined && before.security.enabled !== this.settings.security.enabled) this.security.settingsChanged(before.security.enabled)
     if (before === undefined || host === null) return
     const changes: string[] = []
     if (before.frontier.enabled !== this.settings.frontier.enabled) changes.push(`Frontier Max is now ${this.settings.frontier.enabled ? 'ON' : 'OFF'}`)
@@ -4168,6 +4214,7 @@ export class Runtime {
     if (this.ui.tab === 'runtime' && (view === 'services' || view === 'processes')) this.services.opened()
     if (this.ui.tab === 'extensions' || (this.ui.tab === 'agents' && view === 'access')) this.extensions.opened()
     if (this.ui.tab === 'agents' && view === 'policy') void this.ops.refreshLimits()
+    if (this.ui.tab === 'security') void this.security.refresh()
     if (this.ui.tab === 'context' && view === 'now' && (this.fill === null || this.clock() - this.fill.at > 60_000)) void this.refreshFill()
   }
 

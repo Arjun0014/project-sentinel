@@ -1144,39 +1144,49 @@ export type PermissionLogEntry = {
 }
 
 /** Sentinel Security's pages (2.0): what was found, the rules, the exceptions, the last scan. Values are masked before they get here. */
+export type SecurityFindingView = {
+  id: string
+  rule: string
+  name: string
+  category: SecurityCategory
+  severity: SecuritySeverity
+  confidence: 'sure' | 'likely'
+  evidence: string
+  at: number
+  lastAt: number
+  n: number
+  source: string
+  place: string | null
+  agent: string | null
+  outcome: string
+  status: 'open' | 'noted' | 'seen' | 'accepted'
+  advice: string
+  where: string
+  isHere: boolean
+}
+
 export type SecurityView = {
   isOn: boolean
   /** Open findings of this project, by weight; and how many stand open in others. */
   counts: Record<SecuritySeverity, number>
   elsewhere: number
   total: number
-  findings: {
-    id: string
-    rule: string
-    name: string
-    category: SecurityCategory
-    severity: SecuritySeverity
-    confidence: 'sure' | 'likely'
-    evidence: string
-    at: number
-    lastAt: number
-    n: number
-    source: string
-    place: string | null
-    agent: string | null
-    outcome: string
-    status: 'open' | 'noted' | 'seen' | 'accepted'
-    advice: string
-    where: string
-    isHere: boolean
-  }[]
+  /** The gravest open ones of this project, whatever the list is narrowed to. */
+  top: SecurityFindingView[]
+  findings: SecurityFindingView[]
   more: number
+  /** The page asks before it deletes them all. */
+  isConfirming: boolean
   filter: { status: 'open' | 'all'; category: SecurityCategory | 'all'; where: 'project' | 'all' }
   selected: string | null
   actions: Record<SecurityCategory, SecurityAction>
   /** One kind's built-in rules, while they are being looked at. */
   builtin: { category: SecurityCategory; rules: { id: string; name: string; severity: SecuritySeverity; confidence: 'sure' | 'likely'; isOff: boolean }[] } | null
   rules: (CustomSecurityRule & { error: string | null; isHere: boolean })[]
+  /** The rule being changed, the kind the next one will be, and what became of the last one given. */
+  editing: string | null
+  draftKind: CustomSecurityRule['kind']
+  said: string | null
   exceptions: { id: string; name: string; scope: string; reason: string; at: number }[]
   scan: { kind: 'setup' | 'changed'; isRunning: boolean; at: number; files: number; found: number; skipped: number; words: string } | null
   /** What the rules said of the text given to the tester; the text itself is not here. */

@@ -53,6 +53,9 @@ export const markOf = (hit: Pick<Hit, 'rule' | 'value'>): string => fingerprint(
 /** The value as it may be kept and shown. */
 export const evidenceOf = (hit: Hit): string => clean(hit.shown === null ? `${masked(hit.value)} (${hit.value.length} characters)` : maskSecrets(hit.shown), FINDING_LIMITS.evidence)
 
+/** A finding inside a sentence: what it is, and the masked value that shows which one. */
+export const wordsOf = (hit: Hit): string => `${hit.name} (${hit.shown === null ? `${masked(hit.value)}, ${hit.value.length} characters` : evidenceOf(hit)})`
+
 const sameAs = (f: Finding, g: Pick<Finding, 'rule' | 'mark' | 'surface' | 'where'>): boolean => f.rule === g.rule && f.mark === g.mark && f.where.project === g.where.project && (f.surface === 'scan') === (g.surface === 'scan')
 
 /** The list with a finding in it: one seen before in the same project counts once more, and stays seen to if it was. */

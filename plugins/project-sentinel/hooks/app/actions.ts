@@ -46,7 +46,10 @@ export function actionsOf(rt: Runtime): Actions {
     openIncident: id => {
       rt.ui.history.selected = id
       rt.publisher.mark('history')
-      if (id !== null && (rt.ui.tab !== 'context' || rt.ui.views.context !== 'analytics' || !rt.ui.isPaneOpen)) void rt.openAt('context', 'analytics')
+      if (id === null || (rt.ui.tab === 'context' && rt.ui.views.context === 'analytics' && rt.ui.isPaneOpen)) return
+      // What Security found is seen to among its findings; everything else has its evidence in Analytics.
+      if (rt.historian.incidents.find(i => i.id === id)?.kind === 'security') void rt.openAt('security', 'findings')
+      else void rt.openAt('context', 'analytics')
     },
     ackIncident: id => {
       if (id === 'all') for (const i of rt.historian.openHere()) rt.historian.acknowledge(i.id)
@@ -154,6 +157,55 @@ export function actionsOf(rt: Runtime): Actions {
       rt.publisher.mark('extensions', 'pane')
     },
     accessSet: (kind, id, isOff) => void rt.extensions.limitAgents(kind, id, isOff),
+    securityAct: (category, action) => {
+      rt.ui.openPicker = null
+      rt.update(s => void (s.security.actions[category] = action))
+    },
+    securityFilter: change => {
+      rt.ui.security = { ...rt.ui.security, ...change, isConfirming: false }
+      rt.ui.openPicker = null
+      rt.publisher.mark('security', 'pane')
+    },
+    securityOpen: id => {
+      rt.ui.security.selected = id
+      rt.publisher.mark('security')
+    },
+    securitySeen: id => rt.sayToPerson(rt.security.seen(id)),
+    securityAccept: (id, scope) => rt.sayToPerson(rt.security.acceptById(id, scope)),
+    securityConfirm: isAsking => {
+      rt.ui.security.isConfirming = isAsking
+      rt.publisher.mark('security')
+    },
+    securityForget: () => {
+      rt.ui.security.isConfirming = false
+      rt.sayToPerson(rt.security.forget())
+    },
+    securityShow: category => {
+      rt.ui.security.shows = category
+      rt.publisher.mark('security')
+    },
+    securityRuleHere: (rule, isOn) => void rt.security.ruleHere(rule, isOn),
+    ruleKind: kind => {
+      rt.ui.security.draftKind = kind
+      rt.ui.security.said = null
+      rt.publisher.mark('security')
+    },
+    ruleAdd: pattern => {
+      rt.ui.security.said = rt.security.addRule(rt.ui.security.draftKind, pattern)
+      rt.publisher.mark('security')
+    },
+    ruleOpen: id => {
+      rt.ui.security.editing = id
+      rt.publisher.mark('security')
+    },
+    ruleChange: (id, { isHereOnly, ...change }) => {
+      rt.ui.openPicker = null
+      rt.security.editRule(id, { ...change, ...(isHereOnly === undefined ? {} : { project: isHereOnly ? rt.historian.key() : null }) })
+    },
+    ruleRemove: id => rt.security.removeRule(id),
+    securityTry: text => void rt.security.test(text),
+    exceptionRemove: id => rt.security.removeException(id),
+    securityScan: kind => void (kind === 'setup' ? rt.security.scanSetup() : rt.security.scanChanged()).then(text => rt.sayToPerson(text)),
     checkpointTake: () => void rt.checkpoints.take('manual', 'You asked for it').then(c => rt.sayToPerson(c === null ? 'There is no run to record yet.' : `${c.id} recorded: ${c.done} of ${c.total} milestones done.`)),
     checkpointOpen: id => void rt.checkpoints.look(id),
     checkpointContinue: (id, surface) => void rt.checkpoints.prepare(id, surface).then(text => rt.sayToPerson(text.length > 300 ? 'The prompt could not be put in the box or copied: /cr checkpoint prints it.' : text)),

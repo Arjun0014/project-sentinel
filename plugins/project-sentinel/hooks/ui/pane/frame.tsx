@@ -8,7 +8,7 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { ActivityView, ChainView, ExtensionsView, GlanceModel, HistoryView, LiveModel, OpsView, PaneModel, PaneShell, PermissionsView, ResourcesView, RuntimeView } from '../../../types'
+import type { ActivityView, ChainView, ExtensionsView, GlanceModel, HistoryView, LiveModel, OpsView, PaneModel, PaneShell, PermissionsView, ResourcesView, RuntimeView, SecurityView } from '../../../types'
 import type { Kit } from '../kit'
 import { SECTIONS, sectionOf, viewOf } from '../nav'
 import { type NavItem, SIDE_NAV, buttons, callout, card, clip, listItem, navBar, note, sideNav, subNav } from '../primitives'
@@ -25,7 +25,8 @@ import { extensionsPage, packsPage, pluginsPage, serversPage, skillsPage, toolsP
 import { operationsPage } from './operations'
 import { handoffsPage, missionPage } from './run'
 import { machinePage, processesPage, servicesPage } from './runtime'
-import { permissionsPage } from './security'
+import { permissionsPage } from './permissions'
+import { exceptionsPage, findingsPage, rulesPage, scansPage, securityPage } from './security'
 import { aboutPage, displayPage, modulesPage, profilesPage, searchBlock } from './settings'
 
 /** What a page draws from: where the person is and the settings, then whatever its view reads (ui/nav.ts `needs`). */
@@ -39,6 +40,7 @@ export type PaneData = {
   chain?: ChainView
   activity?: ActivityView
   permissions?: PermissionsView
+  security?: SecurityView
   ops?: OpsView
   history?: HistoryView
 }
@@ -76,6 +78,16 @@ function page(kit: Kit, d: PaneData): RenderElement {
       return machinePage(kit, pane, d.resources)
     case 'runtime/log':
       return logPage(kit, d.activity)
+    case 'security/overview':
+      return securityPage(kit, d.security)
+    case 'security/findings':
+      return findingsPage(kit, d.security)
+    case 'security/rules':
+      return rulesPage(kit, d.security)
+    case 'security/exceptions':
+      return exceptionsPage(kit, d.security)
+    case 'security/scans':
+      return scansPage(kit, d.security)
     case 'security/permissions':
       return permissionsPage(kit, pane, d.permissions)
     case 'extensions/overview':

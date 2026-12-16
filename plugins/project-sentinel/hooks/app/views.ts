@@ -564,8 +564,9 @@ function badgesOf(rt: Runtime): PaneModel['badges'] {
   const ops = rt.ops.hud()
   const run = (ops?.review ?? 0) + (ops?.watcher?.needs != null ? 1 : 0)
   const runtime = validationNow(rt, now).filter(v => v.isFailing).length + barAttentionOf(rt, now)
-  const incidents = rt.historian.openHere().length
-  return { ...(run > 0 ? { run } : {}), ...(incidents > 0 ? { context: incidents } : {}), ...(runtime > 0 ? { runtime } : {}) }
+  const incidents = rt.historian.openHere().filter(i => i.kind !== 'security').length
+  const security = rt.security.openWeighty()
+  return { ...(run > 0 ? { run } : {}), ...(incidents > 0 ? { context: incidents } : {}), ...(runtime > 0 ? { runtime } : {}), ...(security > 0 ? { security } : {}) }
 }
 
 export function paneOf(rt: Runtime): PaneModel {
