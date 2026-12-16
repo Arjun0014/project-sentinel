@@ -158,6 +158,11 @@ export function fakeHost(
     /** Whether the store keeps versions (Claude Code 2.1.333), and writes of other sessions that land between a read and a write. */
     isStoreVersioned: true,
     storeRaces: [] as ((raw: unknown) => unknown)[],
+    /** Services & Ports: what the port list, `ps` and `ps -o args` print (features/services.ts), and the port list's exit code. */
+    ports: '',
+    portsExit: 0,
+    processes: '',
+    processArgs: '',
     /** Whether `/advisor <model>` takes effect (it saves advisorModel), as where the account has the advisor. */
     advisorTakes: true,
   }
@@ -350,6 +355,15 @@ export function fakeHost(
       kept.ran.push('sysctl')
       return { exitCode: 0, stdout: `${options.memoryLevel ?? '63'}\n`, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
     },
+    listPorts: async platform => {
+      kept.ran.push(`ports:${platform}`)
+      return { exitCode: live.portsExit, stdout: live.ports, stderr: live.portsExit === 0 ? '' : 'refused', isStdoutTruncated: false, isStderrTruncated: false }
+    },
+    listProcesses: async () => ({ exitCode: 0, stdout: live.processes, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }),
+    processArgs: async pids => {
+      kept.ran.push(`args:${pids.join(',')}`)
+      return { exitCode: 0, stdout: live.processArgs, stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
+    },
     repoRoot: async () => live.repo,
     hashFiles: async paths => {
       kept.hashed.push([...paths])
@@ -369,6 +383,7 @@ export function fakeHost(
     publishLive: async v => void (kept.published.live = v),
     publishGlance: async v => void (kept.published.glance = v),
     publishResources: async v => void (kept.published.resources = v),
+    publishRuntime: async v => void (kept.published.runtime = v),
     publishChain: async v => void (kept.published.chain = v),
     publishActivity: async v => void (kept.published.activity = v),
     publishPermissions: async v => void (kept.published.permissions = v),

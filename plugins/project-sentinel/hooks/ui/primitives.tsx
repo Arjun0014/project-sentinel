@@ -33,6 +33,7 @@
 import type { RenderElement } from 'claude-code'
 
 import type { HudState, TabId, Tone } from '../../types'
+import { truncate } from '../core/text'
 import type { Kit } from './kit'
 import {
   CHECK_DOT,
@@ -352,7 +353,8 @@ export function metrics(kit: Kit, key: string, list: readonly (Metric | null)[])
 /** A line that opens something in place: its mark turns when open. The whole line is the control. */
 export function opener(kit: Kit, input: { key: string; label: string; isOpen: boolean; onPress: () => void; isDim?: boolean }): RenderElement {
   const { Button } = kit.ui
-  return <Button key={input.key} label={`${input.isOpen ? G.down : G.arrow} ${input.label}`} plain dimColor={input.isDim === true && !input.isOpen} onPress={input.onPress} />
+  // A control's words are not cut with an ellipsis by every surface: cut here, for the room a row leaves them.
+  return <Button key={input.key} label={`${input.isOpen ? G.down : G.arrow} ${truncate(input.label, Math.max(16, kit.columns - 14))}`} plain dimColor={input.isDim === true && !input.isOpen} onPress={input.onPress} />
 }
 
 /** The width of a field's label column, in cells. */
@@ -492,25 +494,26 @@ export function emptyState(kit: Kit, text: string, key = 'empty'): RenderElement
 
 /**
  * A list line: status glyph, text, a right-aligned note; `detail` is a dim
- * second line under the text (why a call failed, which command ran).
+ * second line under the text (why a call failed, which command ran). `isWrapped`: both are sentences, read in full.
  */
 export function listItem(
   kit: Kit,
-  input: { key: string; glyph: string; tone: Tone; text: string; right?: string; rightTone?: Tone; detail?: string | null; isDim?: boolean; isBold?: boolean },
+  input: { key: string; glyph: string; tone: Tone; text: string; right?: string; rightTone?: Tone; detail?: string | null; isDim?: boolean; isBold?: boolean; isWrapped?: boolean },
 ): RenderElement {
   const { Box, Text } = kit.ui
   const rightTone = input.rightTone ?? 'muted'
+  const wrap = input.isWrapped === true ? ('wrap' as const) : ('truncate-end' as const)
   return (
-    <Box key={input.key} flexDirection="row" columnGap={1}>
+    <Box key={input.key} flexDirection="row" columnGap={1} alignItems="flex-start">
       <Box width={2} flexShrink={0}>
         <Text {...toneProps(input.tone)}>{input.glyph}</Text>
       </Box>
       <Box flexGrow={1} flexShrink={1} flexDirection="column" {...clip(kit)}>
-        <Text dimColor={input.isDim === true ? true : undefined} bold={input.isBold === true ? true : undefined} wrap="truncate-end">
+        <Text dimColor={input.isDim === true ? true : undefined} bold={input.isBold === true ? true : undefined} wrap={wrap}>
           {input.text}
         </Text>
         {input.detail === undefined || input.detail === null || input.detail === '' ? null : (
-          <Text key={`${input.key}-detail`} dimColor wrap="truncate-end">
+          <Text key={`${input.key}-detail`} dimColor wrap={wrap}>
             {input.detail}
           </Text>
         )}

@@ -33,6 +33,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { label: 'Subagents Claude may start', words: 'agents limit block ask teammates parallel', tab: 'agents', view: 'policy' },
   { label: 'Agent models by kind of work', words: 'haiku sonnet opus fable explore research model', tab: 'agents', view: 'policy' },
   { label: 'Advisor', words: 'consult stronger model', tab: 'agents', view: 'policy' },
+  { label: 'Services & Ports', words: 'server port localhost preview dev listening duplicate reuse', tab: 'runtime', view: 'services' },
   { label: 'Machine load limit', words: 'cpu ram memory ceiling governor heavy jobs', tab: 'runtime', view: 'machine' },
   { label: 'Permissions', words: 'guardrails ask deny edits network git push install dangerous commands', tab: 'security', view: 'permissions' },
   { label: 'Decision Inbox', words: 'decisions questions review ask me later', tab: 'run', view: 'ops' },

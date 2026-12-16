@@ -7,7 +7,7 @@
  */
 
 import { LIMITS, STORE_ENTRIES } from '../constants'
-import { type Run, isRun, updateIndex } from '../features/chain'
+import { type Run, isRun, tidied, updateIndex } from '../features/chain'
 import { PERMISSION_CATEGORIES, PERMISSION_LABEL, type Settings, normalizeSettings } from '../core/settings'
 import type { Host } from '../host'
 
@@ -127,6 +127,14 @@ export async function loadHistory(host: Host, exceptId: string | null): Promise<
     if (run) out.push(run)
   }
   return out
+}
+
+/** Old ended runs give up most of their checkpoints and journal: a run's record stays small for as long as it is kept. */
+export async function tidyRuns(host: Host, runs: readonly Run[], now: number): Promise<void> {
+  for (const run of runs) {
+    const next = tidied(run, now)
+    if (next !== run) await host.storeSet(`${STORE_ENTRIES.runPrefix}${run.id}`, next).catch(() => undefined)
+  }
 }
 
 /** How often a write beaten by another session's is tried again before the caller hears of it. */

@@ -1,15 +1,16 @@
 /**
- * Runtime → Processes and Machine: what Claude has running in the background, and how hard the machine works. The
- * limits are advice to Claude, never an OS limit; other programs are never touched.
+ * Runtime → Processes, Services and Machine: what Claude has running in the background across contexts, which of it
+ * listens on which port, and how hard the machine works. Stop is Claude Code's own, for one task; a program outside
+ * Claude's tasks is shown and never touched. The load limits are advice to Claude, never an OS limit.
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { LiveModel, PaneShell, ResourcesView } from '../../../types'
+import type { PaneShell, ResourcesView, RuntimeView, ServiceRowView, TaskRowView, Tone } from '../../../types'
 import * as fmt from '../../core/format'
 import type { Kit } from '../kit'
-import { buttons, card, emptyState, gauge, listItem, note, picker, row, stepper } from '../primitives'
-import { G, readingTone, toneOfLevel } from '../theme'
+import { buttons, callout, card, clip, emptyState, gauge, listItem, note, picker, row, stepper, switchControl, twoUp } from '../primitives'
+import { G, readingTone } from '../theme'
 
 const LEVELS = [
   { value: 'off', label: 'Off', hint: 'readings only' },
@@ -19,38 +20,207 @@ const LEVELS = [
   { value: 'custom', label: 'Custom', hint: 'your own ceilings' },
 ]
 
-export function processesPage(kit: Kit, resources: ResourcesView | undefined, live: LiveModel | undefined): RenderElement {
+const KIND_WORDS: Record<string, string> = { command: 'Command', agent: 'Agent', workflow: 'Workflow', monitor: 'Monitor' }
+
+/** "240 MB", "1.3 GB". */
+export const memoryWords = (bytes: number): string => (bytes >= 1_073_741_824 ? `${(bytes / 1_073_741_824).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1_048_576))} MB`)
+
+/** The end of a task's output, in a box of its own under its row. */
+function logBlock(k: Kit, log: NonNullable<RuntimeView['log']>): RenderElement {
+  const { Box, Code } = k.ui
+  return (
+    <Box key={`log-${log.id}`} flexDirection="column" marginLeft={2}>
+      {log.error !== null
+        ? note(k, sentence(log.error), 'log-error')
+        : log.text === null
+          ? note(k, 'Reading…', 'log-reading')
+          : log.text.trim() === ''
+            ? note(k, 'Nothing written yet.', 'log-empty')
+            : <Code source={log.text} wrap="truncate-end" />}
+      {log.text === null || log.text.trim() === '' ? null : note(k, `The last lines at ${fmt.clock(log.at)}. What looks like a secret is masked.`, 'log-note')}
+    </Box>
+  )
+}
+
+const sentence = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}.`
+
+function taskBlock(k: Kit, t: TaskRowView, log: RuntimeView['log']): RenderElement {
+  const { Box, Text } = k.ui
+  const isOpen = log?.id === t.id
+  const facts = [
+    KIND_WORDS[t.kind] ?? t.kind,
+    t.class === 'persistent' ? (t.why ?? 'keeps running') : null,
+    t.fromSession !== null ? `since session ${t.fromSession}` : t.since === null ? null : `since ${fmt.when(t.since, k.now)}`,
+    t.memory === null ? null : memoryWords(t.memory),
+  ].filter((x): x is string => x !== null)
+  return (
+    <Box key={`task-${t.id}`} flexDirection="column">
+      <Box flexDirection="row" columnGap={1} alignItems="flex-start">
+        <Box width={2} flexShrink={0}>
+          <Text color={t.class === 'persistent' ? 'success' : 'suggestion'}>{t.class === 'persistent' ? G.dot : G.run}</Text>
+        </Box>
+        <Box flexGrow={1} flexShrink={1} flexDirection="column" {...clip(k)}>
+          <Text bold wrap="truncate-end">
+            {t.description}
+          </Text>
+          {t.url === null ? null : <Text wrap="truncate-end">{t.url}</Text>}
+          <Text dimColor wrap="wrap">
+            {facts.join(' · ')}
+          </Text>
+          {t.command === null ? null : (
+            <Text dimColor wrap="truncate-end">
+              {t.command}
+            </Text>
+          )}
+          {t.handoff === null ? null : (
+            <Text dimColor wrap="wrap">
+              {sentence(t.handoff)}
+            </Text>
+          )}
+        </Box>
+      </Box>
+      <Box marginLeft={3} flexDirection="column">
+        {buttons(
+          k,
+          [
+            { key: `log-${t.id}`, label: isOpen ? 'Hide output' : 'Output', isHidden: !t.hasLog, onPress: () => k.actions.taskLog(isOpen ? null : t.id) },
+            { key: `copy-${t.id}`, label: 'Copy address', isHidden: t.url === null, onPress: () => k.actions.copy(t.url ?? '', k.surface) },
+            { key: `stop-${t.id}`, label: 'Stop', onPress: () => k.actions.stopTask(t.id) },
+          ],
+          `task-${t.id}-actions`,
+          true,
+        )}
+        {isOpen && log !== null ? logBlock(k, log) : null}
+      </Box>
+    </Box>
+  )
+}
+
+const END_LOOK: Record<string, { glyph: string; tone: Tone; word: string }> = {
+  completed: { glyph: G.ok, tone: 'good', word: 'finished' },
+  failed: { glyph: G.fail, tone: 'bad', word: 'failed' },
+  killed: { glyph: G.stop, tone: 'muted', word: 'stopped' },
+}
+
+export function processesPage(kit: Kit, view: RuntimeView | undefined): RenderElement {
+  if (view === undefined) return note(kit, 'Loading…', 'processes-loading')
+  const running = view.tasks.filter(t => t.endedAt === null)
+  const ended = view.tasks.filter(t => t.endedAt !== null)
+  return twoUp(
+    kit,
+    'processes-page',
+    k => [
+      card(k, {
+        key: 'processes',
+        title: 'Running in the background',
+        aside: running.length === 0 ? undefined : String(running.length),
+        footer: 'As Claude Code lists them. Stop is Claude Code’s own, for that task alone.',
+        rows: r => (running.length === 0 ? [emptyState(r, 'Nothing runs in the background.', 'processes-none')] : running.map(t => taskBlock(r, t, view.log))),
+      }),
+    ],
+    k => [
+      ended.length === 0
+        ? null
+        : card(k, {
+            key: 'ended',
+            title: 'Ended lately',
+            rows: r =>
+              ended.map(t => {
+                const look = END_LOOK[t.status ?? ''] ?? { glyph: G.ring, tone: 'muted' as Tone, word: 'ended' }
+                return listItem(r, { key: `ended-${t.id}`, glyph: look.glyph, tone: look.tone, text: t.description, detail: t.command, right: `${look.word} ${fmt.when(t.endedAt, r.now)}`, rightTone: look.tone === 'bad' ? 'bad' : 'muted', isDim: true })
+              }),
+          }),
+      agentsHint(k),
+    ],
+  )
+}
+
+/** Agents have a section of their own: the way there, not a second list of them. */
+function agentsHint(k: Kit): RenderElement {
+  return card(k, { key: 'agents-hint', title: 'Agents', link: { label: 'Open', onPress: () => k.actions.openAgents() }, rows: r => [note(r, 'What each subagent is doing, with Message, Stop and Resume, is in Agents.', 'agents-hint-note')] })
+}
+
+// ---------------------------------------------------------------------------
+// Services
+
+const OWNER_WORDS: Record<ServiceRowView['owner'], string> = { task: 'Claude’s background task', session: 'Started by this session', project: 'This project’s', used: 'Used by Claude' }
+
+function serviceBlock(k: Kit, s: ServiceRowView): RenderElement {
+  const { Box, Text } = k.ui
+  const facts = [s.name, `process ${s.pid}`, s.startedAt === null ? null : `since ${fmt.when(s.startedAt, k.now)}`, s.memory === null ? null : memoryWords(s.memory), s.isLocalOnly ? 'this machine only' : 'reachable from your network'].filter((x): x is string => x !== null)
+  return (
+    <Box key={`service-${s.key}`} flexDirection="column">
+      <Box flexDirection="row" columnGap={1} alignItems="flex-start">
+        <Box width={2} flexShrink={0}>
+          <Text color="success">{G.dot}</Text>
+        </Box>
+        <Box flexGrow={1} flexShrink={1} flexDirection="column" {...clip(k)}>
+          <Text bold wrap="truncate-end">
+            {s.url}
+          </Text>
+          <Text wrap="wrap">{`${OWNER_WORDS[s.owner]}${s.task === null ? '' : `: ${s.task.description}`}`}</Text>
+          <Text dimColor wrap="wrap">
+            {`${s.confidence === 'confirmed' ? 'Confirmed' : 'Likely'}: ${s.why}`}
+          </Text>
+          <Text dimColor wrap="wrap">
+            {facts.join(' · ')}
+          </Text>
+        </Box>
+      </Box>
+      <Box marginLeft={3}>
+        {buttons(
+          k,
+          [
+            { key: `service-copy-${s.port}`, label: 'Copy address', onPress: () => k.actions.copy(s.url, k.surface) },
+            { key: `service-task-${s.port}`, label: 'Its task', isHidden: s.task === null, onPress: () => k.actions.setTab('runtime', 'processes') },
+          ],
+          `service-${s.key}-actions`,
+          true,
+        )}
+      </Box>
+    </Box>
+  )
+}
+
+const ports = (list: readonly number[]): string => (list.length === 0 ? '' : ` (${list.length === 1 ? 'port' : 'ports'} ${list.join(', ')})`)
+
+export function servicesPage(kit: Kit, view: RuntimeView | undefined): RenderElement {
   const { Box } = kit.ui
-  if (resources === undefined || live === undefined) return note(kit, 'Loading…', 'processes-loading')
-  const left = (live.handoff?.leftRunning ?? []).filter(t => t.endedAt === null && !resources.background.some(b => b.id === t.id))
+  if (view === undefined) return note(kit, 'Loading…', 'services-loading')
+  const s = view.services
+  const u = kit.actions.update
+  const others = s.others === 0 ? '' : ` ${s.others === 1 ? 'One other program listens' : `${s.others} other programs listen`} here: not Claude’s, so not shown.`
   return (
     <Box flexDirection="column">
+      {s.conflict === null || s.conflict.holder === null || s.conflict.holder === 'nothing any more'
+        ? null
+        : callout(kit, { key: 'port-taken', tone: 'warn', title: `Port ${s.conflict.port} was taken`, text: `${s.conflict.what} could not start at ${fmt.clock(s.conflict.at)}: the port is held by ${s.conflict.holder}.` })}
+      {s.duplicates.map((d, i) => callout(kit, { key: `twice-${i}`, tone: 'warn', title: 'The same server runs twice', text: `${d.what}${ports(d.ports)}. Stop the one that is not needed, in Processes.` }))}
       {card(kit, {
-        key: 'processes',
-        title: 'Background tasks',
-        aside: resources.background.length === 0 ? undefined : String(resources.background.length),
-        footer: 'As Claude Code lists them. Stop is Claude Code’s own, for that task alone.',
-        rows: k =>
-          resources.background.length + left.length + resources.heavyRunning.length === 0
-            ? [emptyState(k, 'Nothing runs in the background.', 'processes-none')]
-            : [
-                ...resources.background.map(b => {
-                  const stop = buttons(k, [{ key: `stop-${b.id}`, label: 'Stop', onPress: () => k.actions.stopTask(b.id) }], `stop-wrap-${b.id}`, true)
-                  return row(k, {
-                    key: `bg-${b.id}`,
-                    label: b.label,
-                    subtitle: `Background job · ${fmt.duration(k.now - b.since)}`,
-                    subtitleTone: toneOfLevel(resources.level) === 'bad' ? 'bad' : 'muted',
-                    ...(stop === null ? {} : { control: { element: stop, width: 8 } }),
-                  })
-                }),
-                ...left.map(t => listItem(k, { key: `left-${t.id}`, glyph: G.wait, tone: 'info', text: t.description, detail: t.isService ? `Service, left running since session ${t.fromSession}: reuse it` : `Left running since session ${t.fromSession}; its result arrives by itself` })),
-                ...resources.heavyRunning.map((label, i) => listItem(k, { key: `heavy-${i}`, glyph: G.run, tone: 'info', text: label, right: 'heavy' })),
-              ],
+        key: 'services',
+        title: 'Services',
+        aside: !s.isOn ? 'off' : s.isLooking ? 'looking…' : s.at === null ? undefined : `as of ${fmt.clock(s.at)}`,
+        footer: s.isOn ? `Read from this machine’s own list of listening ports when a server starts, at a handoff, and when you open this page.${s.at === null ? '' : others} A fresh context is told of what runs here, so it does not start it again.` : undefined,
+        rows: k => [
+          !s.isOn ? note(k, 'Off: Project Sentinel does not look at ports. Processes still lists Claude’s background tasks.', 'services-off') : null,
+          s.isOn && s.error !== null ? note(k, `The ports could not be read: ${s.error}.`, 'services-error', 'warn') : null,
+          ...(s.isOn ? s.rows.map(x => serviceBlock(k, x)) : []),
+          s.isOn && s.rows.length === 0 && s.error === null ? emptyState(k, s.at === null ? 'Looking…' : 'No server of this project listens on a port.', 'services-none') : null,
+          row(k, {
+            key: 'services-switch',
+            label: 'Services & Ports',
+            subtitle: 'One look at a time, never in the background',
+            control: switchControl(k, { key: 'services-switch', isOn: s.isOn, onPress: () => u(d => void (d.runtime.services = !d.runtime.services)) }),
+          }),
+          s.isOn ? buttons(k, [{ key: 'services-look', label: 'Look again', onPress: () => k.actions.servicesLook() }], 'services-actions') : null,
+        ],
       })}
     </Box>
   )
 }
+
+// ---------------------------------------------------------------------------
+// Machine
 
 export function machinePage(kit: Kit, pane: PaneShell, resources: ResourcesView | undefined): RenderElement {
   const u = kit.actions.update
@@ -75,7 +245,7 @@ export function machinePage(kit: Kit, pane: PaneShell, resources: ResourcesView 
                 ? `Readings unavailable${resources.error === null ? '' : `: ${resources.error}`}`
                 : resources?.status === 'starting'
                   ? 'Starting the sampler…'
-                  : 'Turn on live readings in Setup, or set a limit, to see CPU and memory.',
+                  : 'Turn on live readings in Settings → Display, or set a limit, to see CPU and memory.',
               'res-status',
             ),
           row(k, {

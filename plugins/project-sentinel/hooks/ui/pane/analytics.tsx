@@ -241,7 +241,7 @@ function observationsCard(kit: Kit, hist: HistoryView): RenderElement | null {
   const tools = hist.costlyTools.map(t => ({ id: `tool-${t.name}`, text: `Loading ${t.name} rebuilt the cache ${t.rebuilt} of ${fmt.plural(t.loads, 'time')}`, advice: 'A fresh context is told to load it early, while the cache is small.' }))
   const list = [...hist.observations, ...tools.slice(0, 4)]
   if (list.length === 0) return null
-  return card(kit, { key: 'observations', title: 'Worth a look', rows: k => list.map(o => listItem(k, { key: `seen-${o.id}`, glyph: G.warn, tone: 'warn', text: o.text, detail: o.advice })) })
+  return card(kit, { key: 'observations', title: 'Worth a look', rows: k => list.map(o => listItem(k, { key: `seen-${o.id}`, glyph: G.warn, tone: 'warn', text: o.text, detail: o.advice, isWrapped: true })) })
 }
 
 function mixCard(kit: Kit, hist: HistoryView): RenderElement | null {

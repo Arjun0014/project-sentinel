@@ -25,14 +25,14 @@ import type {
   TurnStepResult,
 } from 'claude-code'
 
-import type { HistoryScope, HistoryView, PermissionLogEntry, QueueTarget, TabId, WatchStrategy } from '../../types'
+import type { ActivityView, HistoryScope, HistoryView, JournalQueryView, PermissionLogEntry, QueueTarget, RuntimeView, TabId, WatchStrategy } from '../../types'
 import { COMMAND, LIMITS, MIN_ENGINE, PANE_ID, PANE_TITLE, SHORT_COMMAND, STORE_ENTRIES } from '../constants'
 import { type Effective, POLICY_SECTION_ID, effective, policySections, policyText } from '../core/policy'
 import { applyProfile, findProfile, profileLabel } from '../core/profiles'
 import { bringForward } from '../core/migrations'
 import { PERMISSION_LABEL, type Settings, classicSettings, clone, defaultSettings, normalizeSettings } from '../core/settings'
 import { fingerprint } from '../core/hash'
-import { clean } from '../core/text'
+import { clean, relativeTo } from '../core/text'
 import { versionAtLeast } from '../core/version'
 import { ActivityTracker } from '../features/activity'
 import * as Autopilot from '../features/autopilot'
@@ -40,6 +40,7 @@ import * as Background from '../features/background'
 import { type HandoffIntent, INTENT_WORDS, handoffIntentOf } from '../features/intent'
 import * as Supervisor from '../features/supervisor'
 import * as Chain from '../features/chain'
+import * as ContextUse from '../features/contextUse'
 import * as Evidence from '../features/evidence'
 import * as Epoch from '../features/contextEpoch'
 import * as Artifact from '../features/handoffArtifact'
@@ -51,7 +52,7 @@ import * as Plan from '../features/plan'
 import * as PlanUsage from '../features/planUsage'
 import * as Quest from '../features/quest'
 import { VALIDATION_LABEL, summarize } from '../features/validation'
-import { groupOf } from '../features/digest'
+import { attentionOf, groupOf } from '../features/digest'
 import { answerStyleLabel } from '../core/answers'
 import { type GuardAssessment, assessExit, isRepeat } from '../features/guard'
 import * as Guard from '../features/guard'
@@ -68,11 +69,14 @@ import { aliveRows, limitCount } from '../features/agents'
 import { doingOf } from '../features/digest'
 import type { Host } from '../host'
 import { ResourceMonitor } from './monitor'
-import { Debounced, type Onboarding, findRunBySession, hasPriorUse, loadHistory, loadIndex, loadSettings, nextRunNumber, onboardingOf, saveRun } from './persist'
+import { Debounced, type Onboarding, findRunBySession, hasPriorUse, loadHistory, loadIndex, loadSettings, nextRunNumber, onboardingOf, saveRun, tidyRuns } from './persist'
 import { CARRIED_MARK, type CarriedMarker, carriedWrites, configDirFromEnv, configDirOf, isFormerHud, readFormerStore } from './formerStore'
 import { CacheGuardian } from './cacheGuardian'
 import { ChangeGuard, type ChangeOutcome } from './changes'
+import { Checkpoints } from './checkpoints'
 import { Historian } from './historian'
+import { Journal } from './journal'
+import { ServiceWatch } from './services'
 import { handleCommand } from './commands'
 import { type FreshPurpose, Operations, isTurnOnlyCompact } from './operations'
 import { headlineOf } from './headline'
@@ -280,6 +284,12 @@ export class Runtime {
       messaging: null as string | null,
     },
     /** Context → Analytics: what is looked at. */
+    /** Runtime: what the journal shows, the task whose output is open, the tool log's search. */
+    runtime: {
+      query: { filter: 'all', scope: 'run', agent: null, milestone: null } as JournalQueryView,
+      log: null as RuntimeView['log'],
+      calls: { search: '', status: 'all' as ActivityView['log']['status'] },
+    },
     history: { scope: 'run' as HistoryScope, days: 30 as 7 | 30 | 90, filter: 'all' as HistoryView['filter'], selected: null as string | null, confirming: null as 'project' | 'all' | null, exported: null as string | null },
   }
   notes: string[] = []
@@ -308,6 +318,15 @@ export class Runtime {
   readonly ops: Operations
   /** Analytics & History: what outlives a context (counts, incidents, why the cache was rebuilt). */
   readonly historian: Historian
+  /** Claude's background tasks across contexts, and the ports the work's servers listen on (app/services.ts). */
+  readonly services: ServiceWatch
+  /** What happened in the run, grouped (app/journal.ts). */
+  readonly journal: Journal
+  /** How the run stood at its handoffs and verified milestones (app/checkpoints.ts). */
+  readonly checkpoints: Checkpoints
+  /** What tool results brought into this context, by their length; and Claude Code's estimate of what every request carries. */
+  use: ContextUse.Use = ContextUse.emptyUse()
+  fill: ContextUse.Fill | null = null
   /** The Cache Change Guard: every change of Project Sentinel's own goes through it (app/changes.ts). */
   readonly changes: ChangeGuard
   /** Claude Code's own reading of the prompt cache (2.1.333), as last read: shown and used for warnings, never by Keep warm. */
@@ -454,6 +473,9 @@ export class Runtime {
     )
     this.historian = new Historian(this)
     this.changes = new ChangeGuard(this)
+    this.services = new ServiceWatch(this)
+    this.journal = new Journal(this)
+    this.checkpoints = new Checkpoints(this)
     this.cache = new CacheGuardian({
       host: () => this.host,
       now: () => this.clock(),
@@ -878,6 +900,7 @@ export class Runtime {
     }
     const finished = plan.tasks.filter(t => t.status === 'completed' && !wasDone.has(t.key)).length
     if (finished > 0) this.historian.add({ milestones: finished })
+    for (const t of plan.tasks) if (t.status === 'completed' && !wasDone.has(t.key)) this.journal.add({ type: 'milestone', outcome: 'good', title: `Finished “${t.subject}”`, detail: t.detail, milestone: t.subject })
     if (after.total >= 3 && after.done === after.total && before.done < before.total) {
       this.questEvent('fullClear', `Full clear: ${after.done} of ${after.total} milestones`)
     }
@@ -1044,6 +1067,7 @@ export class Runtime {
         ops: Ops.opsOf(existing.ops),
         ...(existing.evidence === undefined ? {} : { evidence: Evidence.evidenceOf(existing.evidence) }),
         ...(existing.dependencies === undefined ? {} : { dependencies: Deps.dependenciesOf(existing.dependencies) }),
+        ...Chain.recordsOf(existing),
       }
       // Milestones done before this runtime attached are no turn's doing.
       this.turnStartDone = this.progress().done
@@ -1055,7 +1079,7 @@ export class Runtime {
     if (inFlight !== null && inFlight.fromSession !== this.sessionId && inFlight.root === this.root && Date.now() - inFlight.at < ADOPT_WITHIN_MS) {
       const raw = await host.storeGet(`${STORE_ENTRIES.runPrefix}${inFlight.runId}`).catch(() => undefined)
       if (Chain.isRun(raw)) {
-        const run = { ...raw, status: 'active' as const, plan: Plan.planOf(raw.plan), ops: Ops.opsOf(raw.ops), ...(raw.evidence === undefined ? {} : { evidence: Evidence.evidenceOf(raw.evidence) }), ...(raw.dependencies === undefined ? {} : { dependencies: Deps.dependenciesOf(raw.dependencies) }) }
+        const run = { ...raw, status: 'active' as const, plan: Plan.planOf(raw.plan), ops: Ops.opsOf(raw.ops), ...(raw.evidence === undefined ? {} : { evidence: Evidence.evidenceOf(raw.evidence) }), ...(raw.dependencies === undefined ? {} : { dependencies: Deps.dependenciesOf(raw.dependencies) }), ...Chain.recordsOf(raw) }
         this.run = Chain.rollOver(run, { end: 'handoff', endNote: inFlight.endNote, nextId: this.sessionId, nextStart: 'handoff', now })
         this.adopted = inFlight
         await host.storeDelete(STORE_ENTRIES.clearInFlight).catch(() => undefined)
@@ -1070,7 +1094,7 @@ export class Runtime {
     const resumedFrom = this.startSource?.source === 'resume' ? this.startSource.sessionId : null
     const previous = resumedFrom === null ? null : await findRunBySession(host, resumedFrom)
     if (previous !== null) {
-      this.run = Chain.rollOver({ ...previous, plan: Plan.planOf(previous.plan), ops: Ops.opsOf(previous.ops), ...(previous.evidence === undefined ? {} : { evidence: Evidence.evidenceOf(previous.evidence) }) }, { end: 'resume', endNote: 'resumed', nextId: this.sessionId, nextStart: 'resume', now })
+      this.run = Chain.rollOver({ ...previous, plan: Plan.planOf(previous.plan), ops: Ops.opsOf(previous.ops), ...(previous.evidence === undefined ? {} : { evidence: Evidence.evidenceOf(previous.evidence) }), ...Chain.recordsOf(previous) }, { end: 'resume', endNote: 'resumed', nextId: this.sessionId, nextStart: 'resume', now })
     } else {
       this.run = Chain.newRun({
         id: Chain.runIdOf(now, Math.random()),
@@ -1118,6 +1142,7 @@ export class Runtime {
     const host = this.host
     if (host === null) return
     this.history = await loadHistory(host, this.run?.id ?? null).catch(() => [])
+    void tidyRuns(host, this.history, Date.now())
     this.ops.findForeign()
     this.publisher.mark('chain')
   }
@@ -1222,7 +1247,7 @@ export class Runtime {
   }
 
   /** The commit HEAD points at, in a Git repository; null elsewhere or when Git cannot say. */
-  private async gitHeadOf(): Promise<string | null> {
+  async gitHeadOf(): Promise<string | null> {
     const host = this.host
     if (host === null) return null
     if (this.gitRoot === undefined) this.gitRoot = await host.repoRoot().catch(() => null)
@@ -1257,6 +1282,7 @@ export class Runtime {
     this.trace(`evidence: "${task.subject}" verified with ${checks.length === 0 ? 'no check' : checks.map(c => c.label).join(', ')}; ${fmt.plural(files.length, 'file')}${files.some(f => f.blob !== null) ? ' (blob ids)' : ''}${head === null ? '' : ` at ${head.slice(0, 8)}`}`)
     this.evidenceCheckedAt = 0
     await this.checkEvidence('milestone verified')
+    await this.checkpoints.take('milestone', `“${task.subject}” ${checks.length === 0 ? 'completed' : 'verified'}`)
   }
 
   private isEvidenceChecking = false
@@ -1399,6 +1425,10 @@ export class Runtime {
     // The context that ended keeps what happened in it: its entry is closed before the run moves on.
     void this.historian.closed({ end: wasOurs ? (purpose?.endNote ?? 'handoff') : 'cleared by you', at: this.clock(), isHandoff: wasOurs && purpose === null })
     if (wasOurs && purpose === null) this.historian.settle('handoff', `the handoff went on at ${fmt.clock(this.clock())}`)
+    // How the run stood as the old context ended: what it holds is read before anything below moves on.
+    const leaving = this.run === null ? undefined : Chain.currentSession(this.run)
+    if (leaving !== undefined && (leaving.turns > 0 || this.plan().tasks.length > 0))
+      void this.checkpoints.take(wasOurs ? 'handoff' : 'cleared', purpose !== null ? purpose.endNote : wasOurs ? `Handoff at ${this.autopilot.triggeredTokens === null ? 'your request' : `${fmt.tokens(this.autopilot.triggeredTokens)} tokens`}` : 'You cleared the context')
     if (this.run !== null) {
       this.run = Chain.rollOver(this.run, {
         end: wasOurs ? 'handoff' : 'clear',
@@ -1420,6 +1450,10 @@ export class Runtime {
     this.usage = { ...this.usage, costUsd: 0 }
     this.historian.opened()
     this.historian.mark(wasOurs ? 'A fresh context began (Project Sentinel’s handoff)' : 'A fresh context began (you cleared it)')
+    this.journal.add({ type: 'handoff', outcome: wasOurs ? 'good' : 'none', title: `Session ${Chain.currentSession(this.run ?? { sessions: [] } as never)?.index ?? 1} began in a fresh context`, detail: purpose !== null ? purpose.endNote : wasOurs ? 'after a handoff' : 'you cleared the one before', milestone: null })
+    this.use = ContextUse.emptyUse()
+    this.fill = null
+    this.isFillAsked = false
     this.notesWrites = []
     this.notesBaseline = null
     this.cache.resetForContext()
@@ -1463,7 +1497,11 @@ export class Runtime {
       return d === undefined || d.fromSession >= sessionNumber - 1 ? description : `${description} (since session ${d.fromSession})`
     }
     const earlier = running.filter(d => !this.autopilot.leftRunning.some(t => t.id === d.id))
-    const left = [...this.autopilot.leftRunning.map(t => ({ ...t, description: since(t.id, t.description) })), ...earlier.map(d => ({ id: d.id, description: since(d.id, d.description), class: d.class }))]
+    const at = (id: string, words: string): string => {
+      const url = this.services.urlOf(id)
+      return url === null ? words : `${words} at ${url}`
+    }
+    const left = [...this.autopilot.leftRunning.map(t => ({ ...t, description: at(t.id, since(t.id, t.description)) })), ...earlier.map(d => ({ id: d.id, description: at(d.id, since(d.id, d.description)), class: d.class }))]
     const base = prompts.continuationContext({
       runNumber: this.run?.number ?? null,
       sessionNumber,
@@ -1475,6 +1513,7 @@ export class Runtime {
       leftRunning: left,
       stale: Evidence.staleText(this.staleEvidence()),
       earlyTools: costlyLoads(this.historian.loads).slice(0, 4),
+      services: this.services.looseServices(),
     })
     if (left.length > 0) {
       this.trace(`autopilot: the fresh context is told what still runs (${left.map(t => `${t.id} ${t.class ?? 'unknown'}`).join(', ')})`)
@@ -1653,9 +1692,26 @@ export class Runtime {
     this.applyUsage(usage)
     this.notePlanUsage(usage.rateLimits, isAfterAnswer)
     if (withSummary) {
+      this.noteFill(usage.context.breakdown)
       const at = usage.context.breakdown?.autoCompactThreshold
       this.autoCompactAt = usage.context.breakdown?.isAutoCompactEnabled === false ? undefined : at
     }
+  }
+
+  /** Claude Code's estimate of what each request carries besides the conversation. */
+  private noteFill(breakdown: unknown): void {
+    const fill = ContextUse.fillOf(breakdown, this.clock())
+    if (fill === null) return
+    this.fill = fill
+    this.publisher.mark('history')
+  }
+
+  private isFillAsked = false
+
+  /** That estimate, read once in a context after its first answer, and when a page that shows it opens. It is local and costs nothing. */
+  async refreshFill(): Promise<void> {
+    const usage = await this.host?.usageSummary().catch(() => null)
+    if (usage !== null && usage !== undefined) this.noteFill(usage.context.breakdown)
   }
 
   /** Claude Code's own word on the prompt cache, where it gives one: read only, beside the figures derived here. */
@@ -2216,6 +2272,7 @@ export class Runtime {
       case 'verifyHandoff': {
         // What the handoff leaves: its milestones' evidence as it stands now (Handoff Health, the fresh context's block).
         await this.checkEvidence('handoff')
+        await this.services.beforeHandoff()
         const notes = await this.verifyHandoff()
         const isOk = notes.state === 'valid' || notes.state === 'present'
         if (isOk) this.questEvent('handoff', 'Clean handoff: notes verified')
@@ -2928,6 +2985,8 @@ export class Runtime {
   noteTaskEnded(id: string, status: string | null, via: string, now: number): void {
     this.activity.backgroundEnded(id)
     this.historian.taskEnded(id, status)
+    const words = this.services.describe(id)
+    if (this.services.ended(id, status) && words !== null) this.journal.add({ type: 'task', outcome: status === 'completed' ? 'good' : status === 'failed' ? 'bad' : 'none', title: `${words}: ${status === null ? 'ended' : status === 'killed' ? 'stopped' : status}`, detail: null })
     if (this.lastStop !== null && this.lastStop.background.some(b => b.id === id)) {
       this.lastStop = { ...this.lastStop, background: this.lastStop.background.filter(b => b.id !== id) }
     }
@@ -3073,6 +3132,10 @@ export class Runtime {
       this.planCheckedAt = Date.now()
       void this.refreshUsage()
     }
+    if (!this.isFillAsked) {
+      this.isFillAsked = true
+      void this.refreshFill()
+    }
     this.showUsage()
     if (this.run !== null) this.run = Chain.measure(this.run, { tokens, window: this.usage.window, costUsd: undefined }, Date.now())
     this.publisher.mark('hud')
@@ -3137,6 +3200,8 @@ export class Runtime {
     if (input.agentId !== undefined) {
       if (input.reason === 'error' || input.reason === 'refusal') this.historian.add({ agentsFailed: 1 })
       this.ops.noteAgentEnd(input.agentId, input.reason, input.answer)
+      const name = this.ops.agentName(input.agentId)
+      this.journal.add({ type: 'agent', outcome: input.reason === 'answer' ? 'good' : input.reason === 'aborted' ? 'none' : 'bad', title: `${name}: ${input.reason === 'answer' ? 'finished' : input.reason === 'aborted' ? 'stopped' : 'failed'}`, detail: input.reason === 'answer' ? null : clean(input.answer, 140) || null, agent: name })
       void this.refreshAgents()
       return
     }
@@ -3144,6 +3209,7 @@ export class Runtime {
     this.ctx = Epoch.turnEnded(this.ctx)
     this.noteActivity()
     this.activity.turnEnded()
+    this.journalTrouble(input.reason)
     if (this.run !== null) this.run = Chain.countTurn(this.run, Date.now())
     this.historian.add({ turns: 1 })
     if (input.reason === 'answer') this.planUsage = PlanUsage.noteAnswered(this.planUsage)
@@ -3179,6 +3245,18 @@ export class Runtime {
     // The run's boundary: queued work, answers and a due watcher go out from here, one at a time.
     this.ops.onTurnEnd({ reason: input.reason, kind: turnKind })
     this.publisher.mark('hud', 'pane', 'activity', 'spinner', 'chain', 'ops')
+  }
+
+  /** What went wrong in the turn and was not put right by its end: each once, with how often it was tried. */
+  private journalTrouble(reason: string): void {
+    const turn = this.activity.turn.index
+    const items = this.activity.items.filter(i => i.turn === turn && i.agentId === null)
+    const checks = new Set(items.filter(i => i.validation !== null).map(i => i.id))
+    // A failing check has an entry of its own.
+    for (const a of attentionOf(items, Date.now()).filter(x => x.kind === 'failed' && x.state === 'unresolved' && !checks.has(x.id)).slice(0, 4)) {
+      this.journal.add({ type: 'problem', outcome: 'bad', title: `${clean(a.title, 90)} failed${a.attempts > 1 ? ` ${a.attempts} times` : ''}`, detail: a.reason })
+    }
+    if (reason === 'error' || reason === 'refusal') this.journal.add({ type: 'problem', outcome: 'bad', title: reason === 'error' ? 'The turn ended on an error from the API' : 'Claude declined the request' })
   }
 
   onMeasure(input: Pick<SessionUsage, 'context' | 'cost'> & { rateLimits?: readonly PlanUsage.RateLimitReading[]; changed?: readonly string[] }): void {
@@ -3226,6 +3304,9 @@ export class Runtime {
     // A new context: the compacted one, its size Claude Code's own count (or unknown until a request is answered).
     this.openEpoch('compact', { tokens: result.tokensAfter ?? null, via: 'compaction' })
     this.cache.noteCompact(this.clock())
+    this.use = ContextUse.emptyUse()
+    this.isFillAsked = false
+    this.journal.add({ type: 'handoff', title: 'The conversation was compacted', detail: result.tokensAfter === undefined ? null : `${fmt.tokens(result.tokensAfter)} tokens left`, milestone: null })
     this.historian.add({ compactions: 1 })
     this.historian.mark('The conversation was compacted')
     // The system prompt is composed again and most of the cache is gone anyway: what waited costs little here.
@@ -3290,6 +3371,7 @@ export class Runtime {
     this.ops.noteStop(input.lastMessage)
     // Each task classified (features/background.ts): a server or a watcher never holds a handoff, the queue or the guard.
     const background = input.background.map(b => this.taskOf(b)).slice(0, 8)
+    this.services.listed(input.background.map((b, i) => ({ id: b.id, type: b.type, description: b.description, command: b.command, class: background[i]?.class ?? 'unknown', why: background[i]?.why ?? null })))
     const persistent = background.filter(t => t.class === 'persistent')
     if (persistent.length > 0) this.trace(`background: not waited for (${persistent.map(t => `${t.id}: ${t.why ?? 'persistent'}`).join('; ')})`)
     this.lastStop = {
@@ -3405,11 +3487,13 @@ export class Runtime {
       this.permissionCounts.denied += 1
       this.logPermission({ tool, category: decision.category, state: 'deny', evidence: clean(decision.evidence, 120), outcome: 'denied' })
       this.activity.refused({ id, tool, input, agentId, now: Date.now(), status: 'denied', reason: `Permission Policy: ${PERMISSION_LABEL[decision.category]} is set to Deny` })
+      this.journal.add({ type: 'problem', outcome: 'warn', title: `Refused: ${PERMISSION_LABEL[decision.category].toLowerCase()}`, detail: clean(decision.evidence, 120), agent: agentId === undefined ? null : this.ops.agentName(agentId) })
       this.publisher.mark('activity', 'hud')
       return denyMessage(decision)
     }
     if (isShellTool(tool)) {
       const command = typeof input.command === 'string' ? input.command : ''
+      this.services.named(command)
       const refusal = this.gateHeavy(command)
       if (refusal !== null) {
         this.resourceStats.refused += 1
@@ -3427,6 +3511,7 @@ export class Runtime {
         return declined
       }
     }
+    if (typeof input.url === 'string') this.services.named(input.url)
     this.turn.toolCount += 1
     if (isEdit) this.turn.editCount += 1
     if (agentId === undefined) this.noteActivity()
@@ -3477,6 +3562,9 @@ export class Runtime {
     const changed = this.activity.finished({ id, status, result: result?.result, text: result?.deny ?? result?.text, now })
     this.historian.toolEnded(tool, input, status !== 'ok')
     if (agentId === undefined) this.countCheck(id)
+    this.journalCall(id, changed, agentId)
+    if (agentId === undefined && status === 'ok') this.use = ContextUse.withResult(this.use, { tool, input, chars: result?.text?.length ?? 0 })
+    this.noteBackground(id, tool, input, result, status)
     if (tool === 'ToolSearch' && status === 'ok' && agentId === undefined) this.historian.toolsLoaded(toolsIn(result?.result))
     // Milestone evidence: the files this call changed belong to the milestone under way (an agent's work serves it too).
     if (status === 'ok' && changed.length > 0) this.noteEvidenceEdits(changed.map(c => c.path), now)
@@ -3500,6 +3588,30 @@ export class Runtime {
     }
     if (tool === 'Agent') void this.refreshAgents()
     this.publisher.mark('activity', 'spinner', 'hud', 'resources', 'pane')
+  }
+
+  /** The journal's side of a finished call: the files it changed, or how a check went. */
+  private journalCall(id: string, changed: readonly { path: string }[], agentId: string | undefined): void {
+    const agent = agentId === undefined ? null : this.ops.agentName(agentId)
+    const ctx = { root: this.root, handoffFile: this.settings.autopilot.handoffFile }
+    const files = changed.filter(c => groupOf(c.path, ctx) !== 'generated').map(c => clean(relativeTo(c.path, this.root), 120))
+    if (files.length > 0) this.journal.add({ type: 'work', files, agent })
+    const item = this.activity.items.find(i => i.id === id)
+    if (item === undefined || item.validation === null || item.status === 'running') return
+    const label = VALIDATION_LABEL[item.validation]
+    if (item.status === 'denied' || item.status === 'held') return
+    if (item.backgroundTaskId !== null) this.journal.add({ type: 'check', title: `${label} ran in the background`, detail: item.label, agent })
+    else if (item.isInterrupted) this.journal.add({ type: 'check', title: `${label} was stopped`, detail: item.label, agent })
+    else this.journal.add({ type: 'check', outcome: item.status === 'ok' ? 'good' : 'bad', title: `${label} ${item.status === 'ok' ? 'passed' : 'failed'}`, detail: item.status === 'ok' ? item.label : (item.reason ?? item.label), agent })
+  }
+
+  /** A command that went to the background, and one that failed on a port already taken. */
+  private noteBackground(id: string, tool: string, input: Record<string, unknown>, result: ToolCallResult | undefined, status: string): void {
+    if (!isShellTool(tool)) return
+    const command = typeof input.command === 'string' ? input.command : ''
+    const taskId = this.activity.items.find(i => i.id === id)?.backgroundTaskId ?? null
+    if (taskId !== null) this.services.started({ id: taskId, command, description: typeof input.description === 'string' ? input.description : '', text: result?.text ?? '' })
+    else if (status === 'error') this.services.failed(result?.text ?? '', command)
   }
 
   /** A check Claude ran, with the outcome the tool gave (one sent to the background has none). */
@@ -3952,6 +4064,7 @@ export class Runtime {
     const host = this.host
     if (host === null) return false
     void this.refreshAgents()
+    this.onPlace()
     const isOpen = (await host.panes().catch(() => [])).some(p => p.id === PANE_ID)
     // A field takes the focus only while the panel holds the keyboard, and after a /cr command the
     // prompt box holds it (seen live: "that site does not hold the keyboard"): opening the panel
@@ -3996,8 +4109,16 @@ export class Runtime {
     this.ui.openPicker = null
     if (isChange) this.ui.search = ''
     this.publisher.mark('pane')
+    this.onPlace()
     // Another page starts at its top, wherever the last one was scrolled to; the page that is open never moves by itself.
     if (isChange) void this.host?.scrollPaneToTop().catch(() => undefined)
+  }
+
+  /** A page opened that shows something read only when it is looked at. */
+  private onPlace(): void {
+    const view = this.ui.views[this.ui.tab]
+    if (this.ui.tab === 'runtime' && (view === 'services' || view === 'processes')) this.services.opened()
+    if (this.ui.tab === 'context' && view === 'now' && (this.fill === null || this.clock() - this.fill.at > 60_000)) void this.refreshFill()
   }
 
   /** Opens one in-place picker (terminal, mobile), or closes it when it is the open one. */

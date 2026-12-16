@@ -11,7 +11,7 @@ import type { RenderElement } from 'claude-code'
 
 import type { AutopilotView, GlanceModel, HistoryView, LiveModel, OpsView, PaneShell } from '../../../types'
 import * as fmt from '../../core/format'
-import { growthChart } from '../charts'
+import { barList, growthChart } from '../charts'
 import type { Kit } from '../kit'
 import { buttons, card, clip, emptyState, listItem, meterBar, metrics, note, pair, row, segmented, steps, stepper, switchControl, twoUp } from '../primitives'
 import { ACCENT, G, toneProps } from '../theme'
@@ -148,6 +148,34 @@ function growthCard(kit: Kit, hist: HistoryView, threshold: number | null): Rend
   })
 }
 
+/** What fills it: every request's fixed part by Claude Code's estimate, and what tool results brought by their length. */
+function fillCard(kit: Kit, hist: HistoryView): RenderElement | null {
+  const { parts, results, top } = hist.fill
+  if (parts === null && results.length === 0) return null
+  const bars = (list: readonly { key: string; label: string; tokens: number; n?: number }[]) => list.map(x => ({ key: x.key, label: x.label, value: x.tokens, words: `${fmt.tokens(x.tokens)}${x.n === undefined || x.n < 2 ? '' : ` · ${x.n}×`}` }))
+  return card(kit, {
+    key: 'fill',
+    title: 'What fills it',
+    footer: `Estimates: the context’s own size is the one above, as the last request measured it.${parts === null || parts.deferred === 0 ? '' : ` Another ${fmt.tokens(parts.deferred)} of tool descriptions stay out until Claude loads them.`}`,
+    rows: k => {
+      const { Text } = k.ui
+      const head = (key: string, text: string) => (
+        <Text key={key} dimColor bold>
+          {text}
+        </Text>
+      )
+      return [
+        parts === null ? null : head('fill-parts-head', `In every request: about ${fmt.tokens(parts.total)}`),
+        parts === null ? null : barList(k, { key: 'fill-parts', bars: bars(parts.rows.slice(0, 6)), label: 22 }),
+        results.length === 0 ? null : head('fill-results-head', 'Brought by tools in this context'),
+        results.length === 0 ? null : barList(k, { key: 'fill-results', bars: bars(results.slice(0, 6)), label: 22 }),
+        top.length === 0 ? null : head('fill-top-head', 'The largest sources'),
+        ...top.slice(0, 4).map(s => listItem(k, { key: `fill-${s.key}`, glyph: G.mid, tone: 'muted', text: s.label, right: `${fmt.tokens(s.tokens)}${s.n > 1 ? ` · ${s.n}×` : ''}` })),
+      ]
+    },
+  })
+}
+
 export function contextNowPage(kit: Kit, pane: PaneShell, live: LiveModel | undefined, g: GlanceModel | undefined, hist: HistoryView | undefined): RenderElement {
   const { Box } = kit.ui
   if (live === undefined || g === undefined || hist === undefined) return note(kit, 'Loading…', 'context-loading')
@@ -157,11 +185,11 @@ export function contextNowPage(kit: Kit, pane: PaneShell, live: LiveModel | unde
       {twoUp(
         kit,
         'context-now',
-        k => [growthCard(k, hist, pane.settings.autopilot.enabled ? live.autopilot.threshold : null)],
+        k => [growthCard(k, hist, pane.settings.autopilot.enabled ? live.autopilot.threshold : null), fillCard(k, hist)],
         k => [
           hist.nowObservations.length === 0
             ? null
-            : card(k, { key: 'context-notes', title: 'Worth a look', rows: r => hist.nowObservations.map(o => listItem(r, { key: `note-${o.id}`, glyph: G.warn, tone: 'warn', text: o.text, detail: o.advice })) }),
+            : card(k, { key: 'context-notes', title: 'Worth a look', rows: r => hist.nowObservations.map(o => listItem(r, { key: `note-${o.id}`, glyph: G.warn, tone: 'warn', text: o.text, detail: o.advice, isWrapped: true })) }),
           planCard(k, g),
         ],
       )}

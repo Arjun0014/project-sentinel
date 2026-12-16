@@ -167,7 +167,7 @@ export function profilesPage(kit: Kit, pane: PaneShell): RenderElement {
 // Modules
 
 /** Modules whose feature is not in this build yet: a switch that does nothing is not shown. */
-const PENDING_MODULES: readonly string[] = ['security', 'services', 'supervisor', 'notify']
+const PENDING_MODULES: readonly string[] = ['security', 'supervisor', 'notify']
 
 const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`
 

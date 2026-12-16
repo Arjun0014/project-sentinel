@@ -20,6 +20,7 @@ import type { Runtime } from './runtime'
 import { recordLine } from './ledger'
 import { historyCommand } from './historyCommands'
 import { opsCommand } from './opsCommands'
+import { runtimeCommand } from './runtimeCommands'
 import { verdictLines } from '../features/rebuild'
 import { SECTIONS, placeName } from '../ui/nav'
 import { cacheState, keepWarmProof, keepWarmStatus, keepWarmTimingLines } from '../ui/pane/cache'
@@ -46,6 +47,9 @@ const HELP = [
   '  /cr models on|off · <kind> agent|session|haiku|sonnet|opus|fable · type <agent-type> <model>|clear',
   '  /cr advisor [model|off]   Claude Code’s advisor: what it is set to, whether it was consulted; sets it with /advisor',
   '  /cr style standard|brief|ste|mission|quest   how Claude writes to you',
+  '  /cr services              the servers of this project that listen on a port · /cr tasks: what runs in the background',
+  '  /cr journal               what happened in this run, newest first',
+  '  /cr checkpoint [words]    record how the run stands · /cr checkpoints: the list · /cr checkpoint C-3 [continue]',
   '  /cr cache                 the prompt cache: lifetime, Keep warm, recent rebuilds',
   '  /cr cache keep on|off · idle 2h · stable on|off · guard on|off',
   '  /cr diagnostics           evidence: each request\'s policies and effort, notes to Claude, Keep warm checks',
@@ -245,6 +249,8 @@ export async function handleCommand(rt: Runtime, args: string): Promise<CommandR
   if (ops !== null) return ops
   const history = await historyCommand(rt, words)
   if (history !== null) return history
+  const runtime = await runtimeCommand(rt, args, words)
+  if (runtime !== null) return runtime
 
   switch (verb) {
     case undefined: {

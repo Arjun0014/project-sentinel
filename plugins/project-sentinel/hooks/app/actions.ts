@@ -107,6 +107,24 @@ export function actionsOf(rt: Runtime): Actions {
     windowRevert: () => void rt.revertWindowModel().then(text => rt.sayToPerson(text)),
     windowPause: () => rt.sayToPerson(rt.resolveWindowHold('pause')),
     stopTask: taskId => void rt.stopBackgroundTask(taskId),
+    taskLog: id => void rt.services.openLog(id),
+    servicesLook: () => rt.services.opened(true),
+    journalQuery: change => {
+      rt.ui.runtime.query = { ...rt.ui.runtime.query, ...change }
+      rt.ui.openPicker = null
+      rt.publisher.mark('runtime', 'pane')
+    },
+    callsSearch: (text, isReset) => {
+      rt.ui.runtime.calls = { search: text.trim().slice(0, 80), status: isReset === true ? 'all' : rt.ui.runtime.calls.status }
+      rt.publisher.mark('activity')
+    },
+    callsStatus: status => {
+      rt.ui.runtime.calls.status = status
+      rt.publisher.mark('activity')
+    },
+    checkpointTake: () => void rt.checkpoints.take('manual', 'You asked for it').then(c => rt.sayToPerson(c === null ? 'There is no run to record yet.' : `${c.id} recorded: ${c.done} of ${c.total} milestones done.`)),
+    checkpointOpen: id => void rt.checkpoints.look(id),
+    checkpointContinue: (id, surface) => void rt.checkpoints.prepare(id, surface).then(text => rt.sayToPerson(text.length > 300 ? 'The prompt could not be put in the box or copied: /cr checkpoint prints it.' : text)),
     selectFile: path => rt.selectChangedFile(path),
     clearChanges: () => {
       rt.activity.clearChanges()

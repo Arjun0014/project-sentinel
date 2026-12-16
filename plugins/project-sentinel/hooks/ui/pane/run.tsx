@@ -8,10 +8,10 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { ActivityView, ChainRunView, ChainSessionView, ChainView, GlanceModel, LiveModel, OpsView, PaneShell, QuestView, Tone, ValidationView } from '../../../types'
+import type { ActivityView, ChainRunView, ChainSessionView, ChainView, CheckpointView, GlanceModel, LiveModel, OpsView, PaneShell, QuestView, Tone, ValidationView } from '../../../types'
 import * as fmt from '../../core/format'
 import type { Kit } from '../kit'
-import { buttons, card, clip, columns, dots, emptyState, field, levelBadge, listItem, meterBar, note, spaced, twoUp, workTrack } from '../primitives'
+import { buttons, card, clip, columns, dots, emptyState, field, levelBadge, listItem, meterBar, note, opener, spaced, twoUp, workTrack } from '../primitives'
 import { G, STATE_MARK, toneProps } from '../theme'
 import { handoffCard, resumeCard } from './handoff'
 
@@ -304,6 +304,74 @@ function sessionsCard(kit: Kit, current: ChainRunView | null, g: GlanceModel): R
 }
 
 // ---------------------------------------------------------------------------
+// Checkpoints
+
+const KIND_GLYPH: Record<CheckpointView['kind'], { glyph: string; tone: Tone }> = { handoff: { glyph: G.chevron, tone: 'info' }, cleared: { glyph: G.chevron, tone: 'muted' }, milestone: { glyph: G.ok, tone: 'good' }, manual: { glyph: G.dot, tone: 'accent' } }
+
+function checkpointBlock(k: Kit, c: CheckpointView): RenderElement {
+  const { Box, Text } = k.ui
+  const look = KIND_GLYPH[c.kind]
+  const d = c.detail
+  const line = (key: string, label: string, text: string | null) => (text === null || text === '' ? null : field(k, { key: `${c.id}-${key}`, label, content: <Text wrap="wrap">{text}</Text> }))
+  return (
+    <Box key={`checkpoint-${c.id}`} flexDirection="column">
+      <Box flexDirection="row" columnGap={1}>
+        <Box width={2} flexShrink={0}>
+          <Text {...toneProps(look.tone)}>{look.glyph}</Text>
+        </Box>
+        <Box flexGrow={1} flexShrink={1} {...clip(k)}>
+          {opener(k, { key: `checkpoint-${c.id}`, label: `${c.id}  ${c.why}`, isOpen: d !== null, onPress: () => k.actions.checkpointOpen(d === null ? c.id : null) })}
+        </Box>
+        <Box flexShrink={0}>
+          <Text dimColor>{fmt.when(c.at, k.now)}</Text>
+        </Box>
+      </Box>
+      {d === null ? null : (
+        <Box key={`checkpoint-${c.id}-detail`} flexDirection="column" marginLeft={3} rowGap={0}>
+          {line('done', 'Done', `${c.done} of ${c.total} · session ${c.session}`)}
+          {line('goal', 'Objective', d.objective)}
+          {d.milestones.map((m, i) => {
+            const t = TASK_LOOK[m.status] ?? TASK_LOOK.pending!
+            return listItem(k, { key: `${c.id}-m-${i}`, glyph: t.glyph, tone: t.tone, text: m.subject, ...(t.word === undefined ? {} : { right: t.word }), isDim: m.status === 'completed' })
+          })}
+          {line('git', 'Git', d.git)}
+          {line('notes', 'Notes', d.notes)}
+          {line('open', 'Open', d.open.join('; '))}
+          {line('running', 'Running', d.running.join('; '))}
+          {d.differs === null
+            ? note(k, 'Comparing with the files as they are now…', `${c.id}-reading`)
+            : d.differs.length === 0
+              ? line('since', 'Since', 'Nothing Project Sentinel can see has changed')
+              : d.differs.map((x, i) => listItem(k, { key: `${c.id}-since-${i}`, glyph: G.warn, tone: 'warn', text: x, isWrapped: true }))}
+          {buttons(
+            k,
+            [
+              { key: `checkpoint-go-${c.id}`, label: 'Continue from here', isPrimary: true, onPress: () => k.actions.checkpointContinue(c.id, k.surface) },
+              { key: `checkpoint-resume-${c.id}`, label: 'Copy its resume command', isHidden: d.resume === null, onPress: () => k.actions.copy(d.resume ?? '', k.surface) },
+            ],
+            `${c.id}-actions`,
+          )}
+          {note(k, 'Continuing puts a prompt in the box for you to read and send. No file is put back, and nothing in Git changes.', `${c.id}-note`)}
+        </Box>
+      )}
+    </Box>
+  )
+}
+
+function checkpointsCard(kit: Kit, list: readonly CheckpointView[]): RenderElement {
+  return card(kit, {
+    key: 'checkpoints',
+    title: 'Checkpoints',
+    aside: list.length === 0 ? undefined : String(list.length),
+    footer: 'How the run stood at each handoff and verified milestone: a record, not a copy of your files.',
+    rows: k => [
+      ...(list.length === 0 ? [emptyState(k, 'None yet. One is taken at each handoff and verified milestone.', 'checkpoints-none')] : list.map(c => checkpointBlock(k, c))),
+      buttons(k, [{ key: 'checkpoint-take', label: 'Take one now', onPress: () => k.actions.checkpointTake() }], 'checkpoints-actions'),
+    ],
+  })
+}
+
+// ---------------------------------------------------------------------------
 // The views
 
 export function missionPage(kit: Kit, pane: PaneShell, view: ActivityView | undefined): RenderElement {
@@ -335,6 +403,7 @@ export function handoffsPage(kit: Kit, pane: PaneShell, live: LiveModel | undefi
       resumeCard(k, ops.resume, isAwaiting, isResumeRelevant(live, ops, pane.settings.autopilot.enabled)),
     ],
     k => [
+      checkpointsCard(k, chain?.checkpoints ?? []),
       sessionsCard(k, chain?.current ?? null, g),
       chain === undefined || chain.history.length === 0 ? null : card(k, { key: 'history', title: 'Earlier runs', rows: r => chain.history.slice(0, 6).map(x => runItem(r, x, k.now)) }),
     ],

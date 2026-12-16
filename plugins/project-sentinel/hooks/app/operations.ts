@@ -623,7 +623,10 @@ export class Operations {
     this.commit(added.ops)
     const d = added.decision
     rt.trace(`ops: ${d.id} ${before.has(d.id) ? 'asked again (the same decision)' : `recorded${d.isBlocking ? ' (blocking)' : ''}`}`)
-    if (!before.has(d.id)) this.toast(`${d.isBlocking ? 'Needs you' : 'Review'}: ${clean(d.question, 90)}`, 7000)
+    if (!before.has(d.id)) {
+      rt.journal.add({ type: 'decision', outcome: d.isBlocking ? 'warn' : 'none', title: `Claude asks: ${clean(d.question, 90)}`, detail: d.isBlocking ? 'the milestone waits for your answer' : null })
+      this.toast(`${d.isBlocking ? 'Needs you' : 'Review'}: ${clean(d.question, 90)}`, 7000)
+    }
     return prompts.decisionRecorded({ id: d.id, isBlocking: d.isBlocking, isRepeat: before.has(d.id) })
   }
 
@@ -641,6 +644,7 @@ export class Operations {
       ops = Ops.markDecisions(ops, waiting.map(x => x.id), 'sending', this.now(), 'note')
     }
     this.commit(ops)
+    rt.journal.add({ type: 'decision', title: `You answered ${id}: ${clean(text, 80)}`, detail: clean(d.question, 120) })
     rt.trace(`ops: ${id} answered (${rt.turn.isRunning ? 'goes with the next tool results' : d.isBlocking ? 'goes now' : 'rides the next prompt'})`)
     if (!rt.turn.isRunning && d.isBlocking) this.atBoundary()
     return { ok: true }
@@ -1725,7 +1729,7 @@ export class Operations {
     this.rt.tell('agents', prompts.agentActionsNote(this.agentActions))
   }
 
-  private agentName(id: string): string {
+  agentName(id: string): string {
     const listed = this.rt.agents.list.find(a => a.id === id)
     const seen = this.agentLedger.get(id)
     return clean(listed?.name ?? seen?.name ?? (listed?.description || seen?.description || id), 60)

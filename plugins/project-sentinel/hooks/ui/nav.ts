@@ -18,7 +18,7 @@
 import type { TabId } from '../../types'
 import { ACCENT } from './theme'
 
-export type AtomKey = 'glance' | 'live' | 'resources' | 'chain' | 'activity' | 'permissions' | 'ops' | 'history'
+export type AtomKey = 'glance' | 'live' | 'resources' | 'runtime' | 'chain' | 'activity' | 'permissions' | 'ops' | 'history'
 
 export type View = { id: string; label: string; needs: readonly AtomKey[] }
 
@@ -44,8 +44,9 @@ export const SECTIONS: readonly Section[] = [
     { id: 'policy', label: 'Policy', needs: ['live'] },
   ]),
   section('runtime', 'Runtime', [
-    { id: 'activity', label: 'Activity', needs: ['activity'] },
-    { id: 'processes', label: 'Processes', needs: ['resources', 'live'] },
+    { id: 'activity', label: 'Activity', needs: ['activity', 'runtime'] },
+    { id: 'processes', label: 'Processes', needs: ['runtime'] },
+    { id: 'services', label: 'Services', needs: ['runtime'] },
     { id: 'machine', label: 'Machine', needs: ['resources'] },
     { id: 'log', label: 'Tool log', needs: ['activity'] },
   ]),

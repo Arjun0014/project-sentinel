@@ -34,6 +34,7 @@ const PANE = { plugin: 'project-sentinel', key: 'pane' } as const
 const LIVE = { plugin: 'project-sentinel', key: 'live' } as const
 const GLANCE = { plugin: 'project-sentinel', key: 'glance' } as const
 const RESOURCES = { plugin: 'project-sentinel', key: 'resources' } as const
+const RUNTIME = { plugin: 'project-sentinel', key: 'runtime' } as const
 const CHAIN = { plugin: 'project-sentinel', key: 'chain' } as const
 const ACTIVITY = { plugin: 'project-sentinel', key: 'activity' } as const
 const PERMISSIONS = { plugin: 'project-sentinel', key: 'permissions' } as const
@@ -62,6 +63,7 @@ const paneAtom = atom(PANE, Panel.shellOf(blankPane))
 const liveAtom = atom(LIVE, Panel.liveOf(blankPane))
 const glanceAtom = atom(GLANCE, Panel.glanceOf(blank, blankHud, null, { handoff: false, fresh: false }))
 const resourcesAtom = atom(RESOURCES, Views.resourcesOf(blank))
+const runtimeAtom = atom(RUNTIME, Views.runtimeOf(blank))
 const chainAtom = atom(CHAIN, Views.chainOf(blank))
 const activityAtom = atom(ACTIVITY, Views.activityOf(blank))
 const permissionsAtom = atom(PERMISSIONS, Views.permissionsOf(blank))
@@ -69,6 +71,21 @@ const focusAtom = atom(FOCUS, Views.focusOf(blank))
 const spinnerAtom = atom(SPINNER, Views.spinnerOf(blank))
 const opsAtom = atom(OPS, Views.opsOf(blank))
 const historyAtom = atom(HISTORY, Views.historyOf(blank))
+
+/**
+ * Services & Ports on Windows: the listening TCP ports (netstat), and for each the process behind it and what started that
+ * one, as tab-separated lines (features/services.ts parseWindows). It reads and prints; it changes nothing.
+ */
+const WINDOWS_PORTS = [
+  "$ErrorActionPreference='SilentlyContinue'",
+  '[Console]::OutputEncoding=[Text.Encoding]::UTF8',
+  '$t=[char]9',
+  '$b=@{}',
+  'Get-CimInstance Win32_Process -Property ProcessId,ParentProcessId,Name,CreationDate,CommandLine,WorkingSetSize,KernelModeTime,UserModeTime|ForEach-Object{$b[[int]$_.ProcessId]=$_}',
+  "'S'+$t+$b[$PID].ParentProcessId",
+  '$n=@{}',
+  "netstat.exe -ano|ForEach-Object{if($_ -match '^\\s*TCP\\s+(\\S+):(\\d+)\\s+(?:0\\.0\\.0\\.0|\\[::\\]):0\\s+\\S+\\s+(\\d+)\\s*$'){$i=[int]$Matches[3];'L'+$t+$Matches[2]+$t+$Matches[1].Trim('[',']')+$t+$i;while($i -and $b.ContainsKey($i) -and -not $n.ContainsKey($i)){$n[$i]=1;$p=$b[$i];$s='';if($p.CreationDate){$s=[DateTimeOffset]::new($p.CreationDate).ToUnixTimeMilliseconds()};$c=[string]$p.CommandLine;if($c.Length -gt 800){$c=$c.Substring(0,800)};(@('P',$i,$p.ParentProcessId,$p.Name,$s,$p.WorkingSetSize,($p.KernelModeTime+$p.UserModeTime),($c -replace '[\\t\\r\\n]+',' ')) -join $t);$i=[int]$p.ParentProcessId}}}",
+].join(';')
 
 // ---------------------------------------------------------------------------
 // The Host: every engine call Control Room makes, spelled once.
@@ -170,6 +187,15 @@ function hostOf($: EngineInterface): Host {
         : $.process.spawn({ argv: ['top', '-l', '0', '-s', '2', '-n', '0'] }),
     systemInfo: () => $.process.run(['systeminfo.exe', '/fo', 'csv', '/nh'], { timeoutMs: 30_000 }),
     memoryLevel: () => $.process.run(['sysctl', '-n', 'kern.memorystatus_level'], { timeoutMs: 5_000 }),
+    // Services & Ports: one look at what listens on this machine, when a server starts, at a handoff, or when asked.
+    listPorts: platform =>
+      platform === 'windows'
+        ? $.process.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', WINDOWS_PORTS], { timeoutMs: 15_000 })
+        : platform === 'macos'
+          ? $.process.run(['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn'], { timeoutMs: 10_000 })
+          : $.process.run(['ss', '-H', '-ltnp'], { timeoutMs: 10_000 }),
+    listProcesses: () => $.process.run(['ps', '-axo', 'pid=,ppid=,rss=,time=,lstart=,comm='], { timeoutMs: 10_000, env: { LC_ALL: 'C' } }),
+    processArgs: pids => $.process.run(['ps', '-o', 'pid=,args=', '-p', pids.map(Number).join(',')], { timeoutMs: 10_000 }),
     repoRoot: () => $.session.repo().then(r => r?.root ?? null),
     gitStatus: () => $.process.run(['git', 'status', '--porcelain=v1', '--branch', '--untracked-files=normal'], { timeoutMs: 10_000 }),
     hashFiles: paths => $.process.run(['git', 'hash-object', '--no-filters', '--', ...paths], { timeoutMs: 10_000 }),
@@ -180,6 +206,7 @@ function hostOf($: EngineInterface): Host {
     publishLive: v => $.state.set(LIVE, v).then(() => undefined),
     publishGlance: v => $.state.set(GLANCE, v).then(() => undefined),
     publishResources: v => $.state.set(RESOURCES, v).then(() => undefined),
+    publishRuntime: v => $.state.set(RUNTIME, v).then(() => undefined),
     publishChain: v => $.state.set(CHAIN, v).then(() => undefined),
     publishActivity: v => $.state.set(ACTIVITY, v).then(() => undefined),
     publishPermissions: v => $.state.set(PERMISSIONS, v).then(() => undefined),
@@ -582,6 +609,7 @@ export const register: Register = on => {
       glance: needs.includes('glance') ? await read($, glanceAtom) : undefined,
       live: needs.includes('live') ? await read($, liveAtom) : undefined,
       resources: needs.includes('resources') ? await read($, resourcesAtom) : undefined,
+      runtime: needs.includes('runtime') ? await read($, runtimeAtom) : undefined,
       chain: needs.includes('chain') ? await read($, chainAtom) : undefined,
       activity: needs.includes('activity') ? await read($, activityAtom) : undefined,
       permissions: needs.includes('permissions') ? await read($, permissionsAtom) : undefined,

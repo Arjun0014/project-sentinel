@@ -17,7 +17,7 @@ import type {
   TextProps,
 } from 'claude-code'
 
-import type { ControlRoomSettings, DrawCaps, HistoryScope, HistoryView, QueueTarget, TabId, WatchStrategy } from '../../types'
+import type { ActivityView, ControlRoomSettings, DrawCaps, HistoryScope, HistoryView, JournalQueryView, QueueTarget, TabId, WatchStrategy } from '../../types'
 
 export type Ui = {
   Box: ElementConstructor<BoxProps>
@@ -86,6 +86,16 @@ export type Actions = {
   windowRevert: () => void
   windowPause: () => void
   stopTask: (taskId: string) => void
+  /** Runtime: a task's output (read when opened), another look at the ports, what the journal and the tool log show. */
+  taskLog: (taskId: string | null) => void
+  servicesLook: () => void
+  journalQuery: (change: Partial<JournalQueryView>) => void
+  callsSearch: (text: string, isReset?: boolean) => void
+  callsStatus: (status: ActivityView['log']['status']) => void
+  /** Checkpoints: take one, look at one, and put the prompt that goes on from one in the prompt box. */
+  checkpointTake: () => void
+  checkpointOpen: (id: string | null) => void
+  checkpointContinue: (id: string, surface: RenderSurface) => void
   selectFile: (path: string | null) => void
   clearChanges: () => void
   toggleRow: (id: string) => void

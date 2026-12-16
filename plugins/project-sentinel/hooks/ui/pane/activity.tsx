@@ -1,15 +1,16 @@
 /**
- * Runtime → Activity: what happened, as a person would tell it. The turn under way or the last one (where its time went
- * and what it did, in counted lines), what needs a look, and the files it changed, real project changes first.
- * Runtime → Tool log: every call in order, for debugging and as evidence.
+ * Runtime → Activity: what happened, as a person would tell it. The run's journal (work, checks, troubles, agents,
+ * handoffs, grouped by rules), the turn under way or the last one, what needs a look, and the files it changed.
+ * Runtime → Tool log: every call in order, with a search, for debugging and as evidence.
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { ActivityItemView, ActivityView, AttentionView, ChangeGroupView, FileChangeView, Tone, TurnTimelineView } from '../../../types'
+import type { ActivityItemView, ActivityView, AttentionView, ChangeGroupView, FileChangeView, JournalEntryView, JournalFilter, RuntimeView, Tone, TurnTimelineView } from '../../../types'
 import * as fmt from '../../core/format'
+import { JOURNAL_FILTERS } from '../../features/journal'
 import type { Kit } from '../kit'
-import { buttons, card, clip, diffSquares, emptyState, legend, listItem, note, timelineStrip, twoUp } from '../primitives'
+import { buttons, card, clip, diffSquares, emptyState, isNative, legend, listItem, note, picker, row, segmented, timelineStrip, twoUp } from '../primitives'
 import { G, SVG_COLOR, TIMELINE } from '../theme'
 
 const CALL_STATUS: Record<string, { glyph: string; tone: Tone }> = {
@@ -62,6 +63,77 @@ function turnCard(kit: Kit, view: ActivityView): RenderElement {
             </Text>
           ))),
     ],
+  })
+}
+
+// ---------------------------------------------------------------------------
+// The journal
+
+const TYPE_GLYPH: Record<JournalEntryView['type'], string> = { work: G.arrow, check: G.ok, problem: G.fail, agent: G.ring, task: G.wait, service: G.dot, milestone: G.square, handoff: G.chevron, cache: G.warn, decision: G.ring, security: G.warn, settings: G.mid }
+const OUTCOME_TONE: Record<JournalEntryView['outcome'], Tone> = { good: 'good', bad: 'bad', warn: 'warn', none: 'muted' }
+
+function entryRow(kit: Kit, e: JournalEntryView): RenderElement {
+  const glyph = e.outcome === 'bad' ? G.fail : e.outcome === 'warn' ? G.warn : e.outcome === 'good' && e.type !== 'milestone' ? G.ok : TYPE_GLYPH[e.type]
+  const files = e.type === 'work' && (e.files?.length ?? 0) > 1 ? e.files!.map(f => f.split('/').pop() ?? f).join(', ') : null
+  return listItem(kit, {
+    key: `entry-${e.id}`,
+    glyph,
+    tone: OUTCOME_TONE[e.outcome],
+    text: `${e.title}${e.n > 1 && e.type !== 'work' ? ` ${e.n} times` : ''}`,
+    detail: [e.agent, files, e.detail, e.type === 'milestone' || e.milestone === null ? null : `for “${e.milestone}”`].filter((x): x is string => x !== null).join(' · '),
+    right: fmt.clock(e.until),
+    isDim: e.outcome === 'none' && e.type !== 'work',
+  })
+}
+
+function journalCard(kit: Kit, view: RuntimeView): RenderElement {
+  const { Text } = kit.ui
+  const j = view.journal
+  const q = j.query
+  const set = kit.actions.journalQuery
+  const isNarrowed = q.filter !== 'all' || q.agent !== null || q.milestone !== null || q.scope !== 'run'
+  return card(kit, {
+    key: 'journal',
+    title: 'What happened',
+    aside: j.total === 0 ? undefined : fmt.plural(j.entries.length + j.more, 'entry', 'entries'),
+    footer: 'Grouped by rules from what Claude Code reported, kept with the run. Every single call is in the tool log.',
+    rows: k => {
+      const out: (RenderElement | null)[] = []
+      if (j.total > 0) {
+        out.push(row(k, { key: 'journal-filter', label: 'Show', control: picker(k, { key: 'journal-filter', value: q.filter, options: JOURNAL_FILTERS.map(f => ({ value: f.id, label: f.label })), onSelect: v => set({ filter: v as JournalFilter }) }) }))
+        if (j.session > 1)
+          out.push(
+            row(k, {
+              key: 'journal-scope',
+              label: 'From',
+              control: segmented(k, { key: 'journal-scope', value: q.scope, options: [{ value: 'run', label: 'The whole run' }, { value: 'context', label: 'This context' }], onSelect: v => set({ scope: v === 'context' ? 'context' : 'run' }) }),
+            }),
+          )
+        if (j.agents.length > 0)
+          out.push(row(k, { key: 'journal-who', label: 'By', control: picker(k, { key: 'journal-who', value: q.agent ?? '*', options: [{ value: '*', label: 'Everyone' }, { value: 'main', label: 'Claude itself' }, ...j.agents.map(a => ({ value: a, label: a }))], onSelect: v => set({ agent: v === '*' ? null : v }) }) }))
+        if (j.milestones.length > 1)
+          out.push(row(k, { key: 'journal-for', label: 'For', control: picker(k, { key: 'journal-for', value: q.milestone ?? '*', options: [{ value: '*', label: 'Every milestone' }, ...j.milestones.map(m => ({ value: m, label: m }))], onSelect: v => set({ milestone: v === '*' ? null : v }) }) }))
+      }
+      if (j.entries.length === 0) {
+        out.push(emptyState(k, isNarrowed && j.total > 0 ? 'Nothing of that kind in this run.' : 'Nothing yet. Work, checks and handoffs show here as they happen.', 'journal-empty'))
+        if (isNarrowed && j.total > 0) out.push(buttons(k, [{ key: 'journal-all', label: 'Show everything', onPress: () => set({ filter: 'all', scope: 'run', agent: null, milestone: null }) }], 'journal-actions'))
+        return out
+      }
+      let session = -1
+      for (const e of j.entries) {
+        if (e.session !== session && j.session > 1) {
+          session = e.session
+          out.push(
+            <Text key={`session-${e.session}-${e.id}`} dimColor bold>
+              {e.session === j.session ? `Session ${e.session}, this context` : `Session ${e.session}`}
+            </Text>,
+          )
+        }
+        out.push(entryRow(k, e))
+      }
+      if (j.more > 0) out.push(note(k, `${j.more} earlier`, 'journal-more'))
+      return out
+    },
   })
 }
 
@@ -224,37 +296,50 @@ function callItem(kit: Kit, item: ActivityItemView): RenderElement {
   })
 }
 
+const LOG_FILTERS: readonly { value: ActivityView['log']['status']; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'trouble', label: 'Failed' },
+  { value: 'shell', label: 'Commands' },
+  { value: 'edits', label: 'Edits' },
+  { value: 'agents', label: 'Agents' },
+]
+
 function rawCard(kit: Kit, view: ActivityView): RenderElement {
-  const { Text } = kit.ui
+  const { Text, Input } = kit.ui
+  const log = view.log
+  const isNarrowed = log.search !== '' || log.status !== 'all'
   return card(kit, {
     key: 'calls',
-    title: 'All tool calls',
-    aside: view.sessionTools === 0 ? undefined : `${view.sessionTools} in this context`,
-    footer: 'Newest first. Subagents’ calls are marked ↳.',
-    rows: k =>
-      view.items.length === 0
-        ? [emptyState(k, 'No tool calls yet.', 'calls-empty')]
-        : [
-            ...view.items.slice(0, 60).map(item => callItem(k, item)),
-            view.items.length > 60 ? (
-              <Text key="calls-more" dimColor>
-                {`${view.items.length - 60} more`}
-              </Text>
-            ) : null,
-          ],
+    title: 'Every tool call',
+    aside: log.kept === 0 ? undefined : isNarrowed ? `${log.found} of ${log.kept}` : `${view.sessionTools} in this context`,
+    footer: 'Newest first, for this context. Subagents’ calls are marked ↳. What looks like a secret is masked.',
+    rows: k => [
+      log.kept === 0 || Input === undefined
+        ? null
+        : row(k, { key: 'log-search', label: 'Find', control: { element: <Input key="log-search" value={log.search} placeholder="a command, a file, an error" submitLabel={isNative(k) ? 'Find' : 'find'} onSubmit={text => k.actions.callsSearch(text)} />, width: isNative(k) ? 36 : 30 } }),
+      log.kept === 0 ? null : row(k, { key: 'log-status', label: 'Show', control: segmented(k, { key: 'log-status', value: log.status, options: LOG_FILTERS, onSelect: v => k.actions.callsStatus(LOG_FILTERS.find(f => f.value === v)?.value ?? 'all') }) }),
+      ...(view.items.length === 0 ? [emptyState(k, isNarrowed ? 'No call matches.' : 'No tool calls yet.', 'calls-empty')] : view.items.slice(0, 60).map(item => callItem(k, item))),
+      log.found > 60 ? (
+        <Text key="calls-more" dimColor>
+          {`${log.found - 60} more`}
+        </Text>
+      ) : null,
+      isNarrowed ? buttons(k, [{ key: 'log-clear', label: 'Show all', onPress: () => k.actions.callsSearch('', true) }], 'log-actions') : null,
+    ],
   })
 }
 
 // ---------------------------------------------------------------------------
 // The views
 
-export function activityPage(kit: Kit, view: ActivityView | undefined): RenderElement {
-  if (view === undefined) return note(kit, 'Loading…', 'activity-loading')
+export function activityPage(kit: Kit, view: ActivityView | undefined, runtime: RuntimeView | undefined): RenderElement {
+  if (view === undefined || runtime === undefined) return note(kit, 'Loading…', 'activity-loading')
   return twoUp(
     kit,
     'activity-page',
-    k => [turnCard(k, view), attentionCard(k, view)],
-    k => [changesCard(k, view)],
+    k => [attentionCard(k, view), journalCard(k, runtime)],
+    k => [turnCard(k, view), changesCard(k, view)],
+    k => [turnCard(k, view), attentionCard(k, view), journalCard(k, runtime), changesCard(k, view)],
   )
 }
 

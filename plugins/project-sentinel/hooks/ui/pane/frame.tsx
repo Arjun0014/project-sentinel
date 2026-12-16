@@ -8,7 +8,7 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { ActivityView, ChainView, GlanceModel, HistoryView, LiveModel, OpsView, PaneModel, PaneShell, PermissionsView, ResourcesView } from '../../../types'
+import type { ActivityView, ChainView, GlanceModel, HistoryView, LiveModel, OpsView, PaneModel, PaneShell, PermissionsView, ResourcesView, RuntimeView } from '../../../types'
 import type { Kit } from '../kit'
 import { SECTIONS, sectionOf, viewOf } from '../nav'
 import { type NavItem, SIDE_NAV, buttons, callout, card, clip, listItem, navBar, note, sideNav, subNav } from '../primitives'
@@ -24,7 +24,7 @@ import { dashboardPage } from './dashboard'
 import { extensionsPage } from './extensions'
 import { operationsPage } from './operations'
 import { handoffsPage, missionPage } from './run'
-import { machinePage, processesPage } from './runtime'
+import { machinePage, processesPage, servicesPage } from './runtime'
 import { permissionsPage } from './security'
 import { aboutPage, displayPage, modulesPage, profilesPage, searchBlock } from './settings'
 
@@ -34,6 +34,7 @@ export type PaneData = {
   glance?: GlanceModel
   live?: LiveModel
   resources?: ResourcesView
+  runtime?: RuntimeView
   chain?: ChainView
   activity?: ActivityView
   permissions?: PermissionsView
@@ -63,9 +64,11 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'agents/policy':
       return agentPolicyPage(kit, pane, d.live)
     case 'runtime/activity':
-      return activityPage(kit, d.activity)
+      return activityPage(kit, d.activity, d.runtime)
     case 'runtime/processes':
-      return processesPage(kit, d.resources, d.live)
+      return processesPage(kit, d.runtime)
+    case 'runtime/services':
+      return servicesPage(kit, d.runtime)
     case 'runtime/machine':
       return machinePage(kit, pane, d.resources)
     case 'runtime/log':

@@ -13,9 +13,9 @@ import type { Runtime } from './runtime'
 import * as Panel from './panelViews'
 import * as Views from './views'
 
-export type ViewKey = 'hud' | 'pane' | 'resources' | 'chain' | 'activity' | 'permissions' | 'focus' | 'spinner' | 'ops' | 'history'
+export type ViewKey = 'hud' | 'pane' | 'resources' | 'runtime' | 'chain' | 'activity' | 'permissions' | 'focus' | 'spinner' | 'ops' | 'history'
 
-const ALL: readonly ViewKey[] = ['hud', 'pane', 'resources', 'chain', 'activity', 'permissions', 'focus', 'spinner', 'ops', 'history']
+const ALL: readonly ViewKey[] = ['hud', 'pane', 'resources', 'runtime', 'chain', 'activity', 'permissions', 'focus', 'spinner', 'ops', 'history']
 
 export class Publisher {
   private dirty = new Set<ViewKey>()
@@ -89,6 +89,10 @@ export class Publisher {
       case 'resources':
         value = Views.resourcesOf(rt)
         send = host.publishResources
+        break
+      case 'runtime':
+        value = Views.runtimeOf(rt)
+        send = host.publishRuntime
         break
       case 'chain':
         value = Views.chainOf(rt)

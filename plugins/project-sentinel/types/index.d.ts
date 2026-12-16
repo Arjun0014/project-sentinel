@@ -842,7 +842,108 @@ export type ChainRunView = {
   durationMs: number
 }
 
-export type ChainView = { current: ChainRunView | null; history: ChainRunView[] }
+export type ChainView = { current: ChainRunView | null; history: ChainRunView[]; /** The run's checkpoints, newest first. */ checkpoints: CheckpointView[] }
+
+/** One run checkpoint (features/checkpoints.ts). `detail` only for the one that is open; its `differs` is null while the workspace is read. */
+export type CheckpointView = {
+  id: string
+  at: number
+  kind: 'handoff' | 'cleared' | 'milestone' | 'manual'
+  why: string
+  session: number
+  done: number
+  total: number
+  detail: {
+    objective: string | null
+    milestones: { subject: string; status: string }[]
+    git: string | null
+    notes: string | null
+    open: string[]
+    running: string[]
+    differs: string[] | null
+    /** Claude Code's own command for the conversation it was taken in. */
+    resume: string | null
+  } | null
+}
+
+// ---------------------------------------------------------------------------
+// Runtime (2.0): tasks, services, the journal
+
+/** One background task: Claude Code's own, or one an earlier context left running. */
+export type TaskRowView = {
+  id: string
+  description: string
+  /** Masked; null when the description is the command. */
+  command: string | null
+  kind: string
+  class: 'persistent' | 'finite' | 'agent' | 'unknown'
+  why: string | null
+  since: number | null
+  /** The session that left it running; null for this context's own. */
+  fromSession: number | null
+  /** What a handoff does about it, in words; null with Autopilot off. */
+  handoff: string | null
+  url: string | null
+  memory: number | null
+  hasLog: boolean
+  endedAt: number | null
+  status: string | null
+}
+
+export type ServiceRowView = {
+  key: string
+  port: number
+  url: string
+  name: string
+  command: string
+  pid: number
+  startedAt: number | null
+  memory: number | null
+  owner: 'task' | 'session' | 'project' | 'used'
+  confidence: 'confirmed' | 'likely'
+  why: string
+  isLocalOnly: boolean
+  task: { id: string; description: string } | null
+}
+
+/** One entry of the run's journal (features/journal.ts). */
+export type JournalEntryView = {
+  id: number
+  at: number
+  until: number
+  type: 'work' | 'check' | 'problem' | 'agent' | 'task' | 'service' | 'milestone' | 'handoff' | 'cache' | 'decision' | 'security' | 'settings'
+  outcome: 'good' | 'bad' | 'warn' | 'none'
+  title: string
+  detail: string | null
+  n: number
+  agent: string | null
+  milestone: string | null
+  session: number
+  files?: string[]
+}
+
+export type JournalFilter = 'all' | 'work' | 'checks' | 'problems' | 'agents' | 'run'
+export type JournalQueryView = { filter: JournalFilter; scope: 'context' | 'run'; agent: string | null; milestone: string | null }
+
+export type RuntimeView = {
+  /** Running first, then the last few that ended. */
+  tasks: TaskRowView[]
+  /** The end of one task's output, while it is open. */
+  log: { id: string; text: string | null; at: number; error: string | null } | null
+  services: {
+    isOn: boolean
+    /** When the machine's ports were last read; null before a first look. */
+    at: number | null
+    isLooking: boolean
+    error: string | null
+    rows: ServiceRowView[]
+    /** Programs listening that are not the work's: counted, never named. */
+    others: number
+    duplicates: { what: string; ports: number[] }[]
+    conflict: { port: number; what: string; at: number; holder: string | null } | null
+  }
+  journal: { entries: JournalEntryView[]; total: number; more: number; query: JournalQueryView; agents: string[]; milestones: string[]; session: number }
+}
 
 export type ActivityItemView = {
   id: string
@@ -972,8 +1073,9 @@ export type ActivityView = {
   /** Changed files by kind, real project changes first; `generated` last. */
   groups: ChangeGroupView[]
   showGenerated: boolean
-  /** Every tool call, newest first (the secondary view). */
+  /** Every tool call, newest first (the secondary view), as the log's search and filter leave them. */
   items: ActivityItemView[]
+  log: { search: string; status: 'all' | 'trouble' | 'shell' | 'edits' | 'agents'; /** Calls that match, of those kept. */ found: number; kept: number }
   totals: { files: number; added: number; removed: number }
   selectedPath: string | null
   selectedHunks: string
@@ -1374,6 +1476,16 @@ export type HistoryView = {
   /** This context's own entry whatever the scope, and what is worth a look in it: Context → Now. */
   now: HistoryContextRow | null
   nowObservations: { id: string; text: string; advice: string | null }[]
+  /**
+   * What fills this context. `parts`: Claude Code's own estimate of what every request carries besides the conversation
+   * (null before one was read), the schemas it left out apart. `results`: what tool results brought, by kind, and the
+   * largest single sources: estimates from their length.
+   */
+  fill: {
+    parts: { at: number; rows: { key: string; label: string; tokens: number }[]; total: number; deferred: number } | null
+    results: { key: string; label: string; n: number; tokens: number }[]
+    top: { key: string; label: string; n: number; tokens: number }[]
+  }
   /** All time: each project. */
   projects: { key: string; label: string; contexts: number; usd: number; rebuiltTokens: number; updatedAt: number; isHere: boolean }[]
   observations: { id: string; text: string; advice: string | null }[]
@@ -1434,6 +1546,8 @@ declare module 'claude-code' {
       live: LiveModel
       glance: GlanceModel
       resources: ResourcesView
+      /** Claude's background tasks, the ports its servers listen on, the run's journal (2.0). */
+      runtime: RuntimeView
       chain: ChainView
       activity: ActivityView
       permissions: PermissionsView

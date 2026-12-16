@@ -9,9 +9,11 @@
  */
 
 import { LIMITS } from '../constants'
+import { type RunCheckpoint, checkpointsOf, keptOfEnded as checkpointsKept } from './checkpoints'
 import type { HandoffRecord } from './handoff'
 import type { Dependency } from './dependencies'
 import type { EvidenceStore } from './evidence'
+import { type JournalEntry, journalOf, keptOfEnded as journalKept } from './journal'
 import { type RunOps, emptyOps } from './ops'
 import { type Plan, emptyPlan } from './plan'
 import type { RunQuest } from './quest'
@@ -89,6 +91,28 @@ export type Run = {
   dependencies?: Dependency[]
   /** Small model requests Project Sentinel made for this run (Settings → Modules limits them), and the latest ones. Absent before 2.0. */
   aux?: { calls: number; recent: { at: number; purpose: 'early-stop' | 'background-task'; about: string }[] }
+  /** How the run stood at each handoff, verified milestone and request of the person's (features/checkpoints.ts). Absent before 2.0. */
+  checkpoints?: RunCheckpoint[]
+  /** What happened, grouped (features/journal.ts). Absent before 2.0. */
+  journal?: JournalEntry[]
+}
+
+/** The parts of a stored run added in 2.0, validated as they are read. */
+export const recordsOf = (run: Run): Pick<Run, 'checkpoints' | 'journal'> => ({
+  ...(run.checkpoints === undefined ? {} : { checkpoints: checkpointsOf(run.checkpoints) }),
+  ...(run.journal === undefined ? {} : { journal: journalOf(run.journal) }),
+})
+
+/** How long an ended run keeps all of its checkpoints and journal; then only the last of each. */
+const RECORDS_WHOLE_MS = 7 * 86_400_000
+
+/** An old ended run cut to what is worth keeping of it; the same object when there is nothing to cut. */
+export function tidied(run: Run, now: number): Run {
+  if (run.status !== 'ended' || now - run.updatedAt < RECORDS_WHOLE_MS) return run
+  const { checkpoints, journal } = recordsOf(run)
+  const cut = { ...(checkpoints === undefined ? {} : { checkpoints: checkpointsKept(checkpoints) }), ...(journal === undefined ? {} : { journal: journalKept(journal) }) }
+  const isShorter = (cut.checkpoints?.length ?? 0) < (checkpoints?.length ?? 0) || (cut.journal?.length ?? 0) < (journal?.length ?? 0)
+  return isShorter ? { ...run, ...cut } : run
 }
 
 export function newSession(id: string, index: number, start: SessionStart, now: number): SessionEntry {

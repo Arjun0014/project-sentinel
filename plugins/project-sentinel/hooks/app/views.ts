@@ -28,6 +28,7 @@ import type {
   PermissionsView,
   QuestView,
   ResourcesView,
+  RuntimeView,
   SpinnerModel,
   StatusView,
   SystemId,
@@ -39,6 +40,7 @@ import { MIN_ENGINE } from '../constants'
 import * as fmt from '../core/format'
 import { findProfile, isModified } from '../core/profiles'
 import { AGENT_CATEGORIES, PERMISSION_CATEGORIES } from '../core/settings'
+import { maskSecrets } from '../core/mask'
 import { relativeTo, shortPath } from '../core/text'
 import { readingTone } from '../ui/theme'
 import { viewOf } from '../ui/nav'
@@ -63,6 +65,7 @@ import { answerStyleLabel } from '../core/answers'
 import { LONG_CALL_MS, chipsOf, headlineOf, runNowOf, trackOf } from './headline'
 import type { Runtime } from './runtime'
 import { suggestionWords } from '../features/scout'
+import { fillObservation, topSources, useObservations, useRows } from '../features/contextUse'
 import * as History from '../features/history'
 import { openOf } from '../features/incidents'
 import { type PendingItem, costWords, isCostly, itemWords } from '../features/cacheChange'
@@ -765,7 +768,8 @@ export function historyOf(rt: Runtime): HistoryView {
       .reverse()
       .map(rowOf),
     now: current === null ? null : rowOf(current),
-    nowObservations: current === null ? [] : History.observations([current]),
+    nowObservations: [...(current === null ? [] : History.observations([current])), ...useObservations(rt.use), ...[fillObservation(rt.fill)].filter(o => o !== null)],
+    fill: { parts: rt.fill === null ? null : { at: rt.fill.at, rows: rt.fill.rows, total: rt.fill.total, deferred: rt.fill.deferred }, results: useRows(rt.use), top: topSources(rt.use) },
     projects: ui.scope !== 'all' ? [] : projects.map(p => ({ key: p.key, label: p.label, contexts: p.total.c.contexts, usd: p.total.c.usd, rebuiltTokens: p.total.c.rebuiltTokens, updatedAt: p.updatedAt, isHere: p.key === h.key() })).sort((a, b) => b.updatedAt - a.updatedAt),
     observations: hasAny ? History.observations(contexts) : [],
     incidents: { shown: shown.slice(0, HISTORY_SHOWN.incidents), total: incidents.length, open: openOf(incidents).length },
@@ -874,7 +878,21 @@ export function chainOf(rt: Runtime): ChainView {
   return {
     current: rt.run === null ? null : runView(rt.run, now),
     history: rt.history.slice(0, 8).map(r => runView(r, now)),
+    checkpoints: rt.checkpoints.view(),
   }
+}
+
+/** Runtime: Claude's background tasks, the ports its servers listen on, the run's journal. */
+export const runtimeOf = (rt: Runtime): RuntimeView => ({ tasks: rt.services.taskRows(), log: rt.ui.runtime.log, services: rt.services.servicesView(), journal: rt.journal.view() })
+
+/** The calls the tool log's search and filter leave, newest first. */
+function callsOf(rt: Runtime): { items: ActivityItem[]; found: number } {
+  const { search, status } = rt.ui.runtime.calls
+  const words = search.toLowerCase().split(/\s+/).filter(Boolean)
+  const isKind = (i: ActivityItem): boolean =>
+    status === 'all' || (status === 'trouble' ? i.status === 'error' || i.status === 'denied' || i.status === 'held' : status === 'shell' ? i.kind === 'shell' : status === 'edits' ? i.kind === 'edit' : i.agentId !== null)
+  const found = rt.activity.items.filter(i => isKind(i) && words.every(w => `${i.tool} ${i.label} ${i.reason ?? ''}`.toLowerCase().includes(w)))
+  return { items: found.slice(-80).reverse(), found: found.length }
 }
 
 /** Milestones shown around the work under way: a few done, the current one, a few next. */
@@ -949,6 +967,7 @@ export function activityOf(rt: Runtime): ActivityView {
   const runs = rt.activity.validationRuns()
   const validation = summarize(runs, now)
   const turn = rt.activity.turn
+  const calls = callsOf(rt)
   return {
     summary: rt.activity.summaryLine({ subagentsRunning: rt.runningSubagents() }),
     turn: turn.index,
@@ -987,21 +1006,19 @@ export function activityOf(rt: Runtime): ActivityView {
     })),
     groups: GROUP_ORDER.map(id => ({ id, label: GROUP_LABEL[id], files: files.filter(f => group(f.path) === id).slice(0, 40).map(f => fileView(rt, f)) })).filter(g => g.files.length > 0),
     showGenerated: rt.ui.showGenerated,
-    items: rt.activity.items
-      .slice(-80)
-      .reverse()
-      .map(i => ({
-        id: i.id,
-        tool: i.tool,
-        kind: i.kind,
-        label: i.label,
-        status: i.status,
-        reason: i.reason,
-        startedAt: i.startedAt,
-        endedAt: i.endedAt,
-        isSubagent: i.agentId !== null,
-        heavy: i.heavy,
-      })),
+    items: calls.items.map(i => ({
+      id: i.id,
+      tool: i.tool,
+      kind: i.kind,
+      label: maskSecrets(i.label),
+      status: i.status,
+      reason: i.reason === null ? null : maskSecrets(i.reason),
+      startedAt: i.startedAt,
+      endedAt: i.endedAt,
+      isSubagent: i.agentId !== null,
+      heavy: i.heavy,
+    })),
+    log: { ...rt.ui.runtime.calls, found: calls.found, kept: rt.activity.items.length },
     totals: rt.activity.totals(),
     selectedPath: selected?.path ?? null,
     selectedHunks: selected?.hunks ?? '',

@@ -25,11 +25,18 @@ const cmd = (args: string) => ({ command: 'cr', args, origin: { kind: 'composer'
 
 describe('preview', () => {
   test('desktop band states', { timeoutMs: 60_000 }, async ($, on) => {
+    on('tool.call', { tool: 'Edit' }, ($, e) => ({ result: { filePath: e.file_path, oldString: 'a', newString: 'b', structuredPatch: [{ oldStart: 3, oldLines: 2, newStart: 3, newLines: 3, lines: ['-const ttl = 300', '+const ttl = 3600', '+const isWarm = age < ttl'] }] } as never }))
+    on('tool.call', { tool: 'Read' }, () => ({ result: {} as never, text: 'x'.repeat(48_000) }))
     on('tool.call', { tool: 'Bash' }, ($, e) =>
+      e.run_in_background === true
+        ? { result: { stdout: '', stderr: '', interrupted: false, backgroundTaskId: e.command.includes('render') ? 'b2' : 'b1' } as never, text: `Command running in background with ID: ${e.command.includes('render') ? 'b2' : 'b1'}. Output is being written to: C:\\tmp\\tasks\\b1.output.` }
+        :
       e.command === 'npm run lint' ? { isError: true as const, result: 'Exit code 1', text: 'Exit code 1\nnpm error Missing script: "lint"' } : { result: { stdout: 'ok', stderr: '', interrupted: false } },
     )
     // Machine load readings from the sampler (34% CPU, 85% memory), on a Windows session.
-    const w = world(on, { now: Date.now(), tokens: 240_000, samplerLines: ['P 34 1500000000 10000000000'] })
+    const T = '\t'
+    const PORTS = [`S${T}100`, `L${T}5432${T}0.0.0.0${T}900`, `P${T}900${T}4${T}postgres.exe${T}1000${T}50000000${T}0${T}postgres`, `L${T}5173${T}127.0.0.1${T}300`, `P${T}300${T}200${T}node.exe${T}${Date.now()}${T}251658240${T}0${T}node vite`, `P${T}200${T}100${T}bash.exe${T}${Date.now() - 500}${T}1000${T}0${T}bash -c "npm run dev"`, `P${T}100${T}50${T}claude.exe${T}2000${T}1${T}0${T}claude`].join('\n')
+    const w = world(on, { now: Date.now(), tokens: 240_000, samplerLines: ['P 34 1500000000 10000000000'], run: argv => (argv[0] === 'powershell.exe' ? { exitCode: 0, stdout: PORTS } : undefined) })
     w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
     on('turn.start', ($, e) => ({ turnId: e.turnId }))
     on('turn.complete', ($, e) => ({ text: e.answer }))
@@ -97,8 +104,14 @@ describe('preview', () => {
     for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude-opus-5-5', effort: 'high', messageCount: 3 })) void _
     await w.clock.advance(300)
     await dump('working')
+    for (const file of ['/work/src/cache/guardian.ts', '/work/src/cache/clock.ts', '/work/src/cache/ttl.ts']) await $.tool.call({ tool: 'Edit', file_path: file, old_string: 'a', new_string: 'b' })
+    for (let i = 0; i < 4; i++) await $.tool.call({ tool: 'Read', file_path: '/work/src/runtime.ts' })
+    await $.tool.call({ tool: 'Bash', command: 'npm run dev', description: 'Start the dev server', run_in_background: true })
+    await $.tool.call({ tool: 'Bash', command: 'npm run render -- --all', description: 'Render the product film', run_in_background: true })
     await $.tool.call({ tool: 'Bash', command: 'npm test' })
     await $.tool.call({ tool: 'Bash', command: 'npm run lint' })
+    await $.command.run(cmd('checkpoint before the cache rewrite'))
+    await w.clock.advance(5_000)
     for await (const _ of $.turn.step({ turnId: 't1', index: 2, model: 'claude-opus-5-5', effort: 'high', messageCount: 4 })) void _
     await $.turn.complete({ answer: 'done', durationMs: 46_000, isAborted: false, turnId: 't1', reason: 'answer' })
     await w.clock.advance(300)
@@ -145,6 +158,7 @@ describe('preview', () => {
     }
     for (const section of SECTIONS) for (const view of section.views) await show(`${section.id}-${view.id}`, section.id, section.views.length > 1 ? view.id : undefined, section.id === 'dashboard' || view.id === 'analytics' ? PANES : [60, 170])
     await show('context-analytics-project', 'context', 'analytics', [60, 170], async ui => void (await ui.press({ key: 'an-scope:project' })))
+    await show('run-checkpoint', 'run', 'handoffs', [60], async ui => void (await ui.press({ key: 'checkpoint-C-1' })))
     await show('context-analytics-incident', 'context', 'analytics', [60], async ui => void (await ui.press({ key: 'incident-cache-c3-1-open' })))
     await show('settings-search', 'settings', undefined, [60], async ui => void (await ui.input({ key: 'settings-search', text: 'cache' })))
     await show('settings-preview', 'settings', 'profiles', [60], async ui => void (await ui.press({ key: 'preview-low-resource' })))

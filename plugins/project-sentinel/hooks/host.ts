@@ -47,6 +47,7 @@ import type {
   PaneShell,
   PermissionsView,
   ResourcesView,
+  RuntimeView,
   SpinnerModel,
 } from '../types'
 import type { ConfigEnv } from './app/formerStore'
@@ -174,6 +175,16 @@ export type Host = {
   systemInfo(): Promise<ProcessRunResult>
   /** macOS: `sysctl -n kern.memorystatus_level`, the percentage of memory the kernel counts free. */
   memoryLevel(): Promise<ProcessRunResult>
+  /**
+   * Services & Ports: the programs listening on this machine, by one system program with fixed arguments, only at a moment
+   * that calls for it (app/services.ts). Windows: a fixed script that lists the listeners with their processes and what
+   * started those. macOS: `lsof`. Linux: `ss`.
+   */
+  listPorts(platform: 'windows' | 'macos' | 'linux'): Promise<ProcessRunResult>
+  /** macOS and Linux: `ps` with each process's parent, start, memory and name; no command lines. */
+  listProcesses(): Promise<ProcessRunResult>
+  /** macOS and Linux: the command lines of these processes alone (the listeners, and what started them). */
+  processArgs(pids: readonly number[]): Promise<ProcessRunResult>
   /** Whether the session's folder is in a Git repository (its root), else null. */
   repoRoot(): Promise<string | null>
   /** `git status --porcelain=v1 --branch` in the session's folder (read-only; Git runs with repo hooks off). */
@@ -192,6 +203,7 @@ export type Host = {
   publishLive(value: LiveModel): Promise<void>
   publishGlance(value: GlanceModel): Promise<void>
   publishResources(value: ResourcesView): Promise<void>
+  publishRuntime(value: RuntimeView): Promise<void>
   publishChain(value: ChainView): Promise<void>
   publishActivity(value: ActivityView): Promise<void>
   publishPermissions(value: PermissionsView): Promise<void>
