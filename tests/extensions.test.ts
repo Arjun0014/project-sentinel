@@ -523,6 +523,8 @@ describe('the pages', () => {
     for (const surface of ['terminal', 'desktop'] as const) {
       for (const columns of [60, 150]) {
         const where = `${surface} ${columns}`
+        // A card's title: small capitals everywhere but in Claude Desktop's own look.
+        const title = (words: string): string => (surface === 'desktop' ? words : words.toUpperCase())
         const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: paneProps(columns) })
         const shows = async (view: string, expected: readonly string[]) => {
           await go(ui, w, 'extensions', view)
@@ -531,12 +533,12 @@ describe('the pages', () => {
           for (const x of expected) expect(text, `${where} ${view}: ${x}`).toContain(x)
           expect(text, `${where} ${view}`).not.toMatch(/NaN|undefined|Infinity|\[object/)
         }
-        await shows('overview', ['WHAT CLAUDE HAS', 'SMART EXTENSIONS', 'claude.ai Gmail waits for a sign-in', 'No server or skill used yet'])
+        await shows('overview', [surface === 'desktop' ? 'What Claude can use here' : 'WHAT CLAUDE HAS', title('Smart Extensions'), 'claude.ai Gmail waits for a sign-in', 'No server or skill used yet'])
         await shows('skills', ['/review', 'your settings', 'With its plugin', 'plugin easel', '[Pin]'])
         await shows('servers', ['github', 'Connected', 'Needs sign-in', 'Managed', '[Hold]', '2 tools, 1 in every request'])
         await shows('plugins', ['easel', 'This plugin'])
         await shows('tools', ['WebSearch', 'NotebookEdit'])
-        await shows('packs', ['Minimal coding', 'Game development', '[What changes]', 'YOUR OWN PACK'])
+        await shows('packs', ['Minimal coding', 'Game development', '[What changes]', title('Your own pack')])
         await ui.press({ key: 'pack-look-minimal' })
         await w.clock.advance(300)
         expect(textOf(await ui.drawn()), where).toContain('[Use Minimal coding]')
@@ -553,7 +555,7 @@ describe('the pages', () => {
         await go(ui, w, 'agents', 'access')
         await w.clock.advance(300)
         const access = textOf(await ui.drawn())
-        for (const x of ['WHAT AGENTS MAY USE', 'github', 'WebSearch', 'no limits']) expect(access, `${where} access: ${x}`).toContain(x)
+        for (const x of [title('What agents may use'), 'github', 'WebSearch', 'no limits']) expect(access, `${where} access: ${x}`).toContain(x)
         await ui.press({ key: 'access-mcp:github' })
         await w.clock.advance(300)
         expect(textOf(await ui.drawn()), where).toContain('1 kind limited')

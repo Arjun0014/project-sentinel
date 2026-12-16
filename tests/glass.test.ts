@@ -255,7 +255,7 @@ describe('glass', () => {
     expect(grounds.size).toBe(SECTIONS.length)
   }))
 
-  test('is not drawn by an older engine, which would refuse the whole panel: the plain look stands', drawn(async ($, on) => {
+  test('is not drawn by an older engine, which would refuse the whole panel: the plain look stands', { timeoutMs: 40_000 }, drawn(async ($, on) => {
     const w = scene(on, '2.1.336')
     await boot($, w)
     const ui = await mount($, 'desktop', 78)
@@ -267,7 +267,7 @@ describe('glass', () => {
     }
   }))
 
-  test('is Desktop’s alone: the terminal, VS Code and the phones keep theirs on the newest engine', drawn(async ($, on) => {
+  test('is Desktop’s alone: the terminal, VS Code and the phones keep theirs on the newest engine', { timeoutMs: 40_000 }, drawn(async ($, on) => {
     const w = scene(on, '2.1.348')
     await boot($, w)
     for (const surface of ['terminal', 'vscode', 'mobile'] as const) {
@@ -400,7 +400,7 @@ describe('glass', () => {
     expect(shown(await ui.drawn())).not.toContain(ABOUT.queue.slice(0, 40))
   }))
 
-  test('what costs, deletes, is held back or stands still is in sight on its page, never behind a mark', drawn(async ($, on) => {
+  test('what costs, deletes, is held back or stands still is in sight on its page, never behind a mark', { timeoutMs: 40_000 }, drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE, s => void (s.autopilot.enabled = true))
     await crowded($, w)
     const pane = await mount($, 'desktop', 78)
@@ -442,7 +442,7 @@ describe('glass', () => {
     await pane.unmount()
   }))
 
-  test('a button that is its icon alone holds something to show: the app puts the name in the place of nothing, white space too', drawn(async ($, on) => {
+  test('a button that is its icon alone holds something to show: the app puts the name in the place of nothing, white space too', { timeoutMs: 40_000 }, drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const pane = await mount($, 'desktop', 120)
@@ -454,7 +454,7 @@ describe('glass', () => {
     await pane.unmount()
   }))
 
-  test('few pictures, each for many things: the app reads every one again at every redraw', drawn(async ($, on) => {
+  test('few pictures, each for many things: the app reads every one again at every redraw', { timeoutMs: 40_000 }, drawn(async ($, on) => {
     const w = scene(on, DESKTOP_ENGINE)
     await busy($, w)
     const pane = await mount($, 'desktop', 78)

@@ -11,6 +11,8 @@ no account (the API is the stand-in of [tools/stub-api](../stub-api)). For fault
   without the app, whose own window no session can be given control of.
 - `look.mjs`: a picture of the panel as `app.mjs` draws it, a run under way. `turns.mjs`: a real wheel over it in many ways, each move back
   told apart (set by the app's code, the page became shorter, neither).
+- `gallery.mjs`: pictures of any page with the preview's made-up data (`tools/desktop-preview/preview.py` draws it first), by the app's own
+  pane and whole, whatever their height. No Claude Code runs meanwhile.
 - `wheel.mjs` with `page.js`: the app's pane in a real Chromium (its scroller and its swap of the whole tree, written again from
   its bundle), turned with real wheel events (`chromium.mjs` starts it); reports every time the page went back while the wheel went on.
 

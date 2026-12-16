@@ -61,9 +61,14 @@ action, word helper and control key, never their drawing: a change of looks on o
 ## Desktop: Sentinel Glass
 
 Used on Claude Desktop from Claude Code 2.1.337 (`caps.card`). An older engine refuses a whole drawing for one prop it does not know, so
-below that version, in VS Code and on the phones the panel keeps the plain native look described further down. The pilot is the frame
-(header, sections, views), the Dashboard and Run → Operations; the other pages keep the plain cards, on the same ground, until each
-is built (the owner approved the look on 17 December; the plan is in [DESKTOP-REDESIGN.md](dev/DESKTOP-REDESIGN.md)).
+below that version, in VS Code and on the phones the panel keeps the plain native look described further down. Every page of
+the panel is drawn in it since 17 December; the status bar and the minimized panel are not yet (the plan and the state are in
+[DESKTOP-REDESIGN.md](dev/DESKTOP-REDESIGN.md)).
+
+A page is written once where it can be: `Kit.glass` carries the shared parts (`ui/desk/shared.tsx`), and each part of
+`ui/primitives.tsx` and `ui/charts.tsx` hands itself over when it is there. A page with a layout of its own has it in `ui/desk/`,
+from the facts, words and actions its plain page exports. `ui/desk/lead.tsx` draws the card that leads a page, its section's sign
+in lines of light, and a path of stops; `ui/desk/cards.ts` gives each card its sign and hue by its key.
 
 **Rules**
 

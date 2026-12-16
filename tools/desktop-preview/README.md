@@ -7,7 +7,7 @@ Claude Desktop, without the app: a quick look before installing a build and open
 runs it with `claude plugin test`. The test mounts the status bar on the engine's `desktop`
 surface in several states (ready, working before any milestone, working on a ten-milestone plan,
 a failing check after the turn, away with the cache warm, with Kit) at 120, 96 and 64 columns,
-then every view of the panel's eight sections at 60 and 170 columns (the Dashboard and Analytics at 90 too), over a
+then every view of the panel's eight sections at 60, 78 and 158 columns (the Dashboard at 90 and 170 too), and a second run with a past (`past-…`: contexts behind it, a handoff, agents, machine readings), over a
 synthetic record (`tests/fixtures/history.ts`: no figure in it was measured), and prints each drawn element tree.
 `preview.py` renders those trees as HTML with the CSS Desktop's own renderer gives them (read from
 the app's bundle, Claude Desktop 19.9903.1), with its own sizes and colors for both themes (its stylesheet's, worked out in Chrome):

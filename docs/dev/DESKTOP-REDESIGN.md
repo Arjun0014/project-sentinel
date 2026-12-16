@@ -93,7 +93,17 @@ After trying the pilot in their app: *"the new Dashboard and Run → Operations 
 and behave and implement that way, im still getting the scroll bug, we will try to fix that last. focus on the ui/ux"*. So: every other page
 in the glass, each with a design of its own, the decisions ours; **the wheel fault last** (it happens in the pilot too).
 
-## The plan for the rest (decided from reading every page; nothing of it is built yet)
+## Where it stands
+
+**Every page is built** (17 December, session 11): Run, Context, Agents, Runtime, Security, Extensions, Settings, each with the lead
+the table below decided, on the branch `sentinel-2.0-desktop`, **not merged yet**. `tests/glass.test.ts` holds every page to the rules:
+each control of the plain page, 36 to 260 columns, one loud button, under 50 pictures, also in a crowded scene with everything on and
+open. The terminal, VS Code and the phones draw as before (560 drawings compared, the same but for measured times and ids).
+Seen in the app's own pane code from made-up data (`tools/desktop-wire/gallery.mjs`), at 690 and 1400 px, Context also light.
+**Not done:** the status bar and the minimized panel; every page in light; a live session in the lab (`look.mjs`) since the pages
+changed; the README's pictures and the changelog; the merge.
+
+## The plan (decided from reading every page; built but for the status bar)
 
 ### 1. The shared parts learn the glass
 
