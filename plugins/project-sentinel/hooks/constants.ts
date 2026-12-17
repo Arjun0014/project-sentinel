@@ -26,6 +26,8 @@ export const STORE_ENTRIES = {
   quest: 'quest.v1',
   /** The prompt cache: the lifetime learned and Keep warm's verdict on itself. */
   cache: 'cache.v1',
+  /** The chats Keep warm paused itself in, at most two (features/keepWarmScope.ts). */
+  keepWarm: 'keepwarm.v1',
   /** A fresh install's first-run card (1.7.0): when it was shown, and when the person dismissed it. */
   onboarding: 'onboarding.v1',
   /**

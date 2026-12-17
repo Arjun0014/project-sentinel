@@ -565,6 +565,11 @@ export type CacheView = {
     main: 'none' | 'awaiting' | 'verified' | 'consistent' | 'failed' | 'untested'
     /** Why Keep warm paused itself in this context; null while it runs. */
     pausedReason: string | null
+    /**
+     * The pause this context was begun with (features/keepWarmScope.ts): `here`, this chat's own from before a reload; `repeated`, two
+     * chats in a row: both still hold. `elsewhere`, one other chat's: this one started afresh. Null where there was none.
+     */
+    carried?: { kind: 'here' | 'elsewhere' | 'repeated'; at: number | null; reason: string | null } | null
     /** The latest refreshes, newest first. */
     log: RefreshView[]
     /** Keep warm's two clocks: the idle allowance (from the last turn's end, never reset by a refresh) and the cache's lifetime. */

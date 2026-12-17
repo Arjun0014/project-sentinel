@@ -26,7 +26,7 @@ import { runtimeCommand } from './runtimeCommands'
 import { securityCommand } from './securityCommands'
 import { verdictLines } from '../features/rebuild'
 import { SECTIONS, placeName } from '../ui/nav'
-import { cacheState, keepWarmProof, keepWarmStatus, keepWarmTimingLines } from '../ui/pane/cache'
+import { SOURCE, cacheState, keepWarmProof, keepWarmStatus, keepWarmTimingLines, pausedWords } from '../ui/pane/cache'
 import { frontierDeliveryText } from '../ui/pane/behavior'
 import { hudOf, paneOf, profileOf, runLabelOf, statusOf } from './views'
 import { planDetail } from '../ui/hud'
@@ -138,6 +138,7 @@ export function cacheText(rt: Runtime): string {
     ['Lifetime', lifetime],
     ['Cached', cache.warmth === 'none' ? '—' : `${fmt.tokens(cache.cachedTokens)} tokens · ${fmt.plural(cache.requests, 'request')}${cache.hitRatio === null ? '' : ` · ${Math.round(cache.hitRatio * 100)}% read from cache`}`],
     ['Keep warm', `${s.keepWarm ? 'On' : 'Off'} · ${keepWarmStatus(cache).text} · stops after ${fmt.minutes(s.maxIdleMinutes)} idle`],
+    ...[pausedWords(cache)].flatMap((p): [string, string][] => (p === null ? [] : [['', p.text]])),
     ...keepWarmTimingLines(cache.keepWarm.timing, now).map((l): [string, string] => ['', l.right === undefined ? l.left : `${l.left} · ${l.right}`]),
     ['Model switch', s.guardModelSwitch ? 'Asks first when 100k+ cached tokens would be re-sent' : 'Does not ask'],
     ['Policies', s.stablePolicies ? (cache.policies.isHolding ? 'Held stable: changes reach Claude as notes' : 'Kept stable while the cache is warm') : 'Rewritten on every change'],
@@ -158,7 +159,6 @@ export function cacheText(rt: Runtime): string {
           ['Last request', `${fmt.clockSeconds(cache.lastRequestAt)}${cache.expiresAt === null ? '' : ` · expires ${fmt.clockSeconds(cache.expiresAt)} (derived)`}`],
           ...(proof === null ? [] : ([['Refreshes', proof.refreshes], ['Fork', (proof.fork?.text ?? '—').replace(/^Fork: /, '')], ['Main cache', proof.main.text]] as [string, string][])),
           ...(k.isOn && k.nextAt !== null ? [['Next refresh', `${fmt.clockSeconds(k.nextAt)}${k.isProbe ? ' (learns the lifetime)' : ''}`] as [string, string]] : []),
-          ...(k.pausedReason === null ? [] : [['Paused', k.pausedReason] as [string, string]]),
         ]
   const refreshes = k.log.slice(0, 4).map(refreshLine)
   return [
@@ -202,6 +202,8 @@ export function diagnosticsText(rt: Runtime): string {
     ...(requests.length === 0 ? ['  none yet in this context'] : requests),
     `Notes for Claude ${waiting.length === 0 ? 'none waiting' : `waiting: ${waiting.join(', ')}`} · never appended to the transcript`,
     ...(notes.length === 0 ? [] : notes),
+    `Keep warm        ${cache.keepWarm.isOn ? 'on' : 'off'} · cache lifetime ${cache.ttl === null ? 'not known yet' : `${cache.ttl === '1h' ? '1 hour' : '5 minutes'}, ${SOURCE[cache.ttlSource ?? 'observed'] ?? 'observed'}`} · ${cache.keepWarm.nextAt === null ? keepWarmStatus(cache).text : `next refresh ${fmt.clockSeconds(cache.keepWarm.nextAt)}`}`,
+    ...(rt.keepWarm.decisions.length === 0 ? [] : ['Keep warm decided (newest first)', ...rt.keepWarm.decisions.slice(0, 8).map(d => `  ${fmt.clockSeconds(d.at)}  ${d.text}`)]),
     'Keep warm refreshes (newest first)',
     ...(cache.keepWarm.log.length === 0 ? ['  none in this context'] : cache.keepWarm.log.map(refreshLine)),
     // Claude Desktop only: what the page did, should the wheel pull it back.

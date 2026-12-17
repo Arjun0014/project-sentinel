@@ -43,14 +43,37 @@ export function cacheState(cache: CacheView, now: number): { glyph: string; text
   }
 }
 
-/** What Keep warm is doing, in a line: the next refresh, or why there is none. */
+/** Why Keep warm paused itself, in a few words; its whole reason goes under the switch (`pausedWords`). */
+const pauseShort = (reason: string | null): string =>
+  reason === null ? 'its last check failed' : /^Two refreshes/.test(reason) ? 'two refreshes sent in time found the cache gone' : /^Rebuilt/.test(reason) ? 'the cache was rebuilt though a refresh had kept it' : `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
+
+/** What Keep warm is doing, in a line: the next refresh, or why there is none and what one can do. */
 export function keepWarmStatus(cache: CacheView): { text: string; tone: Tone } {
   const k = cache.keepWarm
   if (!k.isOn) return { text: 'Refreshes the cache before it lapses while you are away', tone: 'muted' }
   if (k.error !== null) return { text: `Retrying in 2 min: ${k.error}`, tone: 'warn' }
   if (k.isRefreshing) return { text: 'Refreshing now', tone: 'muted' }
+  if (k.verified === 'no') {
+    const why = k.carried?.kind === 'repeated' ? 'Paused: it failed in the last two chats' : `Paused in this chat: ${pauseShort(k.pausedReason ?? k.carried?.reason ?? null)}`
+    return { text: `${why}. Turn it off and on to try again.`, tone: 'warn' }
+  }
   if (k.nextAt !== null) return { text: `Next refresh at ${fmt.clock(k.nextAt)}${k.isProbe ? ', to learn its lifetime' : ''}`, tone: 'muted' }
-  return { text: k.reason ?? 'Waiting', tone: k.verified === 'no' ? 'warn' : 'muted' }
+  return { text: k.reason ?? 'Waiting', tone: 'muted' }
+}
+
+/**
+ * A pause of Keep warm's own beyond its status line: the whole reason where it holds, or that another chat's does not reach
+ * this one. Null where there is nothing to add: the status already says it, or this chat proved that it works.
+ */
+export function pausedWords(cache: CacheView): { isPaused: boolean; text: string } | null {
+  const k = cache.keepWarm
+  if (!k.isOn) return null
+  if (k.verified === 'no') {
+    const reason = k.pausedReason ?? k.carried?.reason ?? null
+    return reason === null || /^Two refreshes/.test(reason) ? null : { isPaused: true, text: `${reason}.` }
+  }
+  if (k.carried?.kind !== 'elsewhere' || k.verified === 'yes') return null
+  return { isPaused: false, text: `It paused itself in another chat${k.carried.at === null ? '' : ` (${fmt.when(k.carried.at, cache.lastRequestAt ?? k.carried.at)})`}. This one starts afresh.` }
 }
 
 /** The conversation's check of the newest refresh, as the proof line says it. */
@@ -94,21 +117,24 @@ export function keepWarmTimingLines(t: CacheView['keepWarm']['timing'], now: num
   const inWords = (ms: number) => (ms <= now ? 'now' : `in ${left(ms - now)}`)
   const lines: { key: string; left: string; right?: string; tone?: Tone }[] = []
   if (t.phase === 'off') return lines
-  // While idle the lines below say it all (idle for, left, stops); the headline says what they cannot: ready, or stopped.
-  if (t.phase !== 'idle') lines.push({ key: 'kw-headline', left: t.headline, tone: t.phase === 'stopped' ? 'warn' : 'muted' })
-  if (t.phase === 'idle' || t.phase === 'stopped') {
+  // The line under the switch (`keepWarmStatus`) says the next refresh, or that it stopped and why: here only what it does not.
+  const isOwnPause = t.phase === 'stopped' && /^Paused: /.test(t.noRefreshWhy ?? '')
+  const expiry = t.expiresAt === null ? undefined : t.expiresAt > now ? `Cache expires ${inWords(t.expiresAt)} without one` : `Cache lapsed ${at(t.expiresAt)}`
+  if (t.phase === 'ready') lines.push({ key: 'kw-headline', left: t.headline, tone: 'muted' })
+  if (isOwnPause) {
+    lines.push({ key: 'kw-idle', left: `Idle for ${gone(t.idleForMs ?? 0)}`, right: t.expiresAt === null ? undefined : t.expiresAt > now ? `The cache lapses ${inWords(t.expiresAt)}` : expiry })
+  } else if (t.phase === 'idle' || t.phase === 'stopped') {
     lines.push({ key: 'kw-idle', left: `Idle for ${gone(t.idleForMs ?? 0)}`, right: t.phase === 'idle' ? `Keep warm left ${left(t.leftMs ?? 0)}` : 'Keep warm stopped' })
-    if (t.idleSince !== null && t.stopsAt !== null) lines.push({ key: 'kw-window', left: `Started ${at(t.idleSince)}`, right: `${t.phase === 'idle' ? 'Stops' : 'Stopped'} ${at(Math.min(t.stopsAt, t.phase === 'stopped' ? now : t.stopsAt))}` })
-    lines.push({
-      key: 'kw-next',
-      left: t.nextRefreshAt !== null ? `Next refresh ${at(t.nextRefreshAt)} (${inWords(t.nextRefreshAt)})` : `No refresh planned: ${t.noRefreshWhy ?? 'none needed'}`,
-      right: t.expiresAt === null ? undefined : t.expiresAt > now ? `Cache expires ${inWords(t.expiresAt)} without one` : `Cache lapsed ${at(t.expiresAt)}`,
-    })
+    if (t.idleSince !== null && t.stopsAt !== null) lines.push({ key: 'kw-window', left: `Started ${at(t.idleSince)}`, right: `${t.stopsAt <= now ? 'Stopped' : 'Stops'} ${at(t.stopsAt)}` })
+    const next = t.nextRefreshAt !== null ? `Next refresh ${at(t.nextRefreshAt)} (${inWords(t.nextRefreshAt)})` : t.phase === 'stopped' ? null : `No refresh planned: ${t.noRefreshWhy ?? 'none needed'}`
+    if (next !== null) lines.push({ key: 'kw-next', left: next, right: expiry })
+    else if (expiry !== undefined) lines.push({ key: 'kw-next', left: expiry })
   }
   const ttl = t.ttl === null ? 'Cache lifetime not known yet' : `Cache lifetime ${t.ttl === '1h' ? '1 hour' : '5 minutes'}${t.ttlSource === null ? '' : ` (${t.ttlSource === 'engine' ? 'Claude Code' : t.ttlSource})`}`
   lines.push({ key: 'kw-ttl', left: ttl, right: t.refreshes === 0 ? 'No refresh yet' : `${fmt.plural(t.refreshes, 'refresh')}${t.lastRefresh === null ? '' : ` · last ${t.lastRefresh.status}`}` })
   if (t.capWhy !== null) lines.push({ key: 'kw-cap', left: `Requested ${span(t.requestedMs)} · Effective ${span(t.effectiveMs)}`, right: undefined, tone: 'muted' })
-  if (t.capWhy !== null) lines.push({ key: 'kw-cap-why', left: `Why: ${t.capWhy}`, tone: 'muted' })
+  // Stopped at it, the line under the switch has said why already.
+  if (t.capWhy !== null && t.phase !== 'stopped') lines.push({ key: 'kw-cap-why', left: `Why: ${t.capWhy}`, tone: 'muted' })
   if (t.hold !== null && t.hold.until + 60_000 > (t.idleSince ?? now) + t.effectiveMs) {
     lines.push({ key: 'kw-hold', left: `Requested idle limit ${span(t.requestedMs)} · Watcher holds until ${at(t.hold.until)}`, tone: 'muted' })
     lines.push({ key: 'kw-hold-why', left: `Reason: warm watcher resume${t.hold.label === null ? '' : ` (${t.hold.label})`}`, tone: 'muted' })
@@ -119,11 +145,12 @@ export function keepWarmTimingLines(t: CacheView['keepWarm']['timing'], now: num
 function keepWarmRows(k: Kit, cache: CacheView): RenderElement[] {
   const timing = keepWarmTimingLines(cache.keepWarm.timing, k.now).map(l => (l.right === undefined ? textRuns(k, l.key, [{ text: l.left, tone: l.tone ?? 'muted' }]) : pair(k, { key: l.key, left: l.left, right: l.right })))
   const proof = keepWarmProof(cache)
-  if (proof === null) return timing
-  const out: RenderElement[] = [...timing, pair(k, { key: 'kw-count', left: proof.refreshes })]
+  const pause = pausedWords(cache)
+  const told = pause === null ? [] : [note(k, pause.text, 'kw-paused', pause.isPaused ? 'warn' : 'muted')]
+  if (proof === null) return [...told, ...timing]
+  const out: RenderElement[] = [...told, ...timing, pair(k, { key: 'kw-count', left: proof.refreshes })]
   if (proof.fork !== null) out.push(textRuns(k, 'kw-fork', [{ text: proof.fork.text, tone: proof.fork.tone }]))
   out.push(textRuns(k, 'kw-main', [{ text: 'Main cache: ', tone: 'muted' }, { text: proof.main.text, tone: proof.main.tone, isBold: proof.main.tone === 'good' || proof.main.tone === 'bad' }]))
-  if (cache.keepWarm.pausedReason !== null) out.push(note(k, `Paused: ${cache.keepWarm.pausedReason}. Turn Keep warm on again to retry.`, 'kw-paused', 'warn'))
   return out
 }
 

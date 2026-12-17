@@ -696,7 +696,7 @@ function cacheViewOf(rt: Runtime): PaneModel['cache'] {
   const view = rt.cache.view(rt.clock())
   const id = rt.sessionId
   const incidentAt = (at: number) => rt.historian.incidents.find(i => i.kind === 'cache' && i.at === at && i.where.sessionId === id)
-  return { ...view, native: nativeCacheOf(rt, view), misses: view.misses.map(m => ({ ...m, verdict: incidentAt(m.at)?.verdict ?? null, incidentId: incidentAt(m.at)?.id ?? null })) }
+  return { ...view, keepWarm: { ...view.keepWarm, carried: rt.keepWarm.carried }, native: nativeCacheOf(rt, view), misses: view.misses.map(m => ({ ...m, verdict: incidentAt(m.at)?.verdict ?? null, incidentId: incidentAt(m.at)?.id ?? null })) }
 }
 
 /** Claude Code's own reading beside Project Sentinel's: whether the two say the same. A reading from before the last request says nothing of it. */

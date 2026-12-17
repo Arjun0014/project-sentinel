@@ -13,7 +13,7 @@ import type { AutopilotView, CacheView, GlanceModel, HistoryView, IncidentView, 
 import * as fmt from '../../core/format'
 import type { Kit } from '../kit'
 import { SCOPES, FILTERS, LEVEL_WORD, SCOPE_WORDS, causesCard, figuresCard, incidentLook, keepCard, listsCard, mixCard, observationsCard, overheadCard, shapeCard, whereOf } from '../pane/analytics'
-import { DERIVED, cacheRows, cacheState, coldResumeCard, healthCard, keepWarmProof, keepWarmTimingLines, lifetimeWords, nativeLine } from '../pane/cache'
+import { DERIVED, cacheRows, cacheState, coldResumeCard, healthCard, keepWarmProof, keepWarmTimingLines, lifetimeWords, nativeLine, pausedWords } from '../pane/cache'
 import { WAIT_NOTE, autopilotButtons, autopilotFacts, autopilotRows, backgroundRows, clampWords, fillCard, growthCard, planCard, supervisorLine } from '../pane/context'
 import { buttons, card, clip, emptyState, listItem, metrics, note, opener, pair, row, segmented, spaced, textRuns, twoUp } from '../primitives'
 import { G } from '../theme'
@@ -112,7 +112,10 @@ function cacheLead(kit: Kit, cache: CacheView): RenderElement {
   const px = kit.columns >= 84 ? 150 : 128
   // "Warm · lapses in about 41 min": the state, then what is to be known of it.
   const [word = state.text, ...after] = state.text.split(/ · |: /)
-  const told = after.join(' · ')
+  // While it is warm: until when, and whether it is refreshed before; how long that is stands in the ring.
+  const next = cache.keepWarm.nextAt
+  const until = isWarm && cache.expiresAt !== null ? `Until ${fmt.clock(cache.expiresAt)}${next !== null && next < cache.expiresAt ? `; Keep warm refreshes it at ${fmt.clock(next)}` : ', if no request reads it before'}` : null
+  const told = until ?? after.join(' · ')
   const native = cache.native
   return lead(kit, {
     key: 'cache',
@@ -168,8 +171,10 @@ function keepWarmCard(kit: Kit, cache: CacheView, settings: PaneShell['settings'
       const long = Math.max(1, (t.stopsAt ?? 0) - from)
       const at = (ms: number | null): number => (ms === null ? -1 : (ms - from) / long)
       const proof = keepWarmProof(cache)
+      const pause = pausedWords(cache)
       return [
         r.keep,
+        pause === null ? null : note(k, pause.text, 'kw-paused', pause.isPaused ? 'warn' : 'muted'),
         !isAway ? null : (
           <Box key="kw-line" flexDirection="column" gap="xs">
             {span(k, figures.watch(at(k.now), at(t.nextRefreshAt), at(t.expiresAt), 'sky'), 20, `Idle since ${fmt.clock(from)}, stops at ${fmt.clock(t.stopsAt ?? 0)}`)}
@@ -190,7 +195,6 @@ function keepWarmCard(kit: Kit, cache: CacheView, settings: PaneShell['settings'
                 pair(k, { key: 'kw-count', left: proof.refreshes }),
                 proof.fork === null ? null : note(k, proof.fork.text, 'kw-fork', proof.fork.tone),
                 textRuns(k, 'kw-main', [{ text: 'Main cache: ', tone: 'muted' }, { text: proof.main.text, tone: proof.main.tone, isBold: proof.main.tone === 'good' || proof.main.tone === 'bad' }]),
-                cache.keepWarm.pausedReason === null ? null : note(k, `Paused: ${cache.keepWarm.pausedReason}. Turn Keep warm on again to retry.`, 'kw-paused', 'warn'),
               ].filter((x): x is RenderElement => x !== null)}
         </Box>,
         r.idle,

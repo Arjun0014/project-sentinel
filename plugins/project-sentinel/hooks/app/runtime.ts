@@ -78,6 +78,7 @@ import { Checkpoints } from './checkpoints'
 import { Extensions } from './extensions'
 import { Historian } from './historian'
 import { Journal } from './journal'
+import { KeepWarmScope } from './keepWarm'
 import { Notifier } from './notifier'
 import { Security } from './security'
 import { ServiceWatch } from './services'
@@ -327,6 +328,8 @@ export class Runtime {
 
   /** The prompt cache: telemetry, the miss doctor, Keep warm and stable policies. */
   readonly cache: CacheGuardian
+  /** Keep warm around the guardian: how far a pause of its own reaches, whose word the lifetime is, what was decided when. */
+  readonly keepWarm: KeepWarmScope
   /** The orchestration layer: the Mission Queue, the Decision Inbox, Watchers, the Run Budget, the Cold Resume Guard, agents. */
   readonly ops: Operations
   /** Analytics & History: what outlives a context (counts, incidents, why the cache was rebuilt). */
@@ -512,6 +515,7 @@ export class Runtime {
       verdict: (verdict, reason) => this.onKeepWarmVerdict(verdict, reason),
       hold: () => this.ops.hold(),
     })
+    this.keepWarm = new KeepWarmScope(this)
     this.ops = new Operations(this)
   }
 
@@ -554,6 +558,7 @@ export class Runtime {
   private onCacheChanged(): void {
     this.publisher.mark('hud', 'pane', 'ops')
     this.historian.refreshes()
+    this.keepWarm.planned()
     const at = this.cache.state.lastRequestAt
     const host = this.host
     if (host === null || at === this.memoAt) return
@@ -574,6 +579,7 @@ export class Runtime {
 
   private onKeepWarmVerdict(verdict: 'yes' | 'no', reason: string | null): void {
     const host = this.host
+    this.keepWarm.judged(verdict, reason)
     this.trace(`keep warm: verdict ${verdict === 'yes' ? 'VERIFIED' : 'FAILED, paused'}${reason === null ? '' : ` (${reason})`}`)
     if (verdict === 'no') this.historian.report('keep-warm', 'Keep warm paused itself', reason)
     if (verdict === 'no') this.note(`Keep warm paused itself: ${reason ?? 'it did not keep the prompt cache warm here'}. Turn it on again to retry; Context → Cache has each refresh.`)
@@ -781,10 +787,12 @@ export class Runtime {
     const policy = await host.settings('policy').catch(() => ({}))
     this.compose.isLikelyBypassed = Object.keys(policy).length > 0
     await this.attachRun()
+    await this.keepWarm.load()
     await this.cache.load()
     await this.restorePolicyMemo()
     const memo = await host.loadCacheMemo().catch(() => null)
     if (memo !== null) this.cache.restoreMemo(memo, this.sessionId)
+    this.keepWarm.began()
     await this.historian.load()
     await this.extensions.ready()
     if (this.settings.security.enabled) void this.security.load()
@@ -1491,6 +1499,7 @@ export class Runtime {
     this.notesWrites = []
     this.notesBaseline = null
     this.cache.resetForContext()
+    this.keepWarm.began()
     this.nativeCache = null
     // Nothing is cached here yet: what waited for a fresh context applies now, before its first request.
     await this.changes.atBoundary('a fresh context began')
@@ -1638,6 +1647,7 @@ export class Runtime {
     this.isLoaded = false
     await this.ensureLoaded()
     await this.cache.load()
+    this.keepWarm.began()
     if (this.run !== null && keys.includes(STORE_ENTRIES.runCounter) && this.run.sessions.length === 1 && (this.run.sessions[0]?.turns ?? 0) === 0) {
       this.run = { ...this.run, number: await nextRunNumber(host) }
       this.persistRun(true)
@@ -1788,6 +1798,7 @@ export class Runtime {
     const before = this.nativeCache
     this.nativeCache = { ...native, at: this.clock() }
     if (before === null || before.isWarm !== native.isWarm || before.expiresAt !== native.expiresAt) this.publisher.mark('pane')
+    this.keepWarm.lifetime(native.ttl)
   }
 
   /**
@@ -4112,7 +4123,7 @@ export class Runtime {
     if ((before.subagents.mode === 'block') !== (next.subagents.mode === 'block')) this.host?.invalidateDescribes()
     void this.offerMilestones()
     void this.offerDecisions()
-    if (!before.cache.keepWarm && next.cache.keepWarm) this.cache.resetVerdict()
+    if (!before.cache.keepWarm && next.cache.keepWarm) this.keepWarm.again()
     this.historian.mark('Settings that waited for a fresh context took effect')
     this.publisher.markAll()
   }
@@ -4189,7 +4200,7 @@ export class Runtime {
     }
     // Keep warm turned on again tries afresh, whatever it concluded about itself before.
     if (!before.cache.keepWarm && this.settings.cache.keepWarm) {
-      this.cache.resetVerdict()
+      this.keepWarm.again()
       this.historian.settle('keep-warm', 'you turned Keep warm on again')
     }
   }
