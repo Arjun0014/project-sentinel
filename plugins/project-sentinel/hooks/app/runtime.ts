@@ -4093,7 +4093,7 @@ export class Runtime {
   requestFromPanel(change: (draft: Settings) => Settings | void, what: string | null = null): ChangeOutcome {
     const outcome = this.request(change, what)
     // The question is drawn at the head of every page.
-    if (outcome === 'asking') this.onceDrawn('scroll to the change question', () => this.bringUp('callout-change', host => host.scrollPaneToTop().then(() => null)), OPS_SCROLL_TRIES)
+    if (outcome === 'asking') this.onceDrawn('scroll to', 'the change question', () => this.bringUp('callout-change', host => host.scrollPaneToTop().then(() => null)), OPS_SCROLL_TRIES)
     if (outcome === 'staged') this.sayToPerson(this.changes.words())
     return outcome
   }
@@ -4273,10 +4273,10 @@ export class Runtime {
     // At its card (a chip, /cr agents), with the field focused (/cr queue), once the panel has drawn it.
     if (isShown && section !== undefined) {
       const key = cardKey(section)
-      this.onceDrawn(`scroll to ${key}`, () => this.bringUp(key, h => h.scrollPaneTo(markKey(section))), OPS_SCROLL_TRIES)
+      this.onceDrawn('scroll to', key, () => this.bringUp(key, h => h.scrollPaneTo(markKey(section))), OPS_SCROLL_TRIES)
     }
     // Claude Code waits for a field not drawn yet itself: one try.
-    if (isShown && focusKey !== undefined) this.onceDrawn(`focus ${focusKey}`, () => host.focusPane(focusKey), 1)
+    if (isShown && focusKey !== undefined) this.onceDrawn('focus', focusKey, () => host.focusPane(focusKey), 1)
     return isShown
   }
 
@@ -4288,7 +4288,7 @@ export class Runtime {
     const host = this.host
     if (host === null) return
     if (this.surfaces.includes('terminal')) await this.openPane(true)
-    this.onceDrawn(`focus ${key}`, () => host.focusPane(key), 1)
+    this.onceDrawn('focus', key, () => host.focusPane(key), 1)
   }
 
   /**
@@ -4299,29 +4299,39 @@ export class Runtime {
     const host = this.host
     if (host === null) return null
     this.scrollTrace.moving(this.clock())
-    const deny = await host.scrollPaneTo(key)
-    if (deny === null || deny.includes(MOVED_MEANWHILE)) return deny
-    const surfaces = await host.surfaces().catch(() => [] as readonly RenderSurface[])
-    return surfaces.includes('desktop') ? onDesktop(host) : deny
+    let deny = await host.scrollPaneTo(key)
+    if (deny !== null && !deny.includes(MOVED_MEANWHILE)) {
+      const surfaces = await host.surfaces().catch(() => [] as readonly RenderSurface[])
+      if (surfaces.includes('desktop')) deny = await onDesktop(host)
+    }
+    if (deny !== null) this.scrollTrace.stayed()
+    return deny
   }
 
   /**
    * Acts on an element of the panel once it is drawn. A panel opened a moment ago may not have
    * drawn Operations yet, so a refusal is tried again, up to `tries` times and a little later each
-   * time; never once the person moved the panel themselves. Each refusal goes to the debug trace.
+   * time; never once the person opened another page, nor a scroll once they moved this one themselves: what they look at
+   * now is theirs, and a move that comes late would pull them away from it. Each refusal goes to the debug trace.
    */
-  private onceDrawn(what: string, act: () => Promise<string | null>, tries: number, attempt = 1): void {
+  private onceDrawn(does: 'scroll to' | 'focus', what: string, act: () => Promise<string | null>, tries: number, attempt = 1, from = this.standing(does === 'scroll to')): void {
     const host = this.host
     if (host === null) return
     host.after(OPS_DRAWN_MS * attempt, () => {
+      if (this.standing(does === 'scroll to') !== from) return this.trace(`ops: ${does} ${what} left out (try ${attempt}): the person moved on`)
       void act()
         .catch((err: unknown) => (err instanceof Error ? err.message : String(err)))
         .then(deny => {
           if (deny === null) return
-          this.trace(`ops: ${what} refused (try ${attempt}): ${deny}`)
-          if (attempt < tries && !deny.includes(MOVED_MEANWHILE)) this.onceDrawn(what, act, tries, attempt + 1)
+          this.trace(`ops: ${does} ${what} refused (try ${attempt}): ${deny}`)
+          if (attempt < tries && !deny.includes(MOVED_MEANWHILE)) this.onceDrawn(does, what, act, tries, attempt + 1, from)
         })
     })
+  }
+
+  /** The page that is open and, where it matters, how often the person has moved it. */
+  private standing(withMoves: boolean): string {
+    return `${this.ui.tab}/${this.ui.views[this.ui.tab]}${withMoves ? ` ${this.scrollTrace.movedByPerson}` : ''}`
   }
 
   /** A section, at one of its views when named, else at the view it was left at. */

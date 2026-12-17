@@ -18,6 +18,8 @@ export type Place = {
 const KEEP = 80
 /** An own move shows as the next new place, this soon after it was asked for. */
 const OWN_WITHIN_MS = 2_000
+/** A page opened while the last one stood lower than this one is long falls back to its end by itself, this soon after. */
+const SETTLES_WITHIN_MS = 500
 /** A rest this long ends one stretch of scrolling. */
 const REST_MS = 3_000
 const STRETCHES = 4
@@ -30,11 +32,20 @@ export class ScrollTrace {
   readonly places: Place[] = []
   /** The stretches kept for their turns, the latest last. */
   readonly caught: Place[][] = []
+  /** How often the open page was moved by somebody else than Project Sentinel: a move of ours that still waits is then too late. */
+  movedByPerson = 0
   private ownAt: number | null = null
+  /** When the page now open was first drawn. */
+  private pageAt = 0
 
   /** Project Sentinel is about to move the panel itself. */
   moving(at: number): void {
     this.ownAt = at
+  }
+
+  /** The move it was about to make was refused: the next one is not its own. */
+  stayed(): void {
+    this.ownAt = null
   }
 
   note(at: number, row: unknown, rows: unknown, page: string): void {
@@ -43,6 +54,8 @@ export class ScrollTrace {
     if (last !== undefined && last.row === row && last.page === page) return
     const isOurs = this.ownAt !== null && at - this.ownAt <= OWN_WITHIN_MS
     this.ownAt = null
+    if (last?.page !== page) this.pageAt = at
+    else if (!isOurs && !(row < last.row && at - this.pageAt <= SETTLES_WITHIN_MS)) this.movedByPerson += 1
     const place: Place = { at, row, rows, page, isOurs }
     this.places.push(place)
     if (this.places.length > KEEP) this.places.shift()

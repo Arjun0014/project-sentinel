@@ -1194,6 +1194,53 @@ describe('Agent Command Center', () => {
     expect(kept.scrolledTo).toEqual([])
   })
 
+  test('a scroll that still waits is left out once the person moved the panel or opened another page; the page settling at its end is no person', async () => {
+    const { rt, kept, live, advance } = await started()
+    live.surfaces = ['desktop']
+    const at = (row: number, page = 'run/ops') => rt.scrollTrace.note(rt.clock(), row, 36, page)
+    const refused = 'no element of its own is drawn under that key'
+    // Refused at first, the wheel turned before the next try: where they are now stands.
+    live.paneRefusals = [refused, refused]
+    await rt.runCommand('watchers')
+    at(0)
+    await advance(310)
+    await advance(400)
+    at(5)
+    await advance(5000)
+    expect(kept.scrolledTo).toEqual([])
+    expect(kept.traces.filter(t => t.startsWith('ops: scroll')).at(-1)).toBe('ops: scroll to card-ops-watchers left out (try 2): the person moved on')
+    // Another page opened meanwhile: nothing moves there.
+    live.paneRefusals = [refused, refused]
+    await rt.runCommand('decisions')
+    await advance(310)
+    rt.setTab('settings', 'display')
+    const top = kept.scrolledToTop
+    await advance(5000)
+    expect(kept.scrolledTo).toEqual([])
+    expect(kept.scrolledToTop).toBe(top)
+    // Opened from far down a longer page: the app sets it at this one's end by itself, and the card is still brought up.
+    at(40, 'settings/display')
+    live.paneRefusals = [refused]
+    await rt.runCommand('watchers')
+    at(40)
+    await advance(60)
+    at(12)
+    await advance(5000)
+    expect(kept.scrolledTo).toEqual(['help-ops-watchers'])
+    // A field asked for takes the keyboard wherever the page was moved to; on another page it is gone.
+    kept.focused.length = 0
+    live.isPaneOpen = true
+    await rt.runCommand('queue')
+    at(3)
+    at(9)
+    await advance(1000)
+    expect(kept.focused).toEqual(['ops-queue-input'])
+    await rt.runCommand('watch')
+    rt.setTab('dashboard')
+    await advance(1000)
+    expect(kept.focused).toEqual(['ops-queue-input'])
+  })
+
   test('a button that shows a field gives it the keyboard: what is typed next is for the agent, the item or the budget, not for Claude (seen live in 2.0)', async () => {
     const { rt, kept, live, advance } = await started()
     live.isPaneOpen = true

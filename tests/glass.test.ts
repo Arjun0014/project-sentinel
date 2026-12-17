@@ -188,6 +188,18 @@ function svgFault(source: string): string | null {
   return null
 }
 
+/** A line and a column of the app's text, in pixels (measured in its own pane, 19.9903.1). */
+const LINE_PX = 20
+const CELL_PX = 8.4
+/** A picture in the page whose place would not keep its size without it; null for a layer, which is in nobody's way, and for all else. */
+function unheld(n: Node, above: readonly Node[]): string | null {
+  if (n.type !== 'Svg' || above.some(a => a.props?.position === 'absolute')) return null
+  const place = above.at(-1)
+  const [width, height] = [n.props?.width, n.props?.height].map(x => (typeof x === 'number' ? x : 0)) as [number, number]
+  const isHeld = height > 0 && place?.type === 'Box' && (place.children ?? []).length === 1 && Number(place.props?.minHeight ?? 0) * LINE_PX >= height && Number(place.props?.minWidth ?? 0) * CELL_PX >= width
+  return isHeld ? null : `nothing holds the place of a picture of ${width || 'any'} by ${height} px (${place === undefined ? 'none' : keyOf(place) || 'a place without a name'})`
+}
+
 /** What the app could not show of a drawing, or would show wrongly (read from its renderer, 19.9903.1). */
 function faultsOf(tree: unknown, at: string): string[] {
   const faults: string[] = []
@@ -216,6 +228,10 @@ function faultsOf(tree: unknown, at: string): string[] {
     if (n.type === 'Box' && n.props?.position === 'absolute' && above.some(a => a.type === 'Button')) faults.push(`${at}: an absolute Box in a button`)
     // What a hover shows needs a keyed Box to hover.
     if (n.hover !== undefined && !above.some(a => a.type === 'Box' && keyOf(a) !== '')) faults.push(`${at}: a hover with nothing to hover`)
+    // The app takes a page's pictures out before it swaps the page, and measures it in between: without them it must be as tall and
+    // as wide (`art`, `span`), or the page is shorter for that moment and the wheel is thrown back (`unheld`).
+    const loose = unheld(n, above)
+    if (loose !== null) faults.push(`${at}: ${loose}`)
     // Beside a layer, what is read must be positioned (it holds an absolute Box), or the layer paints over it.
     if (n.type === 'Box' && isLayer((n.children ?? [])[0])) {
       for (const c of (n.children ?? []).slice(1)) {

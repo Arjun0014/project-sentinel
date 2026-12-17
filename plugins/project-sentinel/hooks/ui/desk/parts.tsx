@@ -54,11 +54,25 @@ export function lift(kit: Kit): RenderElement {
   return <Box position="absolute" />
 }
 
+/** A line and a column of the app's text, in pixels: what a Box counts its size in (measured in its own pane). */
+const LINE_PX = 20
+const CELL_PX = 8.4
+/** So many pixels in lines or columns, never a hair short. */
+const lines = (px: number): number => Math.ceil((px / LINE_PX) * 1000) / 1000
+const cells = (px: number): number => Math.ceil((px / CELL_PX) * 1000) / 1000
+
+/*
+ * Every drawing in the flow sits alone in a Box that is as large without it. At each redraw, so at each row scrolled, the app
+ * takes the pictures out of the page on show to use them in the next one, then swaps the two; while a control of the panel has
+ * the focus, the swap blurs it, and whatever in the app measures the page at that moment finds it without its pictures. Were it
+ * shorter then, the browser would set the scroll back to that shorter page's end: the wheel that pulled back (docs/dev/LEDGER-2.0.md).
+ */
+
 /** A drawing of a fixed size in the flow. */
 export function art(kit: Kit, source: string, width: number, height: number, alt = ''): RenderElement | null {
   const { Box, Svg } = glassUi(kit)
   return Svg === undefined ? null : (
-    <Box flexShrink={0}>
+    <Box flexShrink={0} minWidth={cells(width)} minHeight={lines(height)}>
       <Svg source={source} alt={alt} width={width} height={height} />
     </Box>
   )
@@ -68,7 +82,7 @@ export function art(kit: Kit, source: string, width: number, height: number, alt
 export function span(kit: Kit, source: string, height: number, alt: string): RenderElement | null {
   const { Box, Svg } = glassUi(kit)
   return Svg === undefined ? null : (
-    <Box flexDirection="column">
+    <Box flexDirection="column" minHeight={lines(height)}>
       <Svg source={source} alt={alt} height={height} />
     </Box>
   )
