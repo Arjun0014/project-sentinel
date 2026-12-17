@@ -8,6 +8,10 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
 
 ## [Unreleased]
 
+### Added
+
+- **README:** the opening of the 2.0 film at the top, as a silent loop; a still in its place where the system asks for less motion.
+
 ## [2.0.0] - 2026-12-17
 
 The panel rebuilt in eight sections, with a look of its own on Claude Desktop; a history that outlives each context, where a costly
