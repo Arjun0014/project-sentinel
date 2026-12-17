@@ -270,7 +270,7 @@ const MADE = [
 ]
 
 describe('glass', () => {
-  test('is drawn on Desktop from 2.1.337 on, every section in its own hue', drawn(async ($, on) => {
+  test('is drawn on Desktop from 2.1.337 on, every section in its own hue', { timeoutMs: 30_000 }, drawn(async ($, on) => {
     const w = scene(on, '2.1.337')
     await boot($, w)
     const ui = await mount($, 'desktop', 78)

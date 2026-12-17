@@ -84,6 +84,57 @@ function aboutCard(kit: Kit, title: string, lines: readonly (string | null)[]): 
   )
 }
 
+/** So many drawings back a card's number is not used again: the app may leave one out, and two windows may show one bar. */
+const REMEMBERED = 3
+
+/**
+ * Cards that go when the pointer goes. The app closes one 150 ms after the pointer has left, and at each new drawing opens
+ * again what it finds open: not the same reading's card, but the one whose keyed Box has the same number, counted from the top
+ * of the drawing, wherever the pointer is by then. Drawn again within those 150 ms, as the bar is all the time while Claude
+ * works, a card stood open with no pointer on it that could leave it (the owner's app, 17 December 2026). So a drawing that
+ * differs from the one before begins with a few empty keyed Boxes, and no card has a number one had lately: the app then asks
+ * whether the pointer is on the reading, which is the question. The same drawing asked for again stays the same.
+ */
+export class CardNumbers {
+  private key: string | null = null
+  private blanks = 0
+  private readonly lately: number[][] = []
+
+  /** The drawing, its cards under numbers of their own; `key`: all it was made from. */
+  apart(kit: Kit, tree: RenderElement, key: string): RenderElement {
+    const { Box } = glassUi(kit)
+    if (key !== this.key) {
+      this.key = key
+      const numbers = cardNumbers(tree)
+      const taken = new Set(this.lately.flat())
+      for (this.blanks = 0; numbers.some(n => taken.has(n + this.blanks)); ) this.blanks += 1
+      this.lately.push(numbers.map(n => n + this.blanks))
+      if (this.lately.length > REMEMBERED) this.lately.shift()
+    }
+    if (this.blanks === 0) return tree
+    // A drawing is plain data, and frozen.
+    const t = tree as unknown as { children?: readonly unknown[] }
+    const blanks = Array.from({ length: this.blanks }, (_, i) => <Box key={`blank-${i}`} position="absolute" />)
+    return { ...(tree as object), children: [...blanks, ...(t.children ?? [])] } as unknown as RenderElement
+  }
+}
+
+/** The numbers of the keyed Boxes that have a card, as the app counts them: every keyed Box, in the order they are drawn. */
+export function cardNumbers(tree: RenderElement): number[] {
+  const out: number[] = []
+  let count = 0
+  const visit = (n: unknown, holder: number | null): void => {
+    if (typeof n !== 'object' || n === null) return
+    if (Array.isArray(n)) return n.forEach(c => visit(c, holder))
+    const { type, props = {}, children } = n as { type?: unknown; props?: Record<string, unknown>; children?: readonly unknown[] }
+    const own = type === 'Box' && typeof props.key === 'string' && props.key !== '' ? count++ : holder
+    if (own !== null && props.position === 'absolute' && props.display === 'none') out.push(own)
+    children?.forEach(c => visit(c, own))
+  }
+  visit(tree, null)
+  return out
+}
+
 // ---------------------------------------------------------------------------
 // The headline
 
@@ -344,6 +395,13 @@ function linesOf(hud: HudModel, cell: Cell, columns: number): { caption: Span[];
   return miss === null || hud.cache?.parked !== undefined ? { caption: cell.caption, value } : { caption: [{ text: 'Rebuilt', isDim: true }], value: [{ text: fmt.tokens(miss.recached), tone: miss.severity === 'warn' ? 'warn' : undefined }] }
 }
 
+/**
+ * The key of a reading's button: another one after each press. The app opens a card for the focus as well as for the pointer, and a
+ * pressed button keeps the focus, which the app hands at every drawing to the button of the same key: the card of a reading one
+ * had pressed came back each time, the pointer long gone. Under a new key there is nobody to hand it to.
+ */
+export const readingKey = (hud: Pick<HudModel, 'pressed'>, cell: string): string => `cell-${cell}-open${hud.pressed.includes(cell) ? '-b' : ''}`
+
 function cellEl(kit: Kit, hud: HudModel, cell: Cell, isLone: boolean): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
   const place = CELL_PLACE[cell.key]
@@ -387,7 +445,7 @@ function cellEl(kit: Kit, hud: HudModel, cell: Cell, isLone: boolean): RenderEle
   const read = hasLevels ? `processor ${loadWords(hud.load?.cpu ?? null, 'normal')}, memory ${loadWords(hud.load?.ram ?? null, 'normal')}` : wordsOf(said.value)
   return (
     <Box key={`cell-${cell.key}`} flexDirection="column" justifyContent="center" {...(isLone || grow > 0 ? { width: isLone ? '100%' : '0%', flexGrow: grow, flexShrink: 1, minWidth: 0 } : { flexShrink: 0 })}>
-      <Button key={`cell-${cell.key}-open`} label={`${help.title}: ${read}. ${place?.label ?? ''}`} plain onPress={() => kit.actions.openAt(place?.tab ?? 'dashboard', place?.view)}>
+      <Button key={readingKey(hud, cell.key)} label={`${help.title}: ${read}. ${place?.label ?? ''}`} plain onPress={() => kit.actions.openAt(place?.tab ?? 'dashboard', place?.view, cell.key)}>
         <Box flexDirection="row" alignItems="center" flexGrow={1}>
           {inside}
         </Box>

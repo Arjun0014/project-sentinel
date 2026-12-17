@@ -27,7 +27,7 @@ export type Section = { id: TabId; label: string; accent: string; views: readonl
 const section = (id: TabId, label: string, views: readonly View[]): Section => ({ id, label, accent: ACCENT[id], views })
 
 export const SECTIONS: readonly Section[] = [
-  section('dashboard', 'Dashboard', [{ id: 'home', label: 'Dashboard', needs: ['glance'] }]),
+  section('dashboard', 'Dashboard', [{ id: 'home', label: 'Dashboard', needs: ['glance', 'chain'] }]),
   section('run', 'Run', [
     { id: 'mission', label: 'Mission', needs: ['activity'] },
     { id: 'ops', label: 'Operations', needs: ['ops'] },

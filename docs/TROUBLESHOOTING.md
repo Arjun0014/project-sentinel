@@ -97,6 +97,9 @@ did not arm, for every message), `keep warm:`, `security:` (a rule and what was 
 - **The headline reads `Waiting for …` after the turn ended:** Claude left a background job
   running or scheduled a wake-up, so the run will come back by itself; or a milestone is marked
   waiting. `Waiting for your answer` means Claude's last message asked you something.
+- **A card over the status bar on Desktop stayed open after the pointer left it, or two were open at once** (2.0 before its
+  release): the app opened it again when the bar was drawn anew in that moment. Gone in 2.0.0.
+  A chat that was open before the update keeps the version it started with.
 - **A white bar in the middle of the status bar on Desktop:** that was 1.2.0, whose animated work
   track Desktop drew in a frame of its own default size. 1.3.0 draws every graphic as an image.
   Update (`claude plugin update project-sentinel@control-room`) and start a new session.

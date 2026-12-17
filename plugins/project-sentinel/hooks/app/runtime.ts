@@ -278,6 +278,8 @@ export class Runtime {
     selectedPath: null as string | null,
     expanded: new Set<string>(),
     isPaneOpen: false,
+    /** The status bar's readings pressed an odd number of times: a press gives a reading's button another key (ui/desk/bar.tsx). */
+    pressed: new Set<string>(),
     openPicker: null as string | null,
     showAllChanges: false,
     /** Run → Operations: the forms' choices and drafts, and what is open. */
@@ -4270,7 +4272,7 @@ export class Runtime {
     this.ui.views[tab] = to
     this.ui.search = ''
     this.ui.openPicker = null
-    this.publisher.mark('pane', 'ops')
+    this.publisher.mark('pane', 'ops', 'hud')
     const host = this.host
     if (host === null) return false
     void this.refreshAgents()

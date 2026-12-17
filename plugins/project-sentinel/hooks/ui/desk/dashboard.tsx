@@ -1,18 +1,20 @@
 /**
  * The Dashboard on Claude Desktop: what needs the person; the run across the top, with its context as a dial and what one
- * would do next; the cache, the plan and the machine as tiles; then what is open beside what is switched on.
+ * would do next; the cache, the plan and the machine as tiles; then what is open beside what is switched on; last, the run's
+ * contexts as bars, each telling its own facts while the pointer is on it.
  *
  * The words and the facts are the terminal's (ui/pane/dashboard.tsx); only the drawing is its own.
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { GlanceModel, HudState, PaneShell } from '../../../types'
+import type { ChainView, GlanceModel, HudState, PaneShell } from '../../../types'
 import * as fmt from '../../core/format'
 import { planDetail, planWords } from '../hud'
 import type { Kit } from '../kit'
 import { FIRST_RUN_NOTE, type OpenItem, alertNotice, cacheReading, doNow, firstKey, firstRunLines, incidentNotice, openItems, planReading, systemLines } from '../pane/dashboard'
 import { clip, spaced } from '../primitives'
+import { contextsLead } from './contexts'
 import { glassUi } from './elements'
 import * as draw from './ink'
 import type { Icon } from './ink'
@@ -298,7 +300,7 @@ function firstRun(kit: Kit, f: NonNullable<PaneShell['firstRun']>): RenderElemen
   })
 }
 
-export function glassDashboard(kit: Kit, pane: PaneShell, g: GlanceModel): RenderElement {
+export function glassDashboard(kit: Kit, pane: PaneShell, g: GlanceModel, chain: ChainView | undefined): RenderElement {
   const { Box } = glassUi(kit)
   const alert = alertNotice(kit, g.alert)
   const incident = incidentNotice(kit, g)
@@ -316,6 +318,15 @@ export function glassDashboard(kit: Kit, pane: PaneShell, g: GlanceModel): Rende
       {kit.columns >= 108
         ? cards(kit, 'dashboard-cards', 3, [(k, w) => openCard(k, g, w), automation, access])
         : [openCard(kit, g, undefined), cards(kit, 'dashboard-cards', kit.columns >= 66 ? 2 : 1, [automation, access])]}
+      {chain === undefined || chain.current === null
+        ? null
+        : contextsLead(kit, {
+            run: chain.current,
+            chain,
+            g,
+            ready: g.isResumeReady ? { word: 'Ready to resume', hue: 'mint' } : { word: 'This run', hue: 'steel' },
+            link: { key: 'run-sessions-link', label: 'Handoffs', onPress: () => kit.actions.setTab('run', 'handoffs') },
+          })}
     </Box>
   )
 }

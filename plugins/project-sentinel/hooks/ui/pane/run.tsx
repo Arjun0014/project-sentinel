@@ -261,6 +261,40 @@ const END: Record<string, string> = {
 
 const projectOf = (root: string): string => root.split(/[\\/]/).filter(Boolean).pop() ?? root
 
+/** What each context of a run got to, as a share of its window: the bars of its chart. */
+export const sessionShares = (run: ChainRunView, window: number | null): number[] =>
+  run.sessions.map(s => {
+    const w = s.window ?? window
+    return w === null || w <= 0 ? 0 : s.peakTokens / w
+  })
+
+/** Whether the last context of a run is the one under way. */
+export const isSessionActive = (run: ChainRunView, i: number): boolean => i === run.sessions.length - 1 && run.status === 'active' && run.sessions[i]!.endedAt === null
+
+/**
+ * What is known of one context of a run: how it ended, when and how long, how full it got, its turns and cost, and how far the
+ * milestones were. Only what was recorded: a figure nobody has is left out, never drawn as zero.
+ */
+export function sessionFacts(s: ChainSessionView, input: { isActive: boolean; window: number | null; milestones: { done: number; total: number } | null; now: number }): { title: string; lines: string[] } {
+  const w = s.window ?? input.window
+  const minutes = ((s.endedAt ?? input.now) - s.startedAt) / 60_000
+  const lines = [
+    `${fmt.when(s.startedAt, input.now)} → ${s.endedAt === null ? 'now' : fmt.when(s.endedAt, input.now)}, ${minutes < 1 ? 'under a minute' : fmt.minutes(minutes)}`,
+    s.peakTokens <= 0 ? null : `Filled to ${fmt.tokens(s.peakTokens)}${w === null || w <= 0 ? ' tokens' : ` of ${fmt.tokens(w)} tokens, ${fmt.percent((s.peakTokens / w) * 100)}`}`,
+    [s.turns > 0 ? fmt.plural(s.turns, 'turn') : null, s.costUsd === null ? null : fmt.cost(s.costUsd)].filter(Boolean).join(' · '),
+    input.milestones === null || input.milestones.total === 0 ? null : `${input.milestones.done} of ${fmt.plural(input.milestones.total, 'milestone')} done${input.isActive ? '' : ' by then'}`,
+    s.transitions === 0 ? null : `Compacted ${s.transitions === 1 ? 'once' : `${s.transitions} times`}`,
+  ]
+  return { title: `Session ${s.index} · ${input.isActive ? 'under way' : (END[s.end ?? 'other'] ?? 'ended')}`, lines: lines.filter((l): l is string => l !== null && l !== '') }
+}
+
+/** How far the run's milestones were when a context ended, as its last checkpoint has it; the run's own count for the one under way. */
+export function milestonesAt(chain: ChainView | undefined, session: number, work: GlanceModel['work'], isActive: boolean): { done: number; total: number } | null {
+  if (isActive && work !== null) return { done: work.done, total: work.total }
+  const at = (chain?.checkpoints ?? []).filter(c => c.session === session).reduce<CheckpointView | null>((last, c) => (last === null || c.at > last.at ? c : last), null)
+  return at === null ? null : { done: at.done, total: at.total }
+}
+
 export function sessionItem(kit: Kit, s: ChainSessionView, isActive: boolean): RenderElement {
   const time = `${fmt.clock(s.startedAt)} → ${s.endedAt === null ? 'now' : fmt.clock(s.endedAt)}`
   return listItem(kit, {
@@ -288,10 +322,7 @@ export function runItem(kit: Kit, r: ChainRunView, now: number): RenderElement {
 function runChart(kit: Kit, run: ChainRunView, threshold: number | null, window: number | null): RenderElement | null {
   const { Box, Text } = kit.ui
   if (run.sessions.length < 2) return null
-  const values = run.sessions.map(s => {
-    const w = s.window ?? window
-    return w === null || w <= 0 ? 0 : s.peakTokens / w
-  })
+  const values = sessionShares(run, window)
   const marker = threshold !== null && window !== null && window > 0 ? threshold / window : null
   return (
     <Box key="run-chart" flexDirection="column">
@@ -303,18 +334,22 @@ function runChart(kit: Kit, run: ChainRunView, threshold: number | null, window:
   )
 }
 
-function sessionsCard(kit: Kit, current: ChainRunView | null, g: GlanceModel): RenderElement {
+/** The run's contexts: the chart, then each in a line. `most`: only the latest so many, with a way to all of them (the Dashboard). */
+export function sessionsCard(kit: Kit, current: ChainRunView | null, g: GlanceModel, most?: number): RenderElement {
+  const earlier = most === undefined || current === null ? 0 : Math.max(0, current.sessions.length - most)
   return card(kit, {
     key: 'run-sessions',
     title: current === null ? 'This run' : `Run ${current.number}`,
     aside: current === null ? undefined : `${current.handoffs > 0 ? `${fmt.plural(current.handoffs, 'handoff')} · ` : ''}${fmt.cost(current.costUsd)}${current.isCostPartial ? '+' : ''}`,
     footer: 'Costs are Claude Code’s own estimate.',
+    ...(most === undefined ? {} : { link: { label: 'Handoffs', onPress: () => kit.actions.setTab('run', 'handoffs') } }),
     rows: k =>
       current === null
         ? [emptyState(k, 'The run starts with the first response.', 'run-empty')]
         : [
             runChart(k, current, g.autopilot.isOn ? g.ctx.threshold : null, g.ctx.window),
-            ...current.sessions.map((x, i) => sessionItem(k, x, i === current.sessions.length - 1 && current.status === 'active' && x.endedAt === null)),
+            earlier === 0 ? null : note(k, `${fmt.plural(earlier, 'earlier session')} in Run ${G.chevron} Handoffs.`, 'sessions-earlier'),
+            ...current.sessions.map((x, i) => (i < earlier ? null : sessionItem(k, x, isSessionActive(current, i)))),
           ],
   })
 }

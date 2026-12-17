@@ -224,7 +224,7 @@ plugins/project-sentinel/
                                   file per page or family of pages), desk/ (Claude Desktop's own look, Sentinel
                                   Glass: shell.tsx the frame, bar.tsx the status bar and the minimized panel, a file
                                   per section, shared.tsx the parts every page is made of, ink.ts, figures.ts and
-                                  gauges.ts the drawings, tips.tsx the hover labels, measure.ts where things stand on
+                                  gauges.ts the drawings, contexts.tsx the run's contexts as bars, tips.tsx the hover labels, measure.ts where things stand on
                                   a page; its facts come from pane/ and hud.tsx)
   types/index.d.ts                settings schema + PluginState contract (render view models)
 
@@ -1136,6 +1136,7 @@ the prompt box: it is sent once or not at all.
   SubagentStop, an agent's compactions and effort, Resume, *No subagents*
   only when nothing was seen), `keepwarm.test.ts` (Keep warm's two clocks),
   `keepwarmscope.test.ts` (the owner's two cases of 17 December, replayed from that session's record),
+  `sessions.test.ts` (the run's contexts at the Dashboard's end; the status bar's cards go with the pointer),
   and `chaos.test.ts`: one run across three fresh contexts with everything at
   once (its header lists what it holds and checks). `router.test.ts` went with
   the router. Live on 2.1.325, headless, with a renamed copy of the plugin:

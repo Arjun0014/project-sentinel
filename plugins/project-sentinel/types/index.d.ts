@@ -241,6 +241,8 @@ export type HudModel = {
   /** What needs a look, most pressing first; empty when all is calm. */
   chips: HudChip[]
   isPaneOpen: boolean
+  /** The readings pressed an odd number of times ("ctx", "machine"): their buttons have their other key (ui/desk/bar.tsx `readingKey`). */
+  pressed: string[]
   /**
    * This context's size. `isProvisional`: not yet proven by a request of this context (after a reload: the last
    * figure seen, drawn with a "~" until this context's own reading arrives; never acted on by Autopilot).
@@ -764,6 +766,8 @@ export type GlanceModel = Pick<
   load: { cpu: number | null; ram: number | null; cpuTone: Tone; ramTone: Tone } | null
   canHandoff: boolean
   canFresh: boolean
+  /** Whether a fresh context could take the run on now (features/resume.ts), as Run → Handoffs says it. */
+  isResumeReady: boolean
   /** The newest incident not seen to yet, with what the evidence says of it. */
   incident: { id: string; title: string; headline: string | null; at: number; severity: 'info' | 'warn' | 'critical' } | null
 }

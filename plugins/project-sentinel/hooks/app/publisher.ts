@@ -76,7 +76,7 @@ export class Publisher {
     const hud = Views.hudOf(rt)
     const pane = Views.paneOf(rt)
     if (isHud) await this.send('hud', hud, host.publishHud)
-    await this.send('glance', Panel.glanceOf(rt, hud, this.load.next(hud.load, Date.now()), { handoff: pane.autopilot.canHandoff, fresh: pane.autopilot.canFresh }), host.publishGlance)
+    await this.send('glance', Panel.glanceOf(rt, hud, this.load.next(hud.load, Date.now()), { handoff: pane.autopilot.canHandoff, fresh: pane.autopilot.canFresh, resume: rt.ops.resumeHealth().isHealthy }), host.publishGlance)
     await this.send('pane', Panel.shellOf(pane), host.publishPane)
     await this.send('live', Panel.liveOf(pane), host.publishLive)
   }

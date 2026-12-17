@@ -17,8 +17,8 @@ import { glassUi } from './elements'
 import * as draw from './ink'
 import { CELL, LINE, type Rect, measure, textAt } from './measure'
 
-/** One label: the keyed Box it tells about, its words, the side it lines up with. `name`: one short line, as under an icon. */
-export type Tip = { at: string; text: string; side: 'left' | 'right'; isName: boolean }
+/** One label: the keyed Box it tells about, its words, the side it lines up with. `isName`: one short line, as under an icon. `title`: a line over the words, for a thing with facts of its own. */
+export type Tip = { at: string; title?: string; text: string; side: 'left' | 'right'; isName: boolean }
 /** Where a label goes, in pixels on the page; `lines`, where only so many fit. */
 export type TipPlace = { isBelow: boolean; left: number; top: number; width: number; height: number; lines: number | null }
 /** The labels a page asked for while it was drawn, by the keyed Box each tells about. */
@@ -44,13 +44,16 @@ const groupOf = (at: string): string => `tip-${at}`.slice(0, 64)
 /** A mark's part in its group: the app leaves out a member that a hover would not change at all, so it gets a ground nobody sees. */
 const member = (at: string): { scope: string; backgroundColor: string } => ({ scope: groupOf(at), backgroundColor: '#00000000' })
 
+const titleLines = (tip: Tip): number => (tip.title === undefined ? 0 : 1)
+
 /** A label's size at a width it may take. */
 function sizeAt(tip: Tip, widest: number): { width: number; height: number; lines: number } {
   const pad = tip.isName ? PAD.name : PAD.words
   const text = textAt(tip.text, 'footnote', widest - pad.across)
-  // A hair wider than its words, whose widths are worked out.
-  const width = Math.min(widest, Math.ceil(text.widest * 1.02) + pad.across + 2)
-  return { width, height: (tip.isName ? 1 : text.lines) * 17 + pad.down, lines: text.lines }
+  // A hair wider than its words, whose widths are worked out; a title's are bolder.
+  const title = tip.title === undefined ? 0 : textAt(tip.title, 'footnote', 4000).widest * 1.024
+  const width = Math.min(widest, Math.ceil(Math.max(text.widest, title) * 1.02) + pad.across + 2)
+  return { width, height: ((tip.isName ? 1 : text.lines) + titleLines(tip)) * 17 + pad.down, lines: text.lines }
 }
 
 /**
@@ -69,8 +72,8 @@ export function placeOf(tip: Tip, mark: Rect, window: { top: number; bottom: num
     const most = Math.max(over, under)
     size = sizeAt(tip, room)
     if (size.height > most) {
-      lines = Math.max(1, Math.floor((most - PAD.words.down) / 17))
-      size = { ...size, height: lines * 17 + PAD.words.down }
+      lines = Math.max(1, Math.floor((most - PAD.words.down) / 17) - titleLines(tip))
+      size = { ...size, height: (lines + titleLines(tip)) * 17 + PAD.words.down }
     }
   }
   const wanted = tip.side === 'right' ? mark.x + mark.width - size.width : mark.x
@@ -80,11 +83,21 @@ export function placeOf(tip: Tip, mark: Rect, window: { top: number; bottom: num
 
 /** A label's face, wherever it lies. */
 function body(kit: Kit, tip: Tip, lines: number | null): RenderElement {
-  const { Text } = glassUi(kit)
-  return (
+  const { Box, Text } = glassUi(kit)
+  const words = (
     <Text size="footnote" wrap={tip.isName ? 'truncate-end' : 'wrap'} {...(lines === null ? {} : { maxLines: lines })}>
       {tip.text}
     </Text>
+  )
+  return tip.title === undefined ? (
+    words
+  ) : (
+    <Box flexDirection="column" flexGrow={1} minWidth={0}>
+      <Text size="footnote" weight="semibold" wrap="truncate-end">
+        {tip.title}
+      </Text>
+      {words}
+    </Box>
   )
 }
 const paddings = (tip: Tip): object => (tip.isName ? { paddingX: 'sm', paddingY: 0 } : { paddingX: 'md', paddingY: 'sm' })

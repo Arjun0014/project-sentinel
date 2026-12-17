@@ -19,6 +19,9 @@ no account (the API is the stand-in of [tools/stub-api](../stub-api)). For fault
   with 1 when a page moved by itself. Given a plugin folder of before 17 December 2026 it fails on most pages.
 - `tips.mjs`: the pointer on every help mark, icon and figure of every page at four places: is the whole label in view, is nothing over it,
   does the page stay put. `WIDTH`, `HEIGHT`, `ONLY=settings/behavior`.
+- `barcards.mjs`: the pointer on each reading of the status bar, and off it, with the bar drawn again at set times around that, then each
+  pressed: does its card open, go with the pointer, and stay while the pointer rests? Given 2.0 as it was before its release it finds some 30 faults.
+- `bars.mjs`: the pointer on each bar of the run's contexts, on the preview's made-up run (`preview.py` draws it first).
 - `places.mjs`: where the plugin works out that its controls stand (`ui/desk/measure.ts`) beside where the app puts them.
 - `wheel.mjs` with `page.js`: the app's pane in a real Chromium (its scroller and its swap of the whole tree, written again from
   its bundle), turned with real wheel events (`chromium.mjs` starts it); reports every time the page went back while the wheel went on.
@@ -31,6 +34,8 @@ node tools/desktop-wire/look.mjs .build/dashboard.png 690 1400 dashboard --light
 node tools/desktop-wire/turns.mjs plugins/project-sentinel 1.25 6
 node tools/desktop-wire/pull.mjs
 node tools/desktop-wire/tips.mjs
+node tools/desktop-wire/barcards.mjs   # WIDTH, TIMES, ONLY=press
+node tools/desktop-wire/bars.mjs .build/gal/bars
 node --experimental-strip-types tools/desktop-wire/places.mjs 641,1400
 ```
 

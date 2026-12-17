@@ -127,7 +127,7 @@ function page(kit: Kit, d: PaneData): RenderElement {
     case 'settings/about':
       return isGlass(kit) ? glassAbout(kit, pane) : aboutPage(kit, pane)
     default:
-      return d.glance === undefined ? note(kit, 'Loading…', 'page-loading') : isGlass(kit) ? glassDashboard(kit, pane, d.glance) : dashboardPage(kit, pane, d.glance)
+      return d.glance === undefined ? note(kit, 'Loading…', 'page-loading') : isGlass(kit) ? glassDashboard(kit, pane, d.glance, d.chain) : dashboardPage(kit, pane, d.glance, d.chain)
   }
 }
 

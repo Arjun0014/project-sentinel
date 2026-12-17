@@ -5,20 +5,22 @@
  *   2. the mission: the run, what is happening now in the status bar's words, its milestones;
  *   3. the vital signs: context and its handoff point, the prompt cache, the plan's windows, the machine;
  *   4. what waits or runs beside it: decisions, queue, watcher, agents, budget;
- *   5. what one may want to do now, and what is switched on, each a way to the place it is set.
+ *   5. what one may want to do now, and what is switched on, each a way to the place it is set;
+ *   6. last, the run's contexts one by one: how full each got, how long it took and what it cost.
  *
  * Nothing is set here but by its own page: a switch lives in one place, and the Dashboard leads to it.
  */
 
 import type { RenderElement } from 'claude-code'
 
-import type { GlanceModel, PaneShell, TabId, Tone } from '../../../types'
+import type { ChainView, GlanceModel, PaneShell, TabId, Tone } from '../../../types'
 import * as fmt from '../../core/format'
 import { PERMISSION_CATEGORIES } from '../../core/settings'
 import { alertActions, planDetail, planWords } from '../hud'
 import type { Kit } from '../kit'
 import { type Metric, buttons, callout, card, clip, emptyState, link, listItem, meterBar, metrics, pair, row, stateLine, twoUp, workTrack } from '../primitives'
 import { G } from '../theme'
+import { sessionsCard } from './run'
 
 /** What a callout says and offers: the same on every surface, each drawing it its own way. */
 export type Notice = Parameters<typeof callout>[1]
@@ -347,7 +349,10 @@ function systemsCard(kit: Kit, pane: PaneShell): RenderElement {
   })
 }
 
-export function dashboardPage(kit: Kit, pane: PaneShell, g: GlanceModel): RenderElement {
+/** So many contexts of the run in lines at the Dashboard's foot; Run → Handoffs has them all. */
+const LATEST_SESSIONS = 4
+
+export function dashboardPage(kit: Kit, pane: PaneShell, g: GlanceModel, chain: ChainView | undefined): RenderElement {
   const { Box } = kit.ui
   const incident = incidentNotice(kit, g)
   return (
@@ -361,6 +366,7 @@ export function dashboardPage(kit: Kit, pane: PaneShell, g: GlanceModel): Render
         k => [missionCard(k, g), besideCard(k, g)],
         k => [vitalsCard(k, g), actionsCard(k, g, pane), systemsCard(k, pane)],
       )}
+      {chain === undefined || chain.current === null ? null : sessionsCard(kit, chain.current, g, LATEST_SESSIONS)}
     </Box>
   )
 }

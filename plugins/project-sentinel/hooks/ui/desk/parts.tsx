@@ -28,9 +28,10 @@ const present = (list: readonly Child[]): RenderElement[] => list.filter((c): c 
 
 /**
  * A drawing on all four edges of the `Box` it is put in, whatever that one's size: a row stretches an image's height, and
- * the app limits its width to its box's. It comes first in its Box; what is to be read sits beside it, `raised`.
+ * the app limits its width to its box's. It comes first in its Box; what is to be read sits beside it, `raised`. `alt`: what a
+ * reader is told, for one that says something.
  */
-export function layer(kit: Kit, source: string, isHoverOnly = false): RenderElement {
+export function layer(kit: Kit, source: string, isHoverOnly = false, alt = ''): RenderElement {
   const { Box, Svg } = glassUi(kit)
   return (
     <Box
@@ -44,7 +45,7 @@ export function layer(kit: Kit, source: string, isHoverOnly = false): RenderElem
       overflow="hidden"
       {...(isHoverOnly ? { display: 'none' as const, hover: { display: 'flex' as const } } : {})}
     >
-      {Svg === undefined ? null : <Svg source={source} alt="" width={4096} />}
+      {Svg === undefined ? null : <Svg source={source} alt={alt} width={4096} />}
     </Box>
   )
 }
@@ -59,7 +60,7 @@ export function lift(kit: Kit): RenderElement {
 const LINE_PX = 20
 const CELL_PX = 8.4
 /** So many pixels in lines or columns, never a hair short. */
-const lines = (px: number): number => Math.ceil((px / LINE_PX) * 1000) / 1000
+export const lines = (px: number): number => Math.ceil((px / LINE_PX) * 1000) / 1000
 const cells = (px: number): number => Math.ceil((px / CELL_PX) * 1000) / 1000
 
 /*

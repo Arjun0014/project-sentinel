@@ -344,6 +344,7 @@ export function hudOf(rt: Runtime): HudModel {
     headline: headlineOf(rt, now, summary),
     chips: chipsOf({ failing, attention, guard, load, agents, quest, ops, incidents, isWorking: rt.turn.isRunning }),
     isPaneOpen: rt.ui.isPaneOpen,
+    pressed: [...rt.ui.pressed],
     ctx: { tokens, window, pct, threshold: s.autopilot.enabled ? handoffPoint(rt.autopilot) : null, tone: contextTone(rt), isProvisional: rt.usageProvisional && tokens !== null },
     cost: { usd: rt.usage.costUsd ?? null, runUsd: totals?.costUsd ?? null, isRunPartial: totals?.isCostPartial ?? false },
     profile: profileOf(rt),

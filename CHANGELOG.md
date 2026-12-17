@@ -8,7 +8,12 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
 
 ## [Unreleased]
 
-Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what is not: docs/dev/LEDGER-2.0.md.
+## [2.0.0] - 2026-12-17
+
+The panel rebuilt in eight sections, with a look of its own on Claude Desktop; a history that outlives each context, where a costly
+cache rebuild is explained from evidence; Extensions, Security, Runtime and run checkpoints; watchers that wait for events. Nothing here
+calls a model that 1.8 did not. What was checked and how, and what could not be: [the report](docs/dev/REPORT-2.0.md) and
+[the ledger](docs/dev/LEDGER-2.0.md). Updating from 1.8 and going back: [Troubleshooting](docs/TROUBLESHOOTING.md#fresh-install-and-the-updates-170-18-20).
 
 ### Changed
 
@@ -42,6 +47,9 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 
 ### Added
 
+- **The run so far, at the Dashboard's end**: its contexts as bars against the handoff point. On Claude Desktop, rest the pointer on one for
+  when it ran and how long, how full it got, its turns and cost, and how far the milestones were; the bars on Run → Handoffs do the same.
+  Elsewhere the latest four stand in lines under the chart.
 - **Context → Analytics**: incidents with their evidence until they are seen, figures, how each context grew, what each day
   held, why the cache was rebuilt, what Project Sentinel itself cost, for this context, the run, the project or all time.
   Retention, an export and a deletion that asks first. An incident also shows on the status bar and the Dashboard.
@@ -116,7 +124,7 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   out of the page on show to use them in the next one, then swaps the two. While a control of the panel had the focus, something in the app
   measured the page in between, shorter by its pictures, and the browser set the scroll back to that shorter page's end: 32 to 88 pixels
   above the real one, which is where the owner's traces stood each time. Every picture now has a place that keeps its size. Reproduced, and
-  then gone, in the app's own pane outside the app; the app's window has the last word.
+  then gone, in the app's own pane outside the app, and confirmed in the app.
 - **Keep warm works in a new chat without being turned off and on.** When a check failed in one chat, that was remembered for the install and
   every later chat began paused, its switch on. A pause now holds in the chat it happened in, also through a reload; another chat starts
   afresh and says so. Failing in two chats in a row still pauses it everywhere, until you turn it on again.
@@ -127,6 +135,9 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   "stopped" time that was only the time of day. `/cr diagnostics` lists what was decided about the next refresh, and when.
 - **Hover labels on Claude Desktop stay in view.** One near the top of what is in view lost its first lines above it. A label now opens under
   its mark where there is no room over it, over every card, and inside both edges of the panel; help marks, icon buttons and figures alike.
+- **A card over the status bar on Claude Desktop goes when the pointer goes.** One could stay open, and two stand side by side: the app
+  opens a card again when the bar is drawn anew just after the pointer left, and the bar is drawn all the time while Claude works. A reading
+  that had been pressed brought its card back at every drawing, for as long as it had the focus.
 - A scroll to a card that still waits is left out once you moved the panel or opened another page.
 - **On Claude Desktop the panel opens at the card it was opened for** (a chip, *Review*, `/cr watchers`). The app tells Claude Code only where
   the panel's buttons are, so a scroll to a card was refused, three times over, and the panel stayed at its top. There the card's

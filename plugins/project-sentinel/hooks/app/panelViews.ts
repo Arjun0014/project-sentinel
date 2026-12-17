@@ -83,7 +83,7 @@ export class CalmLoad {
   }
 }
 
-export function glanceOf(rt: Runtime, hud: HudModel, load: GlanceModel['load'], can: { handoff: boolean; fresh: boolean }): GlanceModel {
+export function glanceOf(rt: Runtime, hud: HudModel, load: GlanceModel['load'], can: { handoff: boolean; fresh: boolean; resume: boolean }): GlanceModel {
   const open = hud.incidents.latest
   const incident = open === null ? null : (rt.historian.incidents.find(i => i.id === open.id) ?? null)
   return {
@@ -110,6 +110,7 @@ export function glanceOf(rt: Runtime, hud: HudModel, load: GlanceModel['load'], 
     load,
     canHandoff: can.handoff,
     canFresh: can.fresh,
+    isResumeReady: can.resume,
     incident: incident === null ? null : { id: incident.id, title: incident.title, headline: incident.verdict?.headline ?? incident.detail, at: incident.at, severity: incident.severity },
   }
 }

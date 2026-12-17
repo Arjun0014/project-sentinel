@@ -107,8 +107,12 @@ in lines of light, and a path of stops; `ui/desk/cards.ts` gives each card its s
   text in the page. What comes later in the tree paints over what came before, so a label beside its mark is covered by the next card it
   reaches, below it or at its side: all of them lie in one layer drawn after the page, each opened with its mark by a hover group
   (`hover.scope`; the mark's own `hover` must change something, a see-through ground, or the app leaves it out of the group). A label is
-  made with `hang`, never by hand. The app tells a plugin which lines are in view but not where a control stands, so that is worked out
+  made with `hang`, never by hand; one for a thing with facts of its own has a line of title over them. The app tells a plugin which lines are in view but not where a control stands, so that is worked out
   from the drawing (`desk/measure.ts`, flexbox as the app sets it): within 4 pixels of the app's own pane on every page from 640 pixels on, one line of text at 380.
+- *A chart whose parts speak* is one picture under as many places as it has parts, each a keyed `Box` in the flow that lights up under the
+  pointer and opens its own label (`desk/contexts.tsx`): the run's contexts, at the Dashboard's end and at the head of Run → Handoffs. The
+  label is hung on the bar's own head, not on its place, so it stands beside what it tells about. Where nothing hovers (the terminal, VS
+  Code, a phone) the same facts are lines under the chart.
 - *A picture's place keeps its size.* At each redraw the app takes the pictures out of the page on show to use them in the next one, and
   something in its window may measure the page in that moment. Were it shorter without them, the browser would set the scroll back to that
   shorter page's end: the wheel that pulled back. So a picture in the flow sits alone in a `Box` with its size as `minWidth` and
@@ -131,6 +135,13 @@ in lines of light, and a path of stops; `ui/desk/cards.ts` gives each card its s
   and places as the plain bar's (`hudCells`, `CELL_PLACE`). Narrow (under 62 columns) the work has a row of its own.
 - *The rest is on a card.* In this one place the app lifts what a hover shows above everything, opens it for the keyboard too, and gives
   it a ground of its own. So each reading has such a card (a hidden absolute `Box` beside its button, never in it) and the bar stays short.
+- *A card goes when the pointer goes*, which takes two rules of ours (`tools/desktop-wire/barcards.mjs` holds them). The app closes a card
+  150 ms after the pointer left, and at each new drawing opens again what it finds open: the card of the keyed `Box` with the same number,
+  counted from the top of the drawing, whoever's that is now. Drawn again within those 150 ms, a card stood open with no pointer to leave it.
+  So a drawing that differs from the one before starts with a few empty keyed Boxes (`CardNumbers`) and no card has a number one had in the
+  last three; the app then asks where the pointer is. Under a pointer at rest the card is away for one frame at most. And a reading that was
+  pressed keeps the focus, for which the app opens the card too, at every drawing, handing the focus on to the button of the same key: so a
+  press gives the button another key (`readingKey`). The one place where a control does not keep its key.
 - *What needs the person* stands over it in its tone, its words whole at every width, its first way on the one loud button. The panel's
   own button is coral glass: there to be found, not to compete.
 - *Twelve lines.* The app shows no more and scrolls the rest, so the bar leaves out Kit, then its last line, then the agents, then the
@@ -484,8 +495,10 @@ a fresh install a short **Sentinel is on** card. Then the **mission** (the run a
 the status bar's headline with its mark, the milestones' track, the one under way and the next), the
 **open items** (failing checks, decisions, a watcher, queued work, agents, the budget) only while there
 are any, the **vital signs** (the context meter against its handoff point, then the figures), what one
-may want to do now, and every **system** with its state. Nothing is set here: each line leads to the
-place its system is set.
+may want to do now, and every **system** with its state. Last comes **the run so far**: its contexts
+as bars against the handoff point, each with its own time, size, turns, cost and milestones (on
+Desktop under the pointer, elsewhere the latest four in lines), and the way to Run → Handoffs.
+Nothing is set here: each line leads to the place its system is set.
 
 ## The prompt cache
 

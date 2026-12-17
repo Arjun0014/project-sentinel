@@ -154,7 +154,8 @@ export type Actions = {
   /** Opens the panel at Agents (the agent band, the agents chip). */
   openAgents: () => void
   /** Opens the panel at any place (a status bar chip, a reading). */
-  openAt: (tab: TabId, view?: string) => void
+  /** `reading`: the one in the status bar that was pressed for it. */
+  openAt: (tab: TabId, view?: string, reading?: string) => void
   /** Milestone evidence: accept stale milestones' files as they are now (one by key, or all). */
   acceptEvidence: (key: string | null) => void
   /** Opens or closes a row's details (a watcher, a queued item, an agent, a decision). */

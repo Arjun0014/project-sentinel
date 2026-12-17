@@ -1,29 +1,31 @@
 # Project Sentinel 2.0: final report for review
 
-16 December 2026, brought up to date on the 17th. Branch `sentinel-2.0`, on top of 1.8.0 (`1c245c6`; `git log 1c245c6..` lists the commits), local only. **Nothing was pushed, tagged,
-published or released**; the manifests still say 1.8.0. Specification: [PROJECT_SENTINEL_2_0_SPEC.md](../../PROJECT_SENTINEL_2_0_SPEC.md).
+16 December 2026, brought up to date on the 17th, when the owner had it released as **2.0.0**. On top of 1.8.0 (`1c245c6`; `git log 1c245c6..`
+lists the commits). Specification: [PROJECT_SENTINEL_2_0_SPEC.md](../../PROJECT_SENTINEL_2_0_SPEC.md).
 
 ## In short
 
-2.0 is built, and everything that can be checked without the Desktop app or a paid model has been. Four things are open, and each
-needs the owner:
+2.0 is built, and everything that can be checked without the Desktop app or a paid model has been. What was open when this was written, and
+how it stands:
 
 1. **The Desktop app.** The owner did not approve the first design there, then **approved the new one** (Sentinel Glass), and after trying all
    of it on 17 December: *the new visual direction looks good, preserve it*. They named three faults: the wheel that pulled back, Keep warm
    paused in a new chat or gone cold, hover labels cut off. Each has its cause and its fix, tested and seen in the app's own pane code
-   outside the app ([LEDGER-2.0.md](LEDGER-2.0.md)); **the owner's own app has still to confirm them.**
-2. **CI.** It has not run on this branch: it starts on a pull request, or by hand once the branch is pushed. macOS and Linux are
-   therefore untested for 2.0.
+   outside the app ([LEDGER-2.0.md](LEDGER-2.0.md)), **and confirmed by the owner in the app.** They then asked for the run's contexts as bars at
+   the Dashboard's end and named a fourth fault, cards over the status bar that stayed open: both done, and seen in the app's own pane code
+   only.
+2. **CI.** It runs on Linux, macOS and Windows with the latest Claude Code, and on Linux with 2.1.289, when this is pushed to `main`; the tag
+   follows once it is green.
 3. **A real model.** Every live session was answered by a stand-in for the API. What Anthropic's service does with the cache was
    never tested, on purpose.
-4. **The release itself.**
+4. **The release**, on the owner's word.
 
 ## What each label means
 
-**T** tests with a made-up host and clock (918, on Claude Code 2.1.348 and on 2.1.289, the oldest version supported).
+**T** tests with a made-up host and clock (930, on Claude Code 2.1.348 and on 2.1.289, the oldest version supported).
 **C** seen in a real Claude Code on Windows, with the stand-in: real tools, hooks, `/clear`, drawing; no model.
 **P** drawn by the Desktop preview, or by the app's own pane code outside the app. **D** seen in the Desktop app by the owner: the new
-look, tried as a whole on 17 December, before the three fixes.
+look, tried as a whole on 17 December, and the three fixes after it.
 
 ## The scope, item by item
 
@@ -41,7 +43,7 @@ look, tried as a whole on 17 December, before the three fixes.
 | 3.2 | Cache Change Guard | Done | T, C (asked at 248k, staged, applied at the clear) | |
 | 3.3 | Frontier Max without effort | Done | T, C | |
 | 4.1–4.3 | Eight sections, the design system, the Dashboard, the status bar in three sizes | Done | T, C (80 to 200 columns), P (dark and light), D | Cards of one's own choice on the Dashboard were not built |
-| 4.4 | The wheel that pulls back on Desktop | **Done, the owner's app to confirm** | Reproduced in the app's own pane with the owner's engine and geometry, its cause found and put right: 48 faults in 53 turns before, none after (`tools/desktop-wire/pull.mjs`, T) | Seen in the app's window; which listener there measures the page |
+| 4.4 | The wheel that pulls back on Desktop | **Done, confirmed by the owner in the app** | Reproduced in the app's own pane with the owner's engine and geometry, its cause found and put right: 48 faults in 53 turns before, none after (`tools/desktop-wire/pull.mjs`, T) | Which listener in the app measures the page |
 | 5 | Context Intelligence, Activity | Done | T, C, P | Tokens per milestone are not shown: no figure there would be honest |
 | 6.1 | Skills: Auto, Light, Manual, Off, pins | Done | T, C on both versions | |
 | 6.2 | MCP servers and connectors | Partly, by decision | T, C | Hide and hold are built. Adding, signing in and removing stay Claude Code's `/mcp`; *always loaded* is not offered |
@@ -85,7 +87,7 @@ in the matrix. Two matter most:
 | | |
 | --- | --- |
 | Code since 1.8.0 | 115 files of the plugin: 23,499 lines added, 2,799 removed; tests: 6,564 added |
-| Tests | 918 pass on 2.1.348 and on 2.1.289, with types, strict validation and the source rules |
+| Tests | 930 pass on 2.1.348 and on 2.1.289, with types, strict validation and the source rules |
 | Hook time per tool call | about 0.2 ms with every module off, 0.35 ms as installed, 0.8 ms with every module on |
 | Per event, as the plugin timed itself live | 2.4 to 3.5 ms |
 | Security, off | nothing is looked at, loaded or timed |
@@ -115,9 +117,10 @@ Figures are from this one Windows machine.
 - Settings are shared by all projects: one that waits for a fresh context is taken by the next session that starts, wherever it is.
   Extension choices belong to the project.
 
-## Before a release
+## The release
 
-1. The owner's check of the three fixes in the app.
-2. Push the branch and let CI run on Linux, macOS and Windows.
-3. A day of real work on it.
-4. The version in both manifests, the changelog's date, the tag.
+1. The owner's check of the three fixes in the app: done, 17 December.
+2. CI on Linux, macOS and Windows: on the push to `main`, before the tag.
+3. The version in both manifests and `VERSION`, the changelog's date, the tag `project-sentinel--v2.0.0`.
+
+Left for later, and said so in the README: several days of real work on it, a run on macOS or Linux by a person, a Code Mode session.

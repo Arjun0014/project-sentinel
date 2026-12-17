@@ -21,7 +21,7 @@ import * as Panel from './app/panelViews'
 import * as Views from './app/views'
 import type { Host } from './host'
 import { type Kit, placementOf, uiOf } from './ui/kit'
-import { glassHud } from './ui/desk/bar'
+import { CardNumbers, glassHud } from './ui/desk/bar'
 import { isGlass } from './ui/desk/parts'
 import { hudView } from './ui/hud'
 import { viewOf } from './ui/nav'
@@ -68,7 +68,7 @@ const blankPane = Views.paneOf(blank)
 const hudAtom = atom(HUD, blankHud)
 const paneAtom = atom(PANE, Panel.shellOf(blankPane))
 const liveAtom = atom(LIVE, Panel.liveOf(blankPane))
-const glanceAtom = atom(GLANCE, Panel.glanceOf(blank, blankHud, null, { handoff: false, fresh: false }))
+const glanceAtom = atom(GLANCE, Panel.glanceOf(blank, blankHud, null, { handoff: false, fresh: false, resume: false }))
 const resourcesAtom = atom(RESOURCES, Views.resourcesOf(blank))
 const runtimeAtom = atom(RUNTIME, Views.runtimeOf(blank))
 const extensionsAtom = atom(EXTENSIONS, Views.extensionsOf(blank))
@@ -655,6 +655,7 @@ export const register: Register = on => {
   // -------------------------------------------------------------------------
   // Drawing
 
+  const barCards = new CardNumbers()
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (rt.isStandby) return next(e)
     if (e.props.hasSurvey || e.surface === 'mobile') return next(e)
@@ -675,7 +676,9 @@ export const register: Register = on => {
         )
     }
     const kit = kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface)
-    const own = isGlass(kit) ? glassHud(kit, hud, stage, e.props.maxRows) : hudView(kit, hud, stage, e.props.maxRows)
+    const own = isGlass(kit)
+      ? barCards.apart(kit, glassHud(kit, hud, stage, e.props.maxRows), JSON.stringify([hud, e.props.bodyColumns, e.props.maxRows]))
+      : hudView(kit, hud, stage, e.props.maxRows)
     if (below.type === 'engine') return own
     const { Box } = $.ui.resolve(e)
     return (

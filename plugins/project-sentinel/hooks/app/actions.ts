@@ -232,7 +232,10 @@ export function actionsOf(rt: Runtime): Actions {
 
     openOps: (section, focusKey) => void rt.openOps(focusKey, section),
     openAgents: () => void rt.openAt('agents', 'now'),
-    openAt: (tab, view) => void rt.openAt(tab, view),
+    openAt: (tab, view, reading) => {
+      if (reading !== undefined && !rt.ui.pressed.delete(reading)) rt.ui.pressed.add(reading)
+      void rt.openAt(tab, view)
+    },
     acceptEvidence: key => void rt.acceptEvidence(key).then(text => rt.sayToPerson(text)),
     toggleOpsRow: id => {
       const open = rt.ui.ops.expanded

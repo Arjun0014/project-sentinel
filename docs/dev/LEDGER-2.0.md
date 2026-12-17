@@ -1,8 +1,8 @@
 # Project Sentinel 2.0: development ledger
 
-Branch `sentinel-2.0`, from 1.8.0 (`1c245c6`). Specification: [PROJECT_SENTINEL_2_0_SPEC.md](../../PROJECT_SENTINEL_2_0_SPEC.md),
-plus the owner's two requests of 16 December 2026 (the unexplained rebuild; persistent Analytics & History). No tag,
-publish or release without the owner's review. Each line here is done and tested, or says it is not.
+**Released as 2.0.0 on 17 December 2026**, on the owner's word after they had tried the three fixes of session 13 in their app ("all
+looks good, the scroll issue is also fixed"). Branch `sentinel-2.0`, from 1.8.0 (`1c245c6`). Specification: [PROJECT_SENTINEL_2_0_SPEC.md](../../PROJECT_SENTINEL_2_0_SPEC.md),
+plus the owner's two requests of 16 December 2026 (the unexplained rebuild; persistent Analytics & History).  Each line here is done and tested, or says it is not.
 
 ## Done
 
@@ -37,20 +37,21 @@ publish or release without the owner's review. Each line here is done and tested
 | The final report; going back to 1.8 | [REPORT-2.0.md](REPORT-2.0.md) | 1.8.0's own code run over a store 2.0 wrote |
 | Desktop's own look on every page of the panel, the status bar and the minimized panel | `ui/desk/*`; facts shared through the pages in `ui/pane/` | `glass.test.ts`; every page and the bar by the app's own pane code, in both themes; every page on the other surfaces the same before and after. On 17 December, after session 13's fixes, the pages were drawn again for the terminal, VS Code and the phones and compared with those of before the look (`feb212a`): 677 drawings each, none missing; but for the clock's own drawings and Kit, one sentence differs, changed on purpose (what a blocked run does next, `features/resume.ts`). **The owner tried the whole look in the app on 17 December and approved it** |
 | The wheel that pulled back; a pause of Keep warm's kept to its chat, the lifetime from Claude Code; hover labels in view | `ui/desk/parts.tsx` (`art`, `span`), `app/keepWarm.ts`, `features/keepWarmScope.ts`, `ui/desk/tips.tsx`, `ui/desk/measure.ts` | `glass.test.ts`, `keepwarmscope.test.ts` (also what the page says of a pause, on all four surfaces), `tips.test.ts`; `tools/desktop-wire/pull.mjs`, `tips.mjs`, `places.mjs` in the app's own pane |
+| The run's contexts at the Dashboard's end, each bar with its own facts under the pointer; the status bar's cards that stayed open (both asked for by the owner on 17 December, after the three fixes) | `ui/desk/contexts.tsx`, `sessionFacts` in `ui/pane/run.tsx`, `CardNumbers` and `readingKey` in `ui/desk/bar.tsx` | `sessions.test.ts`; `tools/desktop-wire/bars.mjs`, `barcards.mjs` in the app's own pane: the old build fails some 30 times, the new one never. **Not yet seen in the app's window** |
 | The Desktop side without the app | `tools/desktop-wire` | a real CLI 2.1.348 attached to as the app attaches; the app's own pane code and styles in a Chromium; a real wheel |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Not done
 
-- **The Desktop look is approved** and tried in full by the owner (17 December: *preserve it*). What is left is their word on the three fixes
-  of session 13. The installed app (19.9903.1) never asks for the minimized panel, so that one is drawn in the lab only.
+- **The Desktop look is approved** and tried in full by the owner (17 December: *preserve it*), the three fixes of session 13 as well. What
+  came after them, the Dashboard's bars and the status bar's cards, they have still to see in the app. The installed app (19.9903.1) never asks for the minimized panel, so that one is drawn in the lab only.
 - **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
   build in a worktree of its own. A conversation keeps the version it was started with: on 17 December this one, open since the 16th at
   13:12, still ran 1.8.0 (its policy text names an effort, which 2.0 does not), while a newer one had written 2.0's entries to the store.
   So what the owner sees in a long conversation may be 1.8.0.
 - Seen in the app through their screenshots: every section draws, the section column's active row is a hard-edged block (no rounded
   corners), fields are narrower than their placeholders. Not seen: the light theme, figures on real long runs.
-- The scroll bug: found, reproduced and put right in the lab on 17 December (below). Only the owner's app can say it is gone there.
+- The scroll bug: found, reproduced and put right in the lab on 17 December (below), and gone in the owner's app.
 - **No session can be given control of the Claude app's window** (asked on 17 December: refused for good, by design). What only the app
   itself can show is the owner's to look at.
 - A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
@@ -61,7 +62,7 @@ publish or release without the owner's review. Each line here is done and tested
 - Security was not run beside AI Traffic Control itself (only its rules and samples are here).
 - A notification was never seen to appear: headless sessions answer `no-surface`, and the Windows console has no channel Claude Code
   knows (the page says so).
-- CI has not run on this branch. `session.load` was not tried interactively; it rejects from a command and outside the
+- `session.load` was not tried interactively; it rejects from a command and outside the
   terminal, and the decision is to stay on `/clear`.
 - The README's Desktop pictures are made-up data drawn by the app's own pane code outside the app, and say so (`.build/dev2/readme.sh`).
 
@@ -103,6 +104,23 @@ plain look on an older Desktop engine (before 2.1.337) is not covered: 2.1.289 r
 
 Also found: a scroll of ours the app refused left its name on the person's next move in the trace (*by itself*), and a deep link that was
 still trying could pull a person who had moved on. Both put right (`ScrollTrace.stayed`, `Runtime.onceDrawn`).
+
+## The status bar's cards that stayed open (17 December 2026)
+
+The owner's screenshot: the cards of the machine and of the plan's use, open at once, the pointer on neither. Two causes, both read in the
+app's code (19.9903.1, its chunk of the pane: `Kx`, `ME`, `$h`) and reproduced in it with a real pointer (`barcards.mjs`):
+
+1. The app closes a card 150 ms after `pointerleave`. At each new drawing it notes which cards are open (`drop`), and in the new one opens
+   those whose box has the same id (`bind`), or where `:hover` or `:focus-within` holds. The id is a count of the keyed Boxes so far (`b12`),
+   not their key. Drawn within the 150 ms the card opens again; its box never had the pointer, so no `pointerleave` ever closes it.
+2. A reading that was pressed keeps the focus, which the app puts back after each drawing: `:focus-within` opens its card every time.
+
+Put right on our side: no card has an id one had in the last three drawings (`CardNumbers`, a few empty keyed Boxes at the bar's start, only
+when the drawing differs), and a press gives a reading's button another key (`readingKey`), so the app finds nobody to hand the focus to. (A
+first try left the pressed reading without a card while its page was open; the card was back as soon as the panel went elsewhere with the focus
+still there, and `barcards.mjs` said so.) What it costs: under a
+pointer at rest the card may be away for one frame when the bar is drawn. The panel's own hover labels work through the app's hover groups,
+which forget at each drawing: they never had this fault.
 
 ## Keep warm: two faults around it (17 December 2026, session 13)
 

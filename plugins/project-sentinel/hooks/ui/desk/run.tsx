@@ -8,13 +8,14 @@
 
 import type { RenderElement } from 'claude-code'
 
-import type { ActivityView, ChainRunView, ChainView, CheckpointView, GlanceModel, HandoffCheckView, HandoffView, LiveModel, OpsView, PaneShell, QuestView, TrackStop } from '../../../types'
+import type { ActivityView, ChainView, CheckpointView, GlanceModel, HandoffCheckView, HandoffView, LiveModel, OpsView, PaneShell, QuestView, TrackStop } from '../../../types'
 import * as fmt from '../../core/format'
 import type { Kit } from '../kit'
 import { LOOK as CHECK_LOOK, handoffAfter, resumeCard, scoreText } from '../pane/handoff'
-import { KIND_GLYPH, TASK_LOOK, checkWords, hasStale, isResumeRelevant, milestoneWords, runItem, sessionItem } from '../pane/run'
-import { buttons, card, clip, columns, dots, emptyState, field, listItem, note, opener, spaced, twoUp } from '../primitives'
+import { KIND_GLYPH, TASK_LOOK, checkWords, hasStale, isResumeRelevant, isSessionActive, milestoneWords, runItem, sessionItem } from '../pane/run'
+import { buttons, card, clip, dots, emptyState, field, listItem, note, opener, spaced, twoUp } from '../primitives'
 import { G, toneProps } from '../theme'
+import { contextsLead } from './contexts'
 import { glassUi } from './elements'
 import * as draw from './ink'
 import { type PathStop, lead, path, ringOf, stopWords } from './lead'
@@ -201,35 +202,6 @@ export function glassMission(kit: Kit, pane: PaneShell, view: ActivityView | und
 // ---------------------------------------------------------------------------
 // Handoffs
 
-/** The run's contexts, each a column as tall as it got, and whether a fresh one could start now. */
-function contextsLead(kit: Kit, run: ChainRunView | null, g: GlanceModel, ready: { word: string; hue: draw.Hue } | null): RenderElement {
-  const threshold = g.autopilot.isOn ? g.ctx.threshold : null
-  const window = g.ctx.window
-  const mark = threshold !== null && window !== null && window > 0 ? threshold / window : null
-  const values = (run?.sessions ?? []).map(s => {
-    const w = s.window ?? window
-    return w === null || w <= 0 ? 0 : s.peakTokens / w
-  })
-  return lead(kit, {
-    key: 'run-sessions',
-    section: 'run',
-    hue: 'coral',
-    head: k => [ready === null ? null : pill(k, ready.word, ready.hue)],
-    title: run === null ? 'No run yet' : `Run ${run.number}`,
-    text: run === null ? 'The run starts with the first response.' : spaced(kit, [fmt.plural(run.sessions.length, 'context'), run.handoffs > 0 ? fmt.plural(run.handoffs, 'handoff') : 'no handoff yet', `${fmt.cost(run.costUsd)}${run.isCostPartial ? '+' : ''}`]),
-    meta: run === null || mark === null ? null : `Hands off at ${Math.round(mark * 100)}% of the context`,
-    help: run === null ? undefined : { about: 'what a run costs', text: 'Each column is one context of the run, as full as it got; the dashed line is where it hands off. Costs are Claude Code’s own estimate.' },
-    ...(values.length < 2
-      ? {}
-      : {
-          side: {
-            width: 52,
-            rows: k => [columns(k, { key: 'run-columns', values, marker: mark, current: run?.status === 'active' ? values.length - 1 : undefined, alt: `Peak context of each of the run's ${values.length} sessions` })],
-          },
-        }),
-  })
-}
-
 /** One of the two lists of a handoff, with its score. */
 function scored(k: Kit, key: string, title: string, prefix: string, checks: readonly HandoffCheckView[]): RenderElement {
   const { Box, Text } = glassUi(k)
@@ -382,11 +354,11 @@ export function glassHandoffs(kit: Kit, pane: PaneShell, live: LiveModel | undef
   const sessions = (k: Kit) =>
     run === null
       ? null
-      : card(k, { key: 'run-contexts', title: 'Its contexts', icon: 'context', hue: 'sky', aside: String(run.sessions.length), rows: r => run.sessions.map((x, i) => sessionItem(r, x, i === run.sessions.length - 1 && run.status === 'active' && x.endedAt === null)) })
+      : card(k, { key: 'run-contexts', title: 'Its contexts', icon: 'context', hue: 'sky', aside: String(run.sessions.length), rows: r => run.sessions.map((x, i) => sessionItem(r, x, isSessionActive(run, i))) })
   const earlier = (k: Kit) => (chain === undefined || chain.history.length === 0 ? null : card(k, { key: 'history', title: 'Earlier runs', rows: r => chain.history.slice(0, 6).map(x => runItem(r, x, k.now)) }))
   return (
     <Box key="handoffs-page" flexDirection="column" gap="sm">
-      {contextsLead(kit, run, g, ready)}
+      {contextsLead(kit, { run, chain, g, ready })}
       {twoUp(
         kit,
         'handoffs-cards',
