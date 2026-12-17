@@ -15,6 +15,7 @@ import { glassUi } from './elements'
 import * as draw from './ink'
 import { art, face, iconOf, layer, lift, more } from './parts'
 import { glassParts } from './shared'
+import { withTips } from './tips'
 
 /** From this wide the sections stand beside the page. */
 const WIDE_FROM = 100
@@ -144,7 +145,7 @@ function profile(kit: Kit, pane: PaneShell): RenderElement {
  * The frame around a page. `body` draws what stands above the page on every section (a change that waits, a warning) and
  * the page itself, for the width it gets. `rows`: how many lines the pane shows; a shorter page's ground fills them.
  */
-export function glassPane(base: Kit, input: { rows: number; pane: PaneShell; tabs: readonly NavItem[]; section: Section; view: View; body: (k: Kit) => readonly (RenderElement | null)[] }): RenderElement {
+function frame(base: Kit, input: { rows: number; pane: PaneShell; tabs: readonly NavItem[]; section: Section; view: View; body: (k: Kit) => readonly (RenderElement | null)[] }): RenderElement {
   const { pane, tabs, section, view } = input
   const { Box } = glassUi(base)
   const inner = Math.max(24, base.columns - 4)
@@ -199,4 +200,9 @@ export function glassPane(base: Kit, input: { rows: number; pane: PaneShell; tab
       )}
     </Box>
   )
+}
+
+/** The frame around a page, its hover labels where they can be read (desk/tips.tsx). `base.top`: the first line in view. */
+export function glassPane(base: Kit, input: Parameters<typeof frame>[1]): RenderElement {
+  return withTips(base, { top: base.top ?? 0, rows: input.rows, draw: kit => frame(kit, input) })
 }

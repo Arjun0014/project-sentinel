@@ -171,7 +171,8 @@ control keeps its key and its action. The glass forms go in a new `desk/shared.t
 
 ## What is left, in order
 
-1. The owner's word on the pages and the status bar they have not seen yet.
-2. **The scroll fault, last, as the owner asked.** They still see it with the pilot. [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only)
+1. The owner tried all of it on 17 December: *the new visual direction looks good, preserve it*. Three faults they named (the wheel, Keep warm
+   paused in a new chat, hover labels cut off) were put right in session 13, for them to try again.
+2. **The scroll fault: found and put right in the lab (session 13).** What follows is from before. They still see it with the pilot. [The ledger](LEDGER-2.0.md#the-desktop-scroll-bug-what-the-apps-code-shows-claude-desktop-199903-read-only)
    has all that was tried. Ask them then for *Panel scrolled* from `/cr diagnostics`, typed in a chat that draws the new look (it keeps a pull by itself since session 12).
    No session can be given control of the Claude app's window.

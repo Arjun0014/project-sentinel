@@ -709,7 +709,7 @@ export const register: Register = on => {
     const scroll = (e.props as { scroll?: { offset?: unknown; bodyRows?: unknown } }).scroll
     const rows = scroll?.bodyRows
     if (e.surface === 'desktop' && placement !== 'widget') rt.scrollTrace.note(rt.clock(), scroll?.offset, rows, `${pane.tab}/${pane.view}`)
-    return paneView({ ...kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement), rows: typeof rows === 'number' && rows > 0 ? rows : undefined }, data)
+    return paneView({ ...kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement), rows: typeof rows === 'number' && rows > 0 ? rows : undefined, top: typeof scroll?.offset === 'number' && scroll.offset > 0 ? scroll.offset : 0 }, data)
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {

@@ -19,6 +19,7 @@ import type {
 
 import type { ActivityView, ControlRoomSettings, CustomSecurityRule, ExtensionRowView, DrawCaps, HistoryScope, HistoryView, JournalQueryView, QueueTarget, SecurityAction, SecurityCategory, SecurityView, TabId, WatchStrategy } from '../../types'
 import type { GlassParts } from './desk/shared'
+import type { TipBook } from './desk/tips'
 
 export type Ui = {
   Box: ElementConstructor<BoxProps>
@@ -227,12 +228,15 @@ export type Kit = {
    * Code 2.1.325+) `widget`, the small form of a minimized pane, which draws a glance (clicks may not reach it).
    */
   placement?: 'dock' | 'inline' | 'widget'
-  /** Lines of the pane in view, where the surface says. */
+  /** Lines of the pane in view, where the surface says, and the first of them. */
   rows?: number
+  top?: number
   /** What this Claude Code draws beyond the oldest one supported; absent: nothing more. */
   caps?: DrawCaps
   /** Claude Desktop's own drawing of the shared parts, and the hue of the place (ui/desk/shared.tsx); absent wherever each part draws itself. */
   glass?: GlassParts
+  /** The hover labels the page being drawn asks for, on Claude Desktop (ui/desk/tips.tsx); absent outside a page. */
+  tips?: TipBook
 }
 
 /** A pane placement as the engine reports it, read as Kit's: an unknown seat is `dock`, as the engine asks. */

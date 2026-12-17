@@ -227,7 +227,7 @@ Claude Code reports how many tokens each request read from the cache and wrote t
   · Effective 45 min*, with why: past that, refreshing costs more than rebuilding). A watcher set to
   keep the cache warm holds it past the allowance (*Requested idle limit 2 h · Watcher holds until
   05:20*), and Keep warm stops a minute after that watcher's wake (*The watcher it held the cache for
-  has woken*). A paused Keep warm (*Paused: its last check failed*) stops too; see below.
+  has woken*). A Keep warm that paused itself stops too; see below.
 - **"Retrying in 2 min"**: a refresh failed (the API refused it, or no reply came). It tries again
   while the cache can still be saved.
 - **Fork HIT, Main cache AWAITING VERIFICATION / VERIFIED / FAILED**: a refresh is a fork of the
@@ -239,8 +239,18 @@ Claude Code reports how many tokens each request read from the cache and wrote t
   TESTED: something changed first (it names what). FAILED: it rebuilt before the refreshed expiry
   with nothing changed, and Keep warm pauses itself with that reason. `/cr cache` lists each
   refresh with both expiries and what the next request read.
-- **"Paused: its last check failed"**: a refresh did not hold the cache for the conversation, or
-  two refreshes sent in time found it gone. Turn Keep warm off and on again to let it try afresh.
+- **"Paused in this chat: …"**: a refresh did not hold the cache for the conversation, or two
+  refreshes sent in time found it gone. It stays paused in this chat, also after a reload; turn Keep
+  warm off and on again to let it try afresh. Another chat starts afresh by itself and says *It paused
+  itself in another chat*. **"Paused: it failed in the last two chats"**: it failed in two chats in a
+  row, none between them showing that it works, so it stays paused everywhere until you turn it on
+  again: a refresh that holds nothing costs a rebuild.
+- **A new chat began paused, until Keep warm was turned off and on** (before 2.0): one failed check was
+  remembered for every later chat.
+- **It went cold, or "5-minute cache · observed", though the cache lives an hour** (before 2.0): one
+  refresh that read only part of the cache was taken for proof of the five-minute cache, and every later
+  chat was told the same. Now Claude Code's own word on the lifetime goes first (2.1.333 and later; *as
+  Claude Code reports it*). What was decided about the next refresh, and when, is in `/cr diagnostics`.
 - **What it costs**: each refresh re-sends the conversation as cache reads (a tenth of the input
   price) plus a one-word reply. Context → Cache counts the refreshes.
 - **Does a refresh really keep the conversation's own cache?** Measured through a recording proxy
@@ -351,7 +361,7 @@ due`, `ops: W-1 wakes the run in this context`, `cold resume: asking …`).
 | *No subagents in this context*, but Claude Code ran agents (before 1.8), or no subagent shown | Project Sentinel shows an agent only from Claude Code's own evidence: its spawn, Claude Code's agent list, its SubagentStart and SubagentStop hooks (1.8: a row for an agent whose spawn was not seen, such as one begun before a reload), and its own calls. The engine's own forks (compaction, memory) make calls with agent ids and no SubagentStart, so no row is made from calls alone: such loops are counted instead (*No subagent Control Room has a record of, but Claude Code reported calls from 1 loop it cannot name …*), and *No subagents in this context* is said only when nothing at all was seen. What it cannot see: a subagent's context usage (Claude Code reports none per agent; its own compactions are shown), its cost, and whether it stopped on a turn limit (Claude Code's end reasons are an answer, aborted, a refusal or an error). The debug log: `agents: SubagentStart for …`, `agents: a call from loop …`. |
 | Claude says it does not know who stopped an agent | Claude Code tells the conversation that an agent was *stopped by Claude* even when you pressed **Stop**. Since 1.6.2 Claude is told, with its next tool results or your next message, what you did from the Agents panel. |
 | A chip or `/cr watchers` opened Operations, but not at its card | Since 1.6.2 it scrolls to the card once the panel has drawn it (on Claude Desktop only since 2.0: the app knows where the panel's buttons are and nothing else, so there the card's information mark is looked for), trying again for about two seconds; a card near the end of Operations shows where the panel's end allows. If it stays at the top, `claude --debug-file <path>` says why: `ops: scroll to card-ops-watchers refused (try 1): …` with Claude Code's reason. (`/cr agents` and the agents chip open the Agents section since 1.7.0.) |
-| On Claude Desktop the wheel at times pulls the panel back, or does not move it; dragging the scrollbar helps for a while | Not explained yet, and not seen in any test. Type `/cr diagnostics` in the same chat. *Panel pulled back* holds the last three stretches in which the page turned round more often than a wheel does, kept when it happened, until the session ends. *Panel scrolled* has the latest scrolling of any kind, so for a page that only stood still type it **right after**. Both list the rows the page stood at, how long it waited between them, and which moves were Project Sentinel's own (*by itself*). In memory only: nothing but row numbers and the page's name |
+| On Claude Desktop the wheel pulled the panel back, or did not move it; dragging the scrollbar helped for a while | Found and put right in 2.0: at each redraw the page was shorter for a moment, and the browser set the scroll back to that end. A chat keeps the version it was started with: open a new one. Should it happen again, type `/cr diagnostics` in the same chat: *Panel pulled back* holds the last three stretches in which the page turned round more often than a wheel does, kept when it happened, until the session ends; *Panel scrolled* the latest. *By itself* marks a move of Project Sentinel's own. |
 | `/cr queue` opened Operations, but typing went to the prompt box | Before 1.6.2, with the panel already open, the prompt box kept the keyboard and Claude Code refused to focus the field. Now the panel asks for the keyboard first; Claude Code gives it only while the prompt box is empty. The trace says so if it is refused: `ops: focus ops-queue-input refused (try 1): …`. |
 | "Run 41 left open work" | An ended run of this project left watchers, queued work or open decisions. Nothing moves by itself: resume that session to carry it on there, or **Bring them here**. |
 

@@ -50,8 +50,7 @@ publish or release without the owner's review. Each line here is done and tested
   So what the owner sees in a long conversation may be 1.8.0.
 - Seen in the app through their screenshots: every section draws, the section column's active row is a hard-edged block (no rounded
   corners), fields are narrower than their placeholders. Not seen: the light theme, figures on real long runs.
-- The scroll bug: the needless redraws are gone, **and the owner still sees it at times**. It could not be made to happen, not even in the
-  app's own pane code (below). What is left is evidence from the owner's app: `/cr diagnostics` right after it happened.
+- The scroll bug: found, reproduced and put right in the lab on 17 December (below). Only the owner's app can say it is gone there.
 - **No session can be given control of the Claude app's window** (asked on 17 December: refused for good, by design). What only the app
   itself can show is the owner's to look at.
 - A task's output path is known to the runtime that saw it start: after a reload *Output* is not offered for it.
@@ -78,7 +77,51 @@ holds the 2.1.348 declarations; the ones laid beside the plugin are 2.1.325's. g
 machine (and adds a `.gstack/` line to `.gitignore`: undo it). `gh` is not installed. The docs are served as Markdown: fetch
 `https://code.claude.com/docs/en/<page>.md`.
 
-## The Desktop scroll bug: what the app's code shows (Claude Desktop 19.9903, read only)
+## The Desktop scroll bug: found (17 December 2026, session 13)
+
+**What happens** (Claude Desktop 19.9903.1, engine 2.1.345; read in its pane's code, seen in its own pane in the lab):
+
+1. Each row scrolled asks for the page again, and each answer replaces the panel's whole tree.
+2. To keep pictures from loading anew, the app first takes every `<img>` of the page on show that the next one has too, and puts it
+   into the next one (`t9`: `n.forEach((e, t) => t.replaceWith(e))`), and only then swaps the trees.
+3. While a control of the panel has the focus, the swap removes it, and the browser sends `focusout` at once, the old page still there
+   without its pictures. Any listener that measures the page then makes the browser lay it out, shorter, and set the scroll back to that end.
+4. The pictures come back, the place does not. The next turn of the wheel does it again.
+
+**How it fits the owner's traces** (their geometry: 641 px, 36 rows, scale 1.25): what a page loses without its pictures is 32 px on
+Operations (their rows 12 > 10), 70 on Display (13 > 10), 40 on Behavior (15 > 13), 32 on Handoffs (19 > 17), 88 on Context → Now (15 > 10), 82
+on the Dashboard (14 > 10). Dragging the scrollbar helped for a while because a press there takes the focus off the control.
+
+**Not shown**: which listener in the app's window measures. Its page has over a hundred for `focusout` and `blur`; the lab has none, which is
+why some 350 turns of the wheel before never moved it. With one that measures, the old build fails 48 times in 53 turns
+(`tools/desktop-wire/pull.mjs "<folder of the old plugin>"`), the new one never. The app is the version its code was read from on
+16 December, so no update since is the cause.
+
+**Put right on our side**: every picture in the flow sits in a `Box` that keeps its size (`art`, `span` in `ui/desk/parts.tsx`), so the page is as
+tall without them, whoever measures. 34 pages at 641 and 1400 px: none changes. `tests/glass.test.ts` refuses a picture without such a place. The
+plain look on an older Desktop engine (before 2.1.337) is not covered: 2.1.289 refuses sizes with a fraction.
+
+Also found: a scroll of ours the app refused left its name on the person's next move in the trace (*by itself*), and a deep link that was
+still trying could pull a person who had moved on. Both put right (`ScrollTrace.stayed`, `Runtime.onceDrawn`).
+
+## Keep warm: two faults around it (17 December 2026, session 13)
+
+From what session `48f2756c` recorded, and from every refresh on this machine (`.build/dev2/forks.py`; figures only). `features/cache.ts` and
+`app/cacheGuardian.ts` are unchanged; the fixes are `features/keepWarmScope.ts` and `app/keepWarm.ts`.
+
+- **Paused in a new chat until toggled.** On 16 December a refresh at 21:51 read all 733,339 tokens; the conversation's request at 22:03
+  read 53,442 and wrote 703,377 with nothing seen changed. That chat paused, by its rule, and `cache.v1` kept the verdict for every later
+  chat. The cause of that rebuild is not known: the one field of the request that changed, `thread` from `continue` to `create`, does so
+  routinely (175 of 182 such requests read their cache). The "stopped 11:33" was the time of day, not of a stop.
+- **Gone cold after twenty minutes away.** It had not: Anthropic's answer wrote all 94,873 tokens to the one-hour cache, and Claude Code
+  said warm until 13:17. The refresh at 12:17 read 57,054 and wrote 37,822, and one partial read was taken as proof of the five-minute cache.
+- Refreshes do hold the cache: of 28 on record 23 were answered and 22 read all of it, up to 746,939 tokens and hours apart. Why the one of 12:17 read only the
+  front part is not known (the first request of a chat, on Haiku). The engine marks a fork's parts for five minutes though the
+  conversation's are for an hour; that did not keep the hour from being renewed in any other.
+- Left as it is, for the owner to decide: on a Claude Code before 2.1.333, which reports no lifetime, a partial read still counts as proof
+  of five minutes. The smallest change is in `observeRequest` (`features/cache.ts`): `&& req.read < MIN_PREFIX` where a miss sets `5m`.
+
+## The Desktop scroll bug, before it was found: what the app's code shows (Claude Desktop 19.9903, read only)
 
 Read from `ion-dist.asar` in the app's folder, file `assets/v1/c2719cf1b-CKJmFd9k.js`, around byte 191,300 to 197,600. Not
 reproduced yet, so none of this is a proven cause.

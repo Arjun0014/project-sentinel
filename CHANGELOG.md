@@ -22,7 +22,7 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
   Overview, Context, Behavior, Guardrails, Activity, Setup). Every setting has one home and the rest links to it. A wide panel
   sets the sections beside the page and its cards in two columns. Controls keep their keys.
 - **The panel is drawn again only when something it shows changed.** It was drawn again at every reading of the machine,
-  every two seconds, whichever page was open. (Whether that is why the wheel sometimes pulls back on Desktop is not proven.)
+  every two seconds, whichever page was open. (That was not why the wheel pulled back on Desktop: see Fixed.)
 - **The panel on Claude Desktop has a look of its own** (from Claude Code 2.1.337): glass in each section's color over a lit ground, a
   card that leads each page and answers its question at a glance, one loud button, and routine explanations behind an information mark that
   opens on hover or by a press; what costs, deletes or is held back stays in sight. The context is a dial, the cache's time a ring and Keep
@@ -112,6 +112,22 @@ Work on 2.0, on the branch `sentinel-2.0`. Not released. What is done and what i
 
 ### Fixed
 
+- **The panel on Claude Desktop no longer pulls back under the wheel.** At each redraw, so at each row scrolled, the app takes the pictures
+  out of the page on show to use them in the next one, then swaps the two. While a control of the panel had the focus, something in the app
+  measured the page in between, shorter by its pictures, and the browser set the scroll back to that shorter page's end: 32 to 88 pixels
+  above the real one, which is where the owner's traces stood each time. Every picture now has a place that keeps its size. Reproduced, and
+  then gone, in the app's own pane outside the app; the app's window has the last word.
+- **Keep warm works in a new chat without being turned off and on.** When a check failed in one chat, that was remembered for the install and
+  every later chat began paused, its switch on. A pause now holds in the chat it happened in, also through a reload; another chat starts
+  afresh and says so. Failing in two chats in a row still pauses it everywhere, until you turn it on again.
+- **A warm one-hour cache is no longer called a lapsed five-minute one.** After one refresh that read only part of the cache, Project
+  Sentinel took its lifetime for five minutes, showed it as lapsed, ended Keep warm at 45 minutes and told later chats the same. Claude Code
+  reports the lifetime itself (2.1.333 and later), and its word now goes first; a wrong one remembered from before is put right.
+- Keep warm says its state once, with what to do about it. It said *Paused*, *Stopped* and *No refresh planned* for one pause, and a
+  "stopped" time that was only the time of day. `/cr diagnostics` lists what was decided about the next refresh, and when.
+- **Hover labels on Claude Desktop stay in view.** One near the top of what is in view lost its first lines above it. A label now opens under
+  its mark where there is no room over it, over every card, and inside both edges of the panel; help marks, icon buttons and figures alike.
+- A scroll to a card that still waits is left out once you moved the panel or opened another page.
 - **On Claude Desktop the panel opens at the card it was opened for** (a chip, *Review*, `/cr watchers`). The app tells Claude Code only where
   the panel's buttons are, so a scroll to a card was refused, three times over, and the panel stayed at its top. There the card's
   information mark is looked for now, and the question about a costly change is brought up as the page's top.

@@ -333,6 +333,9 @@ plugin name and source (`project-sentinel_<source>-<id>.json`). Project Sentinel
   how it was learned, Keep warm's verdict on itself and when it was reached, and the short names
   of models on which an effort change rebuilt the cache (`opus-5-5`; at most 12), and Claude Code's
   own cache-write price per model and lifetime, from its estimates (at most 8, kept 30 days).
+- `keepwarm.v1` (2.0), only once Keep warm paused itself: the chats it did so in, at most two, none
+  older than a week when the next is added (the session id, when, and the reason in words and token counts). A
+  chat that shows it works, or you turning it on again, empties it.
 - In a run record, `ops` (1.6.0): the Mission Queue (your queued words, at most 4,000 characters
   each, their targets and states), the Decision Inbox (Claude's questions with their context and
   options, your answers, at most 2,000 characters, and when each was delivered), watchers (their

@@ -133,6 +133,8 @@ plugins/project-sentinel/
                                   rewrite a large warm cache until the person chooses, applies staged ones at a fresh context
     cacheGuardian.ts              Cache Guardian: request telemetry, Keep warm's timer and fork, its
                                   self-check, stable policies, the countdown, the cache's views
+    keepWarm.ts                   around the guardian: how far a pause of Keep warm's own reaches, Claude Code's word on
+                                  the cache's lifetime, what was decided about the next refresh and when
     historian.ts                  incidents and history: the one writer of both; evidence read after a costly rebuild
     checkpoints.ts / journal.ts   how the run stood at its boundaries; what happened in it, grouped by rules
     services.ts                   Claude's background tasks across contexts, and the ports the work's servers listen on
@@ -190,6 +192,7 @@ plugins/project-sentinel/
     cache.ts                      the prompt cache model: observeRequest, miss causes and kinds, the TTL
                                   learned, nextRefresh (Keep warm's schedule), keepWarmTiming (its two
                                   clocks as the person reads them), the stored cache.v1
+    keepWarmScope.ts              the chats Keep warm failed in: whether a remembered pause is this chat's, another's or the method's
     handoff.ts                    Handoff Health and Continuity: healthOf, continuityOf, the stored record
     companion.ts                  Kit: its mood from the status bar's state, and the props for its module
     git.ts                        `git status --porcelain=v1 --branch` parsed into a line
@@ -221,7 +224,8 @@ plugins/project-sentinel/
                                   file per page or family of pages), desk/ (Claude Desktop's own look, Sentinel
                                   Glass: shell.tsx the frame, bar.tsx the status bar and the minimized panel, a file
                                   per section, shared.tsx the parts every page is made of, ink.ts, figures.ts and
-                                  gauges.ts the drawings; its facts come from pane/ and hud.tsx)
+                                  gauges.ts the drawings, tips.tsx the hover labels, measure.ts where things stand on
+                                  a page; its facts come from pane/ and hud.tsx)
   types/index.d.ts                settings schema + PluginState contract (render view models)
 
 tests/                            claude plugin test suites + fixtures (fake host, engine world),
@@ -246,6 +250,7 @@ sites redraw. No feature module touches `$`.
 | Milestone evidence | inside the run record (`evidence`, validated by `evidenceOf` whenever the run is read from the store) | `/clear`, reload, restart | `work`: per milestone under way, when it began and the files its work changed (at most 12) and the outputs Claude named (at most 10); `snapshots` (at most 30): per completed milestone, when and in which session it was verified, its green checks (kind, label, command, when; at most 6), its files (path, Git blob id, size, modification time, whether it is documentation), HEAD, later changes seen (at most 24), the last comparison's status and changes, what re-baselined it. Never file contents. |
 | Quest log | `$.store` `quest.v1`, and the run record's `quest` | everything | lifetime XP, achievements with when each was earned, the last 8 awards; per run, its XP and the milestones already paid for |
 | Prompt cache memory | `$.store` `cache.v1` | everything | the cache lifetime learned (`5m` or `1h`) and how; Keep warm's verdict on itself and when; the short model names on which an effort change was seen to rebuild the cache (at most 12) |
+| Keep warm's pauses | `$.store` `keepwarm.v1` (2.0) | everything | the chats it paused itself in (session id, when, why), at most two; emptied by a chat that proves it works and by the person turning it on |
 | Run operations | the run record's `ops` (1.6.0) | `/clear`, handoffs, reload, restart, a resumed session | the Mission Queue, the Decision Inbox, watchers with their checkpoints, the run budget, the layer's log (§10) |
 | Cache memo | `$.state` `cacheMemo` | hot reload only | the cache's last request (when, its size, model, lifetime), so a reload keeps knowing when it lapses |
 | Last handoff | the run record's `lastHandoff` | `/clear`, reload, restart | when, from and to which session, how (clear, compact, manual), Handoff Health's checks (with *Verification current* and the work left running), the milestone under way then, the plan's count, the tasks left running (each one's end, once its notification reached the fresh context), and Continuity's checks once the fresh context's first turn ended |
@@ -892,7 +897,10 @@ Sentinel does next.
   refresh replaced must still read the cache; if it does, Keep warm is
   verified, and if it does not, Keep warm stops, as it does after two
   refreshes sent in time that found the cache gone. The verdict is kept in
-  `cache.v1` until the person turns Keep warm on again. *Ask before a model
+  `cache.v1`; how far it reaches is `KeepWarmScope`'s (`app/keepWarm.ts`, 2.0): it holds in the chat it was
+  reached in, another chat starts afresh, and two failing in a row hold everywhere, until the person turns
+  Keep warm on again. The same class gives the guardian the lifetime Claude Code reports
+  (`$.session.usage().promptCache.ttl`, 2.1.333), above anything derived from token counts. *Ask before a model
   switch* answers PreModelSwitch with `ask` when a `/model` or picker switch
   would re-send 100k or more warm tokens, and gates the question at a message
   (layer 2 of the *Model / effort cache guard*, above). *Keep policies stable* holds
@@ -1127,6 +1135,7 @@ the prompt box: it is sent once or not at all.
   (the Agent Model Policy), `agentsplus.test.ts` (SubagentStart and
   SubagentStop, an agent's compactions and effort, Resume, *No subagents*
   only when nothing was seen), `keepwarm.test.ts` (Keep warm's two clocks),
+  `keepwarmscope.test.ts` (the owner's two cases of 17 December, replayed from that session's record),
   and `chaos.test.ts`: one run across three fresh contexts with everything at
   once (its header lists what it holds and checks). `router.test.ts` went with
   the router. Live on 2.1.325, headless, with a renamed copy of the plugin:

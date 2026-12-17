@@ -10,7 +10,7 @@ machine load). The updated policy reaches the system prompt from its next reques
 
 Claude Code gives every plugin its own store, a JSON file under `~/.claude/plugins/store/`.
 Project Sentinel keeps `settings.v1` (settings and custom profiles), its run records and what it
-learned about the prompt cache (`cache.v1`) there, in `project-sentinel_<source>-<id>.json`. The
+learned about the prompt cache (`cache.v1`, `keepwarm.v1`) there, in `project-sentinel_<source>-<id>.json`. The
 store is validated on load: unknown values fall back to defaults, numbers are clamped to the
 ranges below, a permission saved as `allow` (a state removed in 1.4.0) reads as `default`, and a
 permission that cannot be read takes its state in the Guarded set, the stricter reading, never a

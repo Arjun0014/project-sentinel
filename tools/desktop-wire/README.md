@@ -14,6 +14,12 @@ no account (the API is the stand-in of [tools/stub-api](../stub-api)). For fault
   told apart (set by the app's code, the page became shorter, neither).
 - `gallery.mjs`: pictures of any page with the preview's made-up data (`tools/desktop-preview/preview.py` draws it first), by the app's own
   pane and whole, whatever their height; `--band` for the status bar's scenes. No Claude Code runs meanwhile.
+- `pull.mjs`: **the wheel that pulled back**, with what made it do so: something in the window that measures the page when a control loses
+  the focus. Every page's height with and without its pictures, then the wheel, the scrollbar and a deep link, hands off at the end. Exits
+  with 1 when a page moved by itself. Given a plugin folder of before 17 December 2026 it fails on most pages.
+- `tips.mjs`: the pointer on every help mark, icon and figure of every page at four places: is the whole label in view, is nothing over it,
+  does the page stay put. `WIDTH`, `HEIGHT`, `ONLY=settings/behavior`.
+- `places.mjs`: where the plugin works out that its controls stand (`ui/desk/measure.ts`) beside where the app puts them.
 - `wheel.mjs` with `page.js`: the app's pane in a real Chromium (its scroller and its swap of the whole tree, written again from
   its bundle), turned with real wheel events (`chromium.mjs` starts it); reports every time the page went back while the wheel went on.
 
@@ -23,7 +29,13 @@ node tools/desktop-wire/wheel.mjs      # CHROME, COLUMNS_, BODY
 node tools/desktop-wire/cards.mjs      # exits with 1 when a card was missed
 node tools/desktop-wire/look.mjs .build/dashboard.png 690 1400 dashboard --light
 node tools/desktop-wire/turns.mjs plugins/project-sentinel 1.25 6
+node tools/desktop-wire/pull.mjs
+node tools/desktop-wire/tips.mjs
+node --experimental-strip-types tools/desktop-wire/places.mjs 641,1400
 ```
+
+They start `claude` from the path. The app runs an engine of its own, often another version: `CLAUDE_BIN` names it
+(`%LOCALAPPDATA%/Claude-Data/<package>/claude-code/<version>/…/claude.exe`).
 
 The requests and the app's logic are read from Claude Desktop 19.9903.1 and are not public API: they may change with any version.
 `app.mjs` names the bundle's files and exports by their minified names: for a new version of the app they are to be found again

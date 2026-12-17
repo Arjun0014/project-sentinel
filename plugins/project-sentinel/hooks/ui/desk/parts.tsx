@@ -15,6 +15,7 @@ import { G, toneProps } from '../theme'
 import * as draw from './ink'
 import type { Hue, Icon } from './ink'
 import { glassUi } from './elements'
+import { hang } from './tips'
 
 /** Whether this surface draws the glass: an engine that does not know a prop refuses the whole drawing, so never a guess. */
 export const isGlass = (kit: Kit): boolean => kit.surface === 'desktop' && kit.caps?.card === true && kit.ui.Svg !== undefined
@@ -114,30 +115,13 @@ export function lamp(kit: Kit, hue: Hue, isOn: boolean, isPulsing = false): Rend
 const helpId = (key: string): string => `help:${key}`
 export const isHelpOpen = (kit: Kit, key: string): boolean => kit.openPicker === helpId(key)
 
-/**
- * The ground of a text over the page: the app's own raised surface, which nothing shows through and which follows its theme.
- * A page holds dozens of these, none of them showing: a picture each would cost the app a reading of it at every redraw.
- */
-const TIP = { borderStyle: 'round', borderColor: draw.flat('steel', 0.45), backgroundColor: 'userMessageBackgroundHover' } as const
-
-/** A text over the page while the pointer is on the keyed Box it sits in, `up` lines above that one's foot: it opens upward, inside its card's width. */
-function tip(kit: Kit, text: string, side: 'left' | 'right', up = 1): RenderElement {
-  const { Box, Text } = glassUi(kit)
-  return (
-    <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={up} {...(side === 'right' ? { right: 0 } : { left: 0 })} width={Math.min(42, Math.max(24, kit.columns - 6))} marginBottom="xs" paddingX="md" paddingY="sm" {...TIP}>
-      <Text size="footnote" wrap="wrap">
-        {text}
-      </Text>
-    </Box>
-  )
-}
-
-/** The mark: its text shows while the pointer rests on it, and a press opens it in place (`helpText`). */
+/** The mark: its text shows while the pointer rests on it, wherever there is room for it (desk/tips.tsx), and a press opens it in place (`helpText`). */
 export function helpMark(kit: Kit, key: string, about: string, text: string, side: 'left' | 'right' = 'right'): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
   const isOpen = isHelpOpen(kit, key)
+  const tip = isOpen ? null : hang(kit, { at: `help-at-${key}`, text, side, isName: false })
   return (
-    <Box key={`help-at-${key}`} flexShrink={0}>
+    <Box key={`help-at-${key}`} flexShrink={0} {...tip?.props}>
       <Button key={markKey(key)} label={`${isOpen ? 'Close the help on' : 'About'} ${about}`} plain onPress={() => kit.actions.togglePicker(helpId(key))}>
         <Box>
           <Text size="heading" {...(isOpen ? { color: draw.flat('sky', 1) } : { dimColor: true })}>
@@ -145,7 +129,7 @@ export function helpMark(kit: Kit, key: string, about: string, text: string, sid
           </Text>
         </Box>
       </Button>
-      {isOpen ? null : tip(kit, text, side)}
+      {tip?.element ?? null}
     </Box>
   )
 }
@@ -346,19 +330,16 @@ type IconAction = { key: string; label: string; icon: Icon; onPress: () => void;
 /** A small button that is its icon alone, the icon under it (`iconActions`): its name shows while the pointer is on it, and a reader is told it. */
 function iconAction(kit: Kit, a: IconAction): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
+  const tip = hang(kit, { at: `act-${a.key}`, text: a.label, side: 'right', isName: true })
   return (
-    <Box key={`act-${a.key}`} flexShrink={0}>
+    <Box key={`act-${a.key}`} flexShrink={0} {...tip.props}>
       <Button key={a.key} label={a.label} plain onPress={a.onPress}>
         {/* Something must be in it, and white space is nothing: a Button that holds nothing shows its label instead. */}
         <Box width={3.4} height={1.4}>
           <Text color="#00000000">·</Text>
         </Box>
       </Button>
-      <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={1} right={0} marginBottom="sm" paddingX="sm" paddingY={0} {...TIP}>
-        <Text size="footnote" wrap="truncate-end">
-          {a.label}
-        </Text>
-      </Box>
+      {tip.element}
     </Box>
   )
 }
@@ -507,14 +488,12 @@ export type Tile = {
   onPress: () => void
 }
 
-/** A tile's height in whole lines: what it says on hover stands clear of it. */
-const TILE_LINES = 6
-
 /** One figure in its own glass; the whole of it leads to where it is told in full, and says what it is on hover. */
 export function tile(kit: Kit, t: Tile, width: string): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
+  const tip = hang(kit, { at: `tile-${t.key}`, text: t.about, side: 'left', isName: false })
   return (
-    <Box key={`tile-${t.key}`} flexDirection="column" width={width} flexShrink={1} minWidth={0}>
+    <Box key={`tile-${t.key}`} flexDirection="column" width={width} flexShrink={1} minWidth={0} {...tip.props}>
       {layer(kit, draw.cardGlass(t.hue, 1.35))}
       {layer(kit, draw.cardGlow(t.hue), true)}
       <Box flexDirection="column" flexGrow={1}>
@@ -539,7 +518,7 @@ export function tile(kit: Kit, t: Tile, width: string): RenderElement {
           </Box>
         </Button>
       </Box>
-      {tip(kit, t.about, 'left', TILE_LINES)}
+      {tip.element}
     </Box>
   )
 }

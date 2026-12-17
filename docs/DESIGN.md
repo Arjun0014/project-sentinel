@@ -101,8 +101,18 @@ in lines of light, and a path of stops; `ui/desk/cards.ts` gives each card its s
   (`face`, `flat`).
 - *Pressable things* are a plain `Button` around a `Box`, so the drawing is ours and the focus ring, the keyboard and the press are the app's.
   Such a `Button` may hold nothing absolute: its layer is beside it, under it.
-- *Information marks* open upward, inside their own card's width: what comes later in the tree paints over what came before, and the pane
-  clips what leaves it.
+- *Hover labels* go where they can be read (`desk/tips.tsx`): over their mark while there is room between it and the top of what is in
+  view, else under it; 8 pixels inside both sides, 12 clear of the window's top and foot, never past the page's end, which would make the
+  page longer. With room on neither side: the roomier one, as wide as the panel, cut to whole lines; a press on the mark opens the whole
+  text in the page. What comes later in the tree paints over what came before, so a label beside its mark is covered by the next card it
+  reaches, below it or at its side: all of them lie in one layer drawn after the page, each opened with its mark by a hover group
+  (`hover.scope`; the mark's own `hover` must change something, a see-through ground, or the app leaves it out of the group). A label is
+  made with `hang`, never by hand. The app tells a plugin which lines are in view but not where a control stands, so that is worked out
+  from the drawing (`desk/measure.ts`, flexbox as the app sets it): within 4 pixels of the app's own pane on every page from 640 pixels on, one line of text at 380.
+- *A picture's place keeps its size.* At each redraw the app takes the pictures out of the page on show to use them in the next one, and
+  something in its window may measure the page in that moment. Were it shorter without them, the browser would set the scroll back to that
+  shorter page's end: the wheel that pulled back. So a picture in the flow sits alone in a `Box` with its size as `minWidth` and
+  `minHeight` (`art`, `span`); a layer, which is out of the flow, needs none. A test holds every page to it.
 - *Wide fields.* The app draws a one-line field as wide as a browser's default, whatever its place; one of two lines or more takes the whole row.
 - *Few pictures.* The app asks for the page again at each row scrolled, and then reads every picture in it anew, whatever its size. So icons
   that stand together are one drawing under their buttons (`strip`, `sectionIcons`), and what a `Box` can draw is no picture: a state's
