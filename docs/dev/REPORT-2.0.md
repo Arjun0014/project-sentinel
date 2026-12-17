@@ -8,10 +8,10 @@ published or released**; the manifests still say 1.8.0. Specification: [PROJECT_
 2.0 is built, and everything that can be checked without the Desktop app or a paid model has been. Four things are open, and each
 needs the owner:
 
-1. **The Desktop app.** The owner did not approve the first design there, then **approved the new one** (Sentinel Glass) after trying its
-   pilot on 17 December. Every page, the status bar and the minimized panel are now drawn in it; the owner has seen the Dashboard and
-   Operations in the app, the rest only a lab has, with the app's own pane code: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md). The wheel
-   still pulls back at times, and that was never reproduced.
+1. **The Desktop app.** The owner did not approve the first design there, then **approved the new one** (Sentinel Glass), and after trying all
+   of it on 17 December: *the new visual direction looks good, preserve it*. They named three faults: the wheel that pulled back, Keep warm
+   paused in a new chat or gone cold, hover labels cut off. Each has its cause and its fix, tested and seen in the app's own pane code
+   outside the app ([LEDGER-2.0.md](LEDGER-2.0.md)); **the owner's own app has still to confirm them.**
 2. **CI.** It has not run on this branch: it starts on a pull request, or by hand once the branch is pushed. macOS and Linux are
    therefore untested for 2.0.
 3. **A real model.** Every live session was answered by a stand-in for the API. What Anthropic's service does with the cache was
@@ -41,7 +41,7 @@ Run → Operations, in the new look.
 | 3.2 | Cache Change Guard | Done | T, C (asked at 248k, staged, applied at the clear) | |
 | 3.3 | Frontier Max without effort | Done | T, C | |
 | 4.1–4.3 | Eight sections, the design system, the Dashboard, the status bar in three sizes | Done | T, C (80 to 200 columns), P (dark and light), D (the Dashboard, Operations) | D for the rest. Cards of one's own choice on the Dashboard were not built |
-| 4.4 | The wheel that pulls back on Desktop | **Partly** | The needless redraws are gone (T); looked for in the app's own pane code over a real engine, with a real wheel, in 1.8.0 and 2.0; `/cr diagnostics` now keeps a trace of it (T, C) | Still seen by the owner, not reproduced, not fixed |
+| 4.4 | The wheel that pulls back on Desktop | **Done, the owner's app to confirm** | Reproduced in the app's own pane with the owner's engine and geometry, its cause found and put right: 48 faults in 53 turns before, none after (`tools/desktop-wire/pull.mjs`, T) | Seen in the app's window; which listener there measures the page |
 | 5 | Context Intelligence, Activity | Done | T, C, P | Tokens per milestone are not shown: no figure there would be honest |
 | 6.1 | Skills: Auto, Light, Manual, Off, pins | Done | T, C on both versions | |
 | 6.2 | MCP servers and connectors | Partly, by decision | T, C | Hide and hold are built. Adding, signing in and removing stay Claude Code's `/mcp`; *always loaded* is not offered |
@@ -117,7 +117,7 @@ Figures are from this one Windows machine.
 
 ## Before a release
 
-1. The Desktop check, with the trace of the wheel.
+1. The owner's check of the three fixes in the app.
 2. Push the branch and let CI run on Linux, macOS and Windows.
 3. A day of real work on it.
 4. The version in both manifests, the changelog's date, the tag.

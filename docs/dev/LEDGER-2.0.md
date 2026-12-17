@@ -36,14 +36,14 @@ publish or release without the owner's review. Each line here is done and tested
 | The regression matrix | [REGRESSION-2.0.md](REGRESSION-2.0.md) | read against the tests |
 | The final report; going back to 1.8 | [REPORT-2.0.md](REPORT-2.0.md) | 1.8.0's own code run over a store 2.0 wrote |
 | Desktop's own look on every page of the panel, the status bar and the minimized panel | `ui/desk/*`; facts shared through the pages in `ui/pane/` | `glass.test.ts`; every page and the bar by the app's own pane code, in both themes; every page on the other surfaces the same before and after. **In the app the owner has seen the pilot (the Dashboard, Operations), and approved it; the rest not yet** |
+| The wheel that pulled back; a pause of Keep warm's kept to its chat, the lifetime from Claude Code; hover labels in view | `ui/desk/parts.tsx` (`art`, `span`), `app/keepWarm.ts`, `features/keepWarmScope.ts`, `ui/desk/tips.tsx`, `ui/desk/measure.ts` | `glass.test.ts`, `keepwarmscope.test.ts`, `tips.test.ts`; `tools/desktop-wire/pull.mjs`, `tips.mjs`, `places.mjs` in the app's own pane |
 | The Desktop side without the app | `tools/desktop-wire` | a real CLI 2.1.348 attached to as the app attaches; the app's own pane code and styles in a Chromium; a real wheel |
 | API capability matrix | [CAPABILITIES.md](../CAPABILITIES.md) | scratch probes on 2.1.348 and 2.1.289, headless |
 
 ## Not done
 
-- **The Desktop look is approved** (17 December, after the owner tried the pilot) and built everywhere. What is left is their word on the
-  pages, the status bar and the minimized panel they have not seen: [DESKTOP-REDESIGN.md](DESKTOP-REDESIGN.md). The installed app
-  (19.9903.1) never asks for the minimized panel, so that one is drawn in the lab only.
+- **The Desktop look is approved** and tried in full by the owner (17 December: *preserve it*). What is left is their word on the three fixes
+  of session 13. The installed app (19.9903.1) never asks for the minimized panel, so that one is drawn in the lab only.
 - **The owner's Desktop loads `plugins/project-sentinel` of this folder** (the marketplace is this directory), over their real store:
   build in a worktree of its own. A conversation keeps the version it was started with: on 17 December this one, open since the 16th at
   13:12, still ran 1.8.0 (its policy text names an effort, which 2.0 does not), while a newer one had written 2.0's entries to the store.
