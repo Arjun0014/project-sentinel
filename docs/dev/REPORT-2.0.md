@@ -1,6 +1,6 @@
 # Project Sentinel 2.0: final report for review
 
-16 December 2026. Branch `sentinel-2.0`, on top of 1.8.0 (`1c245c6`; `git log 1c245c6..` lists the commits), local only. **Nothing was pushed, tagged,
+16 December 2026, brought up to date on the 17th. Branch `sentinel-2.0`, on top of 1.8.0 (`1c245c6`; `git log 1c245c6..` lists the commits), local only. **Nothing was pushed, tagged,
 published or released**; the manifests still say 1.8.0. Specification: [PROJECT_SENTINEL_2_0_SPEC.md](../../PROJECT_SENTINEL_2_0_SPEC.md).
 
 ## In short
@@ -20,10 +20,10 @@ needs the owner:
 
 ## What each label means
 
-**T** tests with a made-up host and clock (890, on Claude Code 2.1.348 and on 2.1.289, the oldest version supported).
+**T** tests with a made-up host and clock (918, on Claude Code 2.1.348 and on 2.1.289, the oldest version supported).
 **C** seen in a real Claude Code on Windows, with the stand-in: real tools, hooks, `/clear`, drawing; no model.
-**P** drawn by the Desktop preview, or by the app's own pane code outside the app. **D** seen in the Desktop app by the owner: the Dashboard and
-Run → Operations, in the new look.
+**P** drawn by the Desktop preview, or by the app's own pane code outside the app. **D** seen in the Desktop app by the owner: the new
+look, tried as a whole on 17 December, before the three fixes.
 
 ## The scope, item by item
 
@@ -40,7 +40,7 @@ Run → Operations, in the new look.
 | 3.1 | Claude Code's own cache reading, beside ours | Done, read only | T | Its values on a real cache |
 | 3.2 | Cache Change Guard | Done | T, C (asked at 248k, staged, applied at the clear) | |
 | 3.3 | Frontier Max without effort | Done | T, C | |
-| 4.1–4.3 | Eight sections, the design system, the Dashboard, the status bar in three sizes | Done | T, C (80 to 200 columns), P (dark and light), D (the Dashboard, Operations) | D for the rest. Cards of one's own choice on the Dashboard were not built |
+| 4.1–4.3 | Eight sections, the design system, the Dashboard, the status bar in three sizes | Done | T, C (80 to 200 columns), P (dark and light), D | Cards of one's own choice on the Dashboard were not built |
 | 4.4 | The wheel that pulls back on Desktop | **Done, the owner's app to confirm** | Reproduced in the app's own pane with the owner's engine and geometry, its cause found and put right: 48 faults in 53 turns before, none after (`tools/desktop-wire/pull.mjs`, T) | Seen in the app's window; which listener there measures the page |
 | 5 | Context Intelligence, Activity | Done | T, C, P | Tokens per milestone are not shown: no figure there would be honest |
 | 6.1 | Skills: Auto, Light, Manual, Off, pins | Done | T, C on both versions | |
@@ -84,8 +84,8 @@ in the matrix. Two matter most:
 
 | | |
 | --- | --- |
-| Code since 1.8.0 | 91 files of the plugin: 15,271 lines added, 2,411 removed; tests: 4,910 added |
-| Tests | 851 pass on 2.1.348 and on 2.1.289, with types, strict validation and the source rules |
+| Code since 1.8.0 | 115 files of the plugin: 23,499 lines added, 2,799 removed; tests: 6,564 added |
+| Tests | 918 pass on 2.1.348 and on 2.1.289, with types, strict validation and the source rules |
 | Hook time per tool call | about 0.2 ms with every module off, 0.35 ms as installed, 0.8 ms with every module on |
 | Per event, as the plugin timed itself live | 2.4 to 3.5 ms |
 | Security, off | nothing is looked at, loaded or timed |

@@ -8,6 +8,8 @@ import type { Settings } from '../hooks/core/settings'
 import { type KeepWarmRecord, carriedFrom, recordOf, withFailure } from '../hooks/features/keepWarmScope'
 import { keepWarmStatus, keepWarmTimingLines, pausedWords } from '../hooks/ui/pane/cache'
 import { fakeHost, flush } from './fixtures/fake-host'
+import { go } from './fixtures/pane'
+import { SESSION, world } from './fixtures/world'
 
 // What the owner saw on 17 December 2026 (Sentinel_Desktop_QA.md), replayed from what that session recorded: a new chat whose
 // Keep warm stood paused until it was turned off and on, for a check that had failed in another chat the evening before; and a
@@ -302,4 +304,58 @@ describe('the record of its pauses', () => {
     expect(carriedFrom({ v: 1, failures: [] }, { sessionId: 'c', now: at(3), verifiedAt: at(2) })).toEqual({ kind: 'elsewhere', at: at(2), reason: null })
     expect(carriedFrom({ v: 1, failures: [{ at: at(0), sessionId: '', reason: null }] }, { sessionId: null, now: at(1), verifiedAt: null })).toMatchObject({ kind: 'elsewhere' })
   })
+})
+
+describe('a pause, on the page', () => {
+  type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown[] }
+  const isNode = (n: unknown): n is Node => typeof n === 'object' && n !== null && !Array.isArray(n)
+  const textOf = (n: unknown): string => (typeof n === 'string' ? n : isNode(n) ? (n.children ?? []).map(textOf).join('') : '')
+  /** The outermost Text that holds these words; null where none does. */
+  const holding = (n: unknown, words: string): Node | null => {
+    if (!isNode(n) || !textOf(n).includes(words)) return null
+    if (n.type === 'Text') return n
+    for (const c of n.children ?? []) {
+      const found = holding(c, words)
+      if (found !== null) return found
+    }
+    return null
+  }
+  const REBUILT = 'Rebuilt 703,377 tokens before the refreshed expiry'
+  const failed = (sessionId: string, minutesAgo = 60) => ({ at: Date.now() - minutesAgo * MIN, sessionId, reason: REBUILT })
+  const CASES = [
+    { name: 'here', failures: [failed('session-1')], says: ['Paused in this chat: the cache was rebuilt though a refresh had kept it. Turn it off and on to try again.', `${REBUILT}.`], never: 'starts afresh' },
+    { name: 'repeated', failures: [failed('S-1', 120), failed('S-2')], says: ['Paused: it failed in the last two chats. Turn it off and on to try again.'], never: 'starts afresh' },
+    { name: 'elsewhere', failures: [failed('S-2')], says: ['It paused itself in another chat (', 'This one starts afresh.'], never: 'Paused' },
+  ]
+
+  for (const c of CASES) {
+    test(`${c.name}: said once and whole on every surface, narrow and wide`, { timeoutMs: 30_000 }, async ($, on) => {
+      const settings = classicSettings()
+      settings.cache.keepWarm = true
+      // A failure older than a week says nothing: the world's clock stands at the real time.
+      const w = world(on, { settings, tokens: 300_000, now: Date.now() })
+      w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'no', verifiedAt: Date.now() - HOUR }
+      w.store['keepwarm.v1'] = { v: 1, failures: c.failures }
+      await $.session.start(SESSION)
+      await w.clock.advance(300)
+      for (const surface of ['terminal', 'vscode', 'mobile', 'desktop'] as const) {
+        for (const columns of [40, 66, 160]) {
+          const where = `${surface} ${columns}`
+          const ui = await $.ui.mount({ plugin: 'project-sentinel', surface, component: 'Pane', requestId: 'control-room', props: { title: 'Control Room', isFocused: true, bodyColumns: columns, placement: 'dock', scroll: { offset: 0, bodyRows: 60 }, view: {} } })
+          await go(ui, w, 'context', 'cache')
+          const tree = await ui.drawn()
+          const text = textOf(tree)
+          for (const words of c.says) {
+            expect(text.split(words).length - 1, `${where}: ${words}`).toBe(1)
+            const line = holding(tree, words)
+            expect(line, `${where}: ${words}`).not.toBeNull()
+            expect(String(line?.props?.wrap ?? 'wrap'), `${where}: ${words}`).not.toMatch(/truncate/)
+          }
+          expect(text, where).not.toContain(c.never)
+          expect(text, where).not.toMatch(/NaN|undefined|null/)
+          await ui.unmount()
+        }
+      }
+    })
+  }
 })
