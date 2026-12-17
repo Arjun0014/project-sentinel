@@ -22,7 +22,7 @@ how it stands:
 
 ## What each label means
 
-**T** tests with a made-up host and clock (930, on Claude Code 2.1.348 and on 2.1.289, the oldest version supported).
+**T** tests with a made-up host and clock (930, on Claude Code 2.1.351, 2.1.348 and 2.1.289, the oldest version supported).
 **C** seen in a real Claude Code on Windows, with the stand-in: real tools, hooks, `/clear`, drawing; no model.
 **P** drawn by the Desktop preview, or by the app's own pane code outside the app. **D** seen in the Desktop app by the owner: the new
 look, tried as a whole on 17 December, and the three fixes after it.
@@ -87,7 +87,7 @@ in the matrix. Two matter most:
 | | |
 | --- | --- |
 | Code since 1.8.0 | 115 files of the plugin: 23,499 lines added, 2,799 removed; tests: 6,564 added |
-| Tests | 930 pass on 2.1.348 and on 2.1.289, with types, strict validation and the source rules |
+| Tests | 930 pass on 2.1.351, 2.1.348 and 2.1.289, with types, strict validation and the source rules |
 | Hook time per tool call | about 0.2 ms with every module off, 0.35 ms as installed, 0.8 ms with every module on |
 | Per event, as the plugin timed itself live | 2.4 to 3.5 ms |
 | Security, off | nothing is looked at, loaded or timed |

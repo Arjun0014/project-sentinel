@@ -7,6 +7,7 @@ import { type AgentLedger, OMIT_MS, agentRows, bandOf, doingWord, limitCount, no
 import { defaultSettings } from '../hooks/core/settings'
 import type { Settings } from '../hooks/core/settings'
 import { hierarchyOf } from '../hooks/ui/pane/agents'
+import { asListed } from './fixtures/agents'
 import { fakeHost } from './fixtures/fake-host'
 import { SESSION, world } from './fixtures/world'
 import { bandProps } from './fixtures/band'
@@ -32,7 +33,7 @@ const spawn = (agentId: string, patch: Partial<Parameters<typeof noteSpawn>[1]> 
   ...patch,
 })
 
-const listed = (id: string, status = 'running', patch: Partial<AgentInfo> = {}): AgentInfo => ({ id, type: 'general-purpose', description: `Task ${id}`, status: status as AgentInfo['status'], ...patch })
+const listed = (id: string, status = 'running', patch: Partial<AgentInfo> = {}): AgentInfo => asListed([{ id, type: 'general-purpose', description: `Task ${id}`, status: status as AgentInfo['status'], ...patch }])[0]!
 
 describe('the agent ledger', () => {
   test('a spawn shows at once, as starting, before Claude Code lists it; the list then takes over its status', () => {

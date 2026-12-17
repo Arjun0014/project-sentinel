@@ -1,6 +1,7 @@
 import type { On, SessionUsage } from 'claude-code'
 import { mock } from 'claude-code/testing'
 
+import { type ListedAgent, asListed } from './agents'
 import { SYSTEMINFO_10000_MB } from './fake-host'
 
 /**
@@ -65,7 +66,7 @@ export function world(
     /** How the person answers Claude Code's question dialog: the words, or a function of the question and its options. */
     askAnswer: 'Deny' as string | ((question: string, options: readonly string[]) => string),
     /** What Claude Code's agent list reports. */
-    agents: [] as import('claude-code').AgentInfo[],
+    agents: [] as ListedAgent[],
     isHandoffWritten: options.isHandoffWritten ?? true,
     /** When the handoff notes were last written; null: a moment after each look (always just written). */
     notesAt: null as number | null,
@@ -115,7 +116,7 @@ export function world(
   // The context blocks of a conversation's first message, as the engine computed them.
   on('prompt.context', ($, e) => ({ blocks: e.blocks }))
 
-  on('agent.list', () => ({ value: live.agents }))
+  on('agent.list', () => ({ value: asListed(live.agents) }))
   on('model.classify', () => ({ value: 'premature' }))
   on('settings.read', () => ({ value: {} }))
 

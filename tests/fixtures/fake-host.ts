@@ -2,6 +2,7 @@ import type { ProcessSpawnChunk, ProcessSpawnResult, SessionUsage } from 'claude
 
 import type { ConfigEnv } from '../../hooks/app/formerStore'
 import type { Host, SpawnStream } from '../../hooks/host'
+import { type ListedAgent, asListed } from './agents'
 
 /** Lets every pending promise chain run (the test environment has no timers). */
 export async function flush(rounds = 60): Promise<void> {
@@ -144,7 +145,7 @@ export function fakeHost(
      */
     answer: undefined as string | null | ((question: string, options: readonly string[]) => string | null) | undefined,
     /** What Claude Code's agent list reports, and what TaskStop answers. */
-    agents: [] as import('claude-code').AgentInfo[],
+    agents: [] as ListedAgent[],
     stopResult: { result: 'stopped' } as import('claude-code').ToolCallResult,
     /** What `$.prompt.submit` answers: a drop reason keeps the prompt out. */
     submitDrop: null as string | null,
@@ -253,7 +254,7 @@ export function fakeHost(
       if (live.advisorTakes) live.userSettings = { ...live.userSettings, advisorModel: args === 'off' ? undefined : args }
       return { text: live.advisorTakes ? `Advisor: ${args}` : '/advisor isn’t available in this environment.' }
     },
-    listAgents: async () => live.agents,
+    listAgents: async () => asListed(live.agents),
     listTools: async () => live.tools.map(name => ({ name, description: '', mcp: false })),
     registerTool: async spec => {
       kept.registeredTools.push(spec.name)
