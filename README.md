@@ -1,11 +1,7 @@
-# Project Sentinel
 
-<p align="center">
-  <picture>
-    <source media="(prefers-reduced-motion: reduce)" srcset="docs/images/film-still.webp">
-    <img src="docs/images/film.webp" width="860" alt="The opening of the Project Sentinel 2.0 film, without its sound. If you run Claude Code for hours: Kit, a small orange creature, types on the status bar while a clock runs from under one hour to six and the milestones fill. You need this: the Dashboard. Context, handed off: the context's dial climbs to 80% and drops back to 4%. Cache, kept warm: the cache's ring, nearly run out, fills up again. And it never loses its place: five contexts as bars under one track of milestones, which close up into the shield. Project Sentinel 2.0, mission control for Claude Code.">
-  </picture>
-</p>
+# Project Sentinel
+https://github.com/user-attachments/assets/9f3d3613-bb56-40e0-bd39-2a9e17b06d9b
+
 
 Mission control for long Claude Code runs: context, run progress and the prompt cache at a
 glance, Autopilot handoffs before the context fills up, guardrails, and a calm view of what Claude
