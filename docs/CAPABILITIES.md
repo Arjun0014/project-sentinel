@@ -82,6 +82,8 @@ Seen with `claude plugin test` on both versions (terminal and Desktop trees; the
 - A `Button` holding elements instead of a label: refused on 2.1.289.
 - `Progress`: not in the 2.1.289 element table.
 - `backgroundColor` (a theme key or `#rrggbb`), `hover` on a keyed `Box` and rounded borders: both versions.
+- Desktop's finishes (2.1, Settings → Display → *Theme*) use nothing Desktop's own look does not already use, and are offered only
+  where that look is drawn (2.1.337 and newer, `caps.card`).
 
 ## Decisions that follow
 

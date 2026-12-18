@@ -8,6 +8,15 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-12-19
+
+Claude Desktop's look in five finishes, Sentinel Glass still the default. The prompt cache's two clocks, the conversation's last
+request and the last use of the cache (a Keep warm refresh), are kept apart, so a rebuild report no longer calls the cache expired
+and not expired at once, and a refresh is judged by what it really read. A rebuild that Anthropic's own diagnosis explains only as
+*no record of the request before* stays unexplained: nothing seen on this side shows a change. Nothing here calls a model that 2.0
+did not. Keep warm never refreshes sooner than before: only later, where Claude Code reports a later use of the cache, and never
+twice at once.
+
 ### Added
 
 - **README:** the opening of the 2.0 film at the top, as a silent loop; a still in its place where the system asks for less motion.

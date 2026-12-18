@@ -1,7 +1,7 @@
 {
   "name": "project-sentinel",
   "displayName": "Project Sentinel",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Project Sentinel keeps long Claude Code runs on track: a status bar, the Control Room panel, Context Autopilot (automatic handoff to a fresh context), Cache Guardian (the prompt cache in view, costly rebuilds explained from evidence, kept warm on request, guarded against model changes), Operations (work queued for later, decisions Claude leaves for you, watchers that wake a parked run at a time or an event, a Cold Resume Guard), Analytics and history on your machine, Extensions (the skills, servers and tools Claude has, hidden or packed per project), optional local Security checks, optional permission categories that ask or deny on top of Claude Code's own, run checkpoints, Frontier Max, a lazy-exit guard, a model per kind of subagent work, Focus view, machine load and Kit, an optional pixel companion.",
   "author": {
     "name": "Project Sentinel contributors"
