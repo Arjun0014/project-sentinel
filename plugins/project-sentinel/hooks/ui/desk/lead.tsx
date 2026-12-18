@@ -50,7 +50,9 @@ export type Lead = {
 /** The card a page begins with. */
 export function lead(kit: Kit, input: Lead): RenderElement {
   const { Box, Text } = glassUi(kit)
-  const k: Kit = inHue({ ...kit, columns: Math.max(16, kit.columns - 7) }, input.hue)
+  // Its section's own hue is the finish's accent under another finish, as the page's is (shell.tsx); a state's hue is kept.
+  const hue = input.hue === draw.SECTION_HUE[input.section] ? draw.chrome(input.hue, true) : input.hue
+  const k: Kit = inHue({ ...kit, columns: Math.max(16, kit.columns - 7) }, hue)
   const isBeside = input.side !== undefined && kit.columns >= SPREAD
   const hasFigure = input.figure !== undefined && input.figure.element !== null && kit.columns >= BESIDE
   const figured = hasFigure ? Math.ceil(input.figure!.px / PX) + 3 : 0
@@ -59,7 +61,7 @@ export function lead(kit: Kit, input: Lead): RenderElement {
   const clear = isBeside ? 0.72 : kit.columns >= SPREAD ? 0.5 : 0.6
   return (
     <Box key={cardKey(input.key)} flexDirection="column">
-      {layer(kit, figures.leadGlass(input.section, input.hue, clear, input.side !== undefined ? 0 : input.rows === undefined ? 1 : 0.72))}
+      {layer(kit, figures.leadGlass(input.section, hue, clear, input.side !== undefined ? 0 : input.rows === undefined ? 1 : 0.72))}
       <Box flexDirection="column" paddingX="xl" paddingY="lg" gap="sm">
         {lift(kit)}
         <Box flexDirection="row" alignItems="center" gap="md">

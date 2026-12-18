@@ -494,6 +494,7 @@ In the panel: **Settings → Display**.
 | `companion` | on / off | off | *Companion*: Kit, a small Claude-orange creature in a lane above the status bar, shows what Claude is doing, in the terminal and on Desktop (VS Code shows its pose, still). A click gets a reaction. `/cr companion on\|off` |
 | `reducedMotion` | on / off | off | *Reduce motion*: still drawings instead of animation (Kit holds one pose for its mood, and the milestone under way on Desktop stops pulsing). `/cr motion off` turns it on. |
 | `openOnStart` | on / off | off | Open the Control Room panel when a session starts. In the terminal it seats from 144 columns. |
+| `desktopTheme` | `glass` / `obsidian` / `frosted` / `graphite` / `darkFrost` | `glass` | *Theme*, offered on Claude Desktop only (2.1): Sentinel Glass, Obsidian Glass, Frosted Glass, Graphite or Dark Frosted Glass. Colors and light only, never the words, controls or layout ([DESIGN.md](DESIGN.md#desktop-finishes)). An absent or unknown value is Sentinel Glass. The terminal, VS Code and older engines keep their look. |
 
 ### Nothing to set
 

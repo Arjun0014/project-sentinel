@@ -41,7 +41,9 @@ const ACTION_HINT: Record<SecurityAction, string> = {
   block: 'does not happen; in what a tool gave, it is masked',
 }
 
-const optionsOf = (c: SecurityCategory) => SECURITY_ACTIONS[c].map(a => ({ value: a, label: ACTION_WORDS[a], hint: ACTION_HINT[a] }))
+/** An action in words: on Claude Desktop the one that tells you is "Notify" (2.1); the terminal and the commands keep their words. */
+const actionWords = (k: Kit, a: SecurityAction): string => (k.surface === 'desktop' && a === 'warn' ? 'Notify' : ACTION_WORDS[a])
+const optionsOf = (k: Kit, c: SecurityCategory) => SECURITY_ACTIONS[c].map(a => ({ value: a, label: actionWords(k, a), hint: ACTION_HINT[a] }))
 
 export const openOf = (v: SecurityView): number => SEVERITIES.reduce((n, s) => n + v.counts[s], 0)
 
@@ -77,7 +79,7 @@ export const kindRows = (r: Kit, v: SecurityView): RenderElement[] =>
       // Each rule of one's own says what it does itself.
       ...(c === 'custom'
         ? { control: { element: buttons(r, [{ key: 'sec-own-rules', label: v.rules.length === 0 ? 'Add one' : fmt.plural(v.rules.length, 'rule'), onPress: () => r.actions.setTab('security', 'rules') }], 'sec-own-rules-wrap', true)!, width: 10 } }
-        : { control: picker(r, { key: `sec-${c}`, value: v.actions[c], options: optionsOf(c), onSelect: a => void (isActionOf(c, a) && r.actions.securityAct(c, a)) }) }),
+        : { control: picker(r, { key: `sec-${c}`, value: v.actions[c], options: optionsOf(r, c), onSelect: a => void (isActionOf(c, a) && r.actions.securityAct(c, a)) }) }),
     }),
   )
 
@@ -282,7 +284,7 @@ function ownRule(k: Kit, r: SecurityView['rules'][number], isOpen: boolean): Ren
         label: r.name,
         subtitle: [kindOf(r.kind).label, r.pattern === r.name ? null : r.pattern, SEVERITY[r.severity].word.toLowerCase(), r.project === null ? 'every project' : r.isHere ? 'this project' : 'another project', r.enabled ? null : 'off'].filter(Boolean).join(' · '),
         isDim: !r.enabled || !r.isHere,
-        control: picker(k, { key: `rule-${r.id}-action`, value: r.action, options: optionsOf('custom').filter(o => o.value !== 'off'), onSelect: a => void (isActionOf('custom', a) && k.actions.ruleChange(r.id, { action: a })) }),
+        control: picker(k, { key: `rule-${r.id}-action`, value: r.action, options: optionsOf(k, 'custom').filter(o => o.value !== 'off'), onSelect: a => void (isActionOf('custom', a) && k.actions.ruleChange(r.id, { action: a })) }),
       })}
       {r.error === null ? null : note(k, `It is not used: ${r.error}`, `rule-${r.id}-error`, 'warn')}
       {opener(k, { key: `rule-${r.id}-open`, label: 'Change', isOpen, isDim: true, onPress: () => k.actions.ruleOpen(isOpen ? null : r.id) })}
@@ -345,7 +347,7 @@ export function rulesPage(kit: Kit, v: SecurityView | undefined): RenderElement 
         SECURITY_CATEGORIES.filter(c => c !== 'custom').flatMap(c => {
           const isOpen = v.builtin?.category === c
           return [
-            opener(r, { key: `builtin-${c}`, label: `${CATEGORY_WORDS[c].label}: ${ACTION_WORDS[v.actions[c]]}`, isOpen, isDim: v.actions[c] === 'off', onPress: () => r.actions.securityShow(isOpen ? null : c) }),
+            opener(r, { key: `builtin-${c}`, label: `${CATEGORY_WORDS[c].label}: ${actionWords(r, v.actions[c])}`, isOpen, isDim: v.actions[c] === 'off', onPress: () => r.actions.securityShow(isOpen ? null : c) }),
             ...(isOpen && v.builtin !== null
               ? v.builtin.rules.map(x =>
                   row(r, {

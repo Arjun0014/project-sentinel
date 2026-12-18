@@ -32,6 +32,9 @@ export type SubagentMode = 'unrestricted' | 'block' | 'ask' | 'limit'
 export type GuardStrictness = 'lenient' | 'standard' | 'strict'
 export type ContinuationMethod = 'clear' | 'compact' | 'manual'
 export type HudPlacement = 'band' | 'status' | 'both' | 'off'
+
+/** Claude Desktop's finish (2.1): Sentinel Glass, the default and the look as it was, or one of four more. Colors and light only. */
+export type DesktopTheme = 'glass' | 'obsidian' | 'frosted' | 'graphite' | 'darkFrost'
 /** The status bar's size: one line, its usual rows, or with the milestone, the checks and what runs as well. */
 export type HudSize = 'compact' | 'standard' | 'expanded'
 
@@ -175,9 +178,10 @@ export type ControlRoomSettings = {
   extensions: { smart: SmartMode; packs: CapabilityPack[] }
   /**
    * `liveLoad`: machine-wide CPU and memory in the status bar (runs the sampler). `companion`: the
-   * pixel companion on the status bar. `reducedMotion`: still drawings instead of animation.
+   * pixel companion on the status bar. `reducedMotion`: still drawings instead of animation. `desktopTheme`: Claude Desktop's
+   * finish (2.1), its look only, outside every profile.
    */
-  ui: { hud: HudPlacement; hudSize: HudSize; toasts: boolean; openOnStart: boolean; liveLoad: boolean; companion: boolean; reducedMotion: boolean }
+  ui: { hud: HudPlacement; hudSize: HudSize; toasts: boolean; openOnStart: boolean; liveLoad: boolean; companion: boolean; reducedMotion: boolean; desktopTheme: DesktopTheme }
   customProfiles: ControlRoomCustomProfile[]
 }
 
@@ -236,6 +240,8 @@ export type HudChip = { key: string; text: string; tone: Tone; opens?: 'ops' | '
 export type HudModel = {
   isVisible: boolean
   size: HudSize
+  /** Claude Desktop's finish (2.1): carried here so the status bar is drawn again the moment it changes. */
+  finish?: DesktopTheme
   /** The status bar's first line: what is happening, in words. */
   headline: HudHeadline
   /** What needs a look, most pressing first; empty when all is calm. */

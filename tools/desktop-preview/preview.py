@@ -67,13 +67,16 @@ def color(v):
     return T[KEYS[v]] if v in KEYS else v
 
 
-def trees_of(out_dir):
+def trees_of(out_dir, theme=None):
     mod = os.path.join(out_dir, 'mod')
     if os.path.isdir(mod):
         shutil.rmtree(mod)
     shutil.copytree(PLUGIN, mod)
     shutil.copytree(os.path.join(REPO, 'tests', 'fixtures'), os.path.join(mod, 'tests', 'fixtures'))
-    shutil.copy(os.path.join(HERE, 'preview.test.ts'), os.path.join(mod, 'tests', 'preview.test.ts'))
+    test = open(os.path.join(HERE, 'preview.test.ts'), encoding='utf-8').read()
+    if theme:
+        test = test.replace("const THEME: string = ''", f"const THEME: string = '{theme}'")
+    open(os.path.join(mod, 'tests', 'preview.test.ts'), 'w', encoding='utf-8').write(test)
     run = subprocess.run(['claude', 'plugin', 'test', mod], capture_output=True, text=True, encoding='utf-8', errors='replace', shell=os.name == 'nt')
     trees = []
     for line in (run.stdout + '\n' + run.stderr).splitlines():
@@ -338,6 +341,7 @@ def main():
     ap.add_argument('--hover', action='append', help='draw the Box with this key as if the pointer were on it')
     ap.add_argument('--columns', type=int, default=None, help='only the drawings of this width')
     ap.add_argument('--reuse', action='store_true', help='draw the trees of the last run again instead of running the plugin')
+    ap.add_argument('--theme', default=None, help="Claude Desktop's finish to draw in: glass, obsidian, frosted, graphite or darkFrost (Settings → Display → Theme)")
     ap.add_argument('--state', default=None, help='only the states that start with this (ready, working-no-plan, working, done-failing, away, kit (and Kit through a turn: kit-idle, kit-thinking, kit-finished, kit-touched), or a pane page: pane-overview, pane-guardrails, pane-activity; Operations: ops-review, sleeping, pane-operations)')
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
@@ -346,7 +350,7 @@ def main():
     if args.reuse and os.path.isfile(kept):
         trees = json.load(open(kept, encoding='utf-8'))
     else:
-        trees = trees_of(args.out)
+        trees = trees_of(args.out, args.theme)
         json.dump(trees, open(kept, 'w', encoding='utf-8'))
     if args.light:
         T.update(DAY)

@@ -4,7 +4,8 @@
  */
 
 import type { TabId, TimelineKind } from '../../../types'
-import { type Hue, ICONS, type Icon, clamp, doc, edge, escape, fill, ink, line, n, once, shade, stop } from './ink'
+import { type Palette, palette } from './finish'
+import { type Hue, ICONS, type Icon, SHINE, alpha, clamp, doc, edge, escape, fill, ink, line, n, once, shade, stop, stops } from './ink'
 
 // ---------------------------------------------------------------------------
 // What leads a page
@@ -46,8 +47,10 @@ const MOTIF: Record<Exclude<TabId, 'dashboard'>, (hue: Hue) => string> = {
  * the words; `low`: the share of its height the sign is gone at, where something runs across the card under it (0: no sign, where a
  * chart has its place).
  */
-export const leadGlass = once((section: Exclude<TabId, 'dashboard'>, hue: Hue, clear: number, low: number) =>
-  fill(
+export const leadGlass = once((section: Exclude<TabId, 'dashboard'>, hue: Hue, clear: number, low: number) => {
+  const p = palette()
+  if (p !== null) return finishLeadGlass(p, section, hue, clear, low)
+  return fill(
     `<defs>` +
       `<linearGradient id="t" x2="1" y2=".6">${stop(ink(hue, 0.18, 0.28))}${stop(ink(hue, 0.05, 0.08), 0.6)}${stop(ink('violet', 0.1, 0.18), 1)}</linearGradient>` +
       `<linearGradient id="e" x2="1" y2="1">${stop(ink(hue, 0.6, 0.75))}${stop(line(0.12, 0.16), 0.4)}${stop(ink('violet', 0.3, 0.35), 1)}</linearGradient>` +
@@ -60,8 +63,38 @@ export const leadGlass = once((section: Exclude<TabId, 'dashboard'>, hue: Hue, c
       edge(20, `fill="url(#t)"`) +
       `<g clip-path="url(#k)"><svg x="100%" overflow="visible"><rect x="-420" width="420" height="390" fill="url(#g)"/></svg>${low === 0 ? '' : `<g mask="url(#o)"><g${low < 1 ? ' mask="url(#u)"' : ''}><svg x="100%" overflow="visible"><g fill="none" stroke-width="1">${MOTIF[section](hue)}</g></svg></g></g>`}</g>` +
       edge(20, `fill="none" stroke="url(#e)"`),
-  ),
-)
+  )
+})
+
+/**
+ * The same under another finish (finish.ts): the finish's own lead glass, as the Dashboard's (ink.ts heroArt), and the section's
+ * sign in the finish's light, at the strength of its wave. A warm light lies behind the sign where the finish has one; a card with
+ * a chart in its place (no sign) is plain glass, as the studies draw it. A lead in amber or red keeps a trace of that tone, as
+ * its tile keeps it (ink.ts emblem): the words say it, the glass only follows.
+ */
+function finishLeadGlass(p: Palette, section: Exclude<TabId, 'dashboard'>, hue: Hue, clear: number, low: number): string {
+  const l = p.lead
+  const tone = hue === 'amber' || hue === 'red' ? p.hues[hue] : null
+  const isLit = low > 0 && l.glow !== null
+  const sign = low === 0 ? '' : `<g mask="url(#o)"><g${low < 1 ? ' mask="url(#u)"' : ''}><svg x="100%" overflow="visible"><g fill="none" stroke-width="1" opacity="${n(Math.min(1, l.wave * 1.8))}">${MOTIF[section]('accent')}</g></svg></g></g>`
+  return fill(
+    `<defs>` +
+      (l.sheen.length === 0 ? '' : `<linearGradient id="t" x2="1" y2=".4">${stops(l.sheen)}</linearGradient>`) +
+      (tone === null ? '' : `<linearGradient id="c" x2="1" y2=".6">${stop(alpha(tone, p.isLight ? 0.12 : 0.16))}${stop(alpha(tone, 0), 0.6)}</linearGradient>`) +
+      (isLit ? `<radialGradient id="g">${stop(l.glow!)}${stop(alpha(l.glow!, 0), 1)}</radialGradient>` : '') +
+      `<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="-420" x2="0">${stop(alpha(p.crest, 0.3))}${stop(alpha(p.accent, 0.85), 1)}</linearGradient>` +
+      `<linearGradient id="e" x2="0" y2="1">${stop(p.card.top)}${stop(p.card.rim, 0.1)}${stop(p.card.rim, 1)}</linearGradient>${p.card.shine > 0 ? SHINE : ''}` +
+      `<linearGradient id="q"><stop offset="${n(clear)}" stop-color="#fff" stop-opacity="0"/><stop offset="${n(Math.min(1, clear + 0.28))}" stop-color="#fff"/></linearGradient>` +
+      `<mask id="o"><rect width="100%" height="100%" fill="url(#q)"/></mask><linearGradient id="r" x2="0" y2="1"><stop offset="${n(low * 0.5)}" stop-color="#fff"/><stop offset="${n(low)}" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="u"><rect width="100%" height="100%" fill="url(#r)"/></mask><clipPath id="k">${edge(20, '', 1)}</clipPath>` +
+      `</defs>` +
+      edge(20, `fill="${l.body}"`) +
+      (l.sheen.length === 0 ? '' : edge(20, 'fill="url(#t)"')) +
+      (tone === null ? '' : edge(20, 'fill="url(#c)"')) +
+      `<g clip-path="url(#k)">${isLit ? '<ellipse cx="84%" cy="50%" rx="44%" ry="90%" fill="url(#g)"/>' : ''}${sign}</g>` +
+      edge(20, 'fill="none" stroke="url(#e)"') +
+      (p.card.shine > 0 ? edge(20, `fill="none" stroke="url(#h)" stroke-opacity="${n(p.card.shine)}" stroke-width="1.2"`) : ''),
+  )
+}
 
 // ---------------------------------------------------------------------------
 // Rings
@@ -86,7 +119,7 @@ export const count = once((fraction: number, mark: number, value: string, sub: s
       (f > 0.004 ? [` opacity=".55" filter="url(#s)"`, ''].map(x => `<circle cx="${c}" cy="${c}" r="${n(r)}" stroke="url(#g)" stroke-linecap="round" stroke-dasharray="${n(round * f)} ${n(round + 1)}" transform="rotate(-90 ${c} ${c})"${x}/>`).join('') : '') +
       `</g>` +
       (mark > 0 && mark < 1 ? `<path d="M${on(r - 8)}L${on(r + 8)}" stroke="${ink('coral')}" stroke-width="3" stroke-linecap="round"/>` : '') +
-      `<g text-anchor="middle" fill="currentColor"><text x="${c}" y="${n(c + size * (sub === '' ? 0.07 : 0.035))}" font-size="${n(size * (value.length > 5 ? 0.17 : 0.215))}" font-weight="600" letter-spacing="-.5">${escape(value)}</text>` +
+      `<g text-anchor="middle" fill="${palette()?.ink ?? 'currentColor'}"><text x="${c}" y="${n(c + size * (sub === '' ? 0.07 : 0.035))}" font-size="${n(size * (value.length > 5 ? 0.17 : 0.215))}" font-weight="600" letter-spacing="-.5">${escape(value)}</text>` +
       (sub === '' ? '' : `<text x="${c}" y="${n(c + size * 0.175)}" font-size="${size < 110 ? 10.5 : 12}" fill-opacity=".7">${escape(sub)}</text>`) +
       `</g>`,
   )
@@ -95,7 +128,8 @@ export const count = once((fraction: number, mark: number, value: string, sub: s
 // ---------------------------------------------------------------------------
 // Charts: as wide as their place, one scale each; the words beside them say the figures
 
-const GRID = `stroke="${line(0.1, 0.12)}"`
+/** A grid line, in the finish the drawing is made in (worked out each time: a constant would keep the first one's). */
+const grid = (): string => `stroke="${line(0.1, 0.12)}"`
 
 /** A limit across a chart, at a share of its height from the foot. */
 const limit = (share: number): string => `<line x2="100%" y1="${n((1 - clamp(share)) * 100)}%" y2="${n((1 - clamp(share)) * 100)}%" stroke="${ink('coral')}" stroke-width="1.5" stroke-dasharray="5 4"/>`
@@ -115,7 +149,7 @@ export const uprights = once((values: string, mark: number, current: number, hue
     })
     .join('')
   const paint = (id: string, of: Hue): string => `<linearGradient id="${id}" x2="0" y2="1">${stop(ink(of))}${stop(ink(of, 0.35, 0.3), 1)}</linearGradient>`
-  return fill(`<defs>${paint('g', hue)}${paint('m', 'amber')}</defs>${[0.25, 0.5, 0.75].map(y => `<line x2="100%" y1="${y * 100}%" y2="${y * 100}%" ${GRID}/>`).join('')}<line x2="100%" y1="100%" y2="100%" ${GRID} stroke-width="2"/>${bars}${mark > 0 && mark <= 1 ? limit(mark) : ''}`)
+  return fill(`<defs>${paint('g', hue)}${paint('m', 'amber')}</defs>${[0.25, 0.5, 0.75].map(y => `<line x2="100%" y1="${y * 100}%" y2="${y * 100}%" ${grid()}/>`).join('')}<line x2="100%" y1="100%" y2="100%" ${grid()} stroke-width="2"/>${bars}${mark > 0 && mark <= 1 ? limit(mark) : ''}`)
 })
 
 /**
@@ -142,8 +176,8 @@ export const courses = once((lines: string, mark: number, hue: Hue, last: boolea
     .join('')
   return fill(
     `<defs><linearGradient id="g" x2="0" y2="1">${stop(ink(hue, 0.35, 0.42))}${stop(ink(hue, 0), 1)}</linearGradient><linearGradient id="l" gradientUnits="userSpaceOnUse" x2="100">${stop(ink(hue, 0.7, 0.7))}${stop(ink(hue), 1)}</linearGradient></defs>` +
-      [0.25, 0.5, 0.75].map(y => `<line x2="100%" y1="${y * 100}%" y2="${y * 100}%" ${GRID}/>`).join('') +
-      `<line x2="100%" y1="100%" y2="100%" ${GRID} stroke-width="2"/>${drawn}${mark > 0 && mark <= 1 ? limit(mark) : ''}`,
+      [0.25, 0.5, 0.75].map(y => `<line x2="100%" y1="${y * 100}%" y2="${y * 100}%" ${grid()}/>`).join('') +
+      `<line x2="100%" y1="100%" y2="100%" ${grid()} stroke-width="2"/>${drawn}${mark > 0 && mark <= 1 ? limit(mark) : ''}`,
   )
 })
 

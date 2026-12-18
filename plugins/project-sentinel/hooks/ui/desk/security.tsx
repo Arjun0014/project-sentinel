@@ -43,7 +43,7 @@ export function glassSecurity(kit: Kit, v: SecurityView | undefined): RenderElem
       ? null
       : card(k, {
           key: 'security-top',
-          title: open > 0 ? 'The gravest' : 'Elsewhere',
+          title: open > 0 ? 'Priority findings' : 'Elsewhere',
           icon: 'alert',
           hue: open > 0 ? openHue(v) : 'steel',
           rows: r => [
@@ -57,7 +57,7 @@ export function glassSecurity(kit: Kit, v: SecurityView | undefined): RenderElem
   const kinds = (k: Kit) =>
     card(k, {
       key: 'security-kinds',
-      title: 'What happens when it finds one',
+      title: 'Detection rules',
       footer: 'Ask and Refuse act before a call runs. What a tool gave has happened already: there they mask it, so Claude does not read the value.',
       rows: r => kindRows(r, v),
     })

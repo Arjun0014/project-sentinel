@@ -22,7 +22,7 @@ import { ALERT_MARK, CELL_PLACE, CHECK_MARK, type Cell, type CellTier, type HudP
 import type { Kit } from '../kit'
 import { clip } from '../primitives'
 import { G, STATE_MARK, scaleTrack, toneProps } from '../theme'
-import { glassUi } from './elements'
+import { glassUi, hostUi } from './elements'
 import * as gauges from './gauges'
 import * as draw from './ink'
 import type { Hue, Icon } from './ink'
@@ -63,9 +63,12 @@ function toned(kit: Kit, key: string, list: readonly Span[]): RenderElement[] {
   ))
 }
 
-/** What a reading says beyond its figure, on the card the app lifts above everything here, on a ground of the app's own. */
+/**
+ * What a reading says beyond its figure, on the card the app lifts above everything here, on a ground of the app's own: in the
+ * app's own text colors, whatever the finish (`hostUi`).
+ */
 function aboutCard(kit: Kit, title: string, lines: readonly (string | null)[]): RenderElement {
-  const { Box, Text } = glassUi(kit)
+  const { Box, Text } = hostUi(kit)
   return (
     <Box position="absolute" display="none" hover={{ display: 'flex' }} bottom={1} left={0} flexDirection="column">
       <Box flexDirection="column" width={40} rowGap={0.4}>

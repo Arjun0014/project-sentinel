@@ -11,6 +11,8 @@
 import { atom, read } from 'claude-code'
 import type { EngineInterface, Register, RenderElement, RenderSurface } from 'claude-code'
 
+import type { DesktopTheme } from '../types'
+
 import { PANE_ID } from './constants'
 import { POLICY_SECTION_ID } from './core/policy'
 import { isObviouslyDangerous } from './features/permissions/categories'
@@ -22,6 +24,8 @@ import * as Views from './app/views'
 import type { Host } from './host'
 import { type Kit, placementOf, uiOf } from './ui/kit'
 import { CardNumbers, glassHud } from './ui/desk/bar'
+import { finishUi } from './ui/desk/elements'
+import { PALETTES, finishOf, setFinish } from './ui/desk/finish'
 import { isGlass } from './ui/desk/parts'
 import { hudView } from './ui/hud'
 import { viewOf } from './ui/nav'
@@ -272,16 +276,27 @@ const listedOf = (v: unknown): { name: string; scope: string; state: string }[] 
 export const register: Register = on => {
   const rt = new Runtime()
   const actions = actionsOf(rt)
-  const kitOf = (table: Parameters<typeof uiOf>[0], columns: number, surface: RenderSurface, placement?: Kit['placement']): Kit => ({
-    ui: uiOf(table, surface),
-    actions,
-    columns: Math.max(20, columns),
-    surface,
-    now: Date.now(),
-    openPicker: null,
-    placement,
-    caps: Views.capsOf(rt.engineVersion),
-  })
+  /**
+   * The surface's element table and what it is drawn with. `finish`: Claude Desktop's (ui/desk/finish.ts), set here, where every
+   * drawing begins, so all of the drawing is made in it; only Desktop's own look takes one, every other drawing Sentinel Glass's.
+   */
+  const kitOf = (table: Parameters<typeof uiOf>[0], columns: number, surface: RenderSurface, placement?: Kit['placement'], finish: DesktopTheme = 'glass'): Kit => {
+    const caps = Views.capsOf(rt.engineVersion)
+    const ui = uiOf(table, surface)
+    const isOwnLook = surface === 'desktop' && caps.card === true && ui.Svg !== undefined
+    const id = isOwnLook ? finishOf(finish) : 'glass'
+    setFinish(id)
+    return {
+      ui: id === 'glass' ? ui : finishUi(ui, PALETTES[id]),
+      actions,
+      columns: Math.max(20, columns),
+      surface,
+      now: Date.now(),
+      openPicker: null,
+      placement,
+      caps,
+    }
+  }
 
   // -------------------------------------------------------------------------
   // Session lifecycle
@@ -675,7 +690,7 @@ export const register: Register = on => {
           <ui.Client key="kit" module="./kit.client.tsx" props={kitProps} flexGrow={1} />
         )
     }
-    const kit = kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface)
+    const kit = kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, undefined, hud.finish)
     const own = isGlass(kit)
       ? barCards.apart(kit, glassHud(kit, hud, stage, e.props.maxRows), JSON.stringify([hud, e.props.bodyColumns, e.props.maxRows]))
       : hudView(kit, hud, stage, e.props.maxRows)
@@ -712,7 +727,7 @@ export const register: Register = on => {
     const scroll = (e.props as { scroll?: { offset?: unknown; bodyRows?: unknown } }).scroll
     const rows = scroll?.bodyRows
     if (e.surface === 'desktop' && placement !== 'widget') rt.scrollTrace.note(rt.clock(), scroll?.offset, rows, `${pane.tab}/${pane.view}`)
-    return paneView({ ...kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement), rows: typeof rows === 'number' && rows > 0 ? rows : undefined, top: typeof scroll?.offset === 'number' && scroll.offset > 0 ? scroll.offset : 0 }, data)
+    return paneView({ ...kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, placement, pane.settings.ui.desktopTheme), rows: typeof rows === 'number' && rows > 0 ? rows : undefined, top: typeof scroll?.offset === 'number' && scroll.offset > 0 ? scroll.offset : 0 }, data)
   })
 
   on('ui.render', { component: 'ToolUse' }, async ($, e, next) => {

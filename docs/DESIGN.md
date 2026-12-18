@@ -154,6 +154,47 @@ in lines of light, and a path of stops; `ui/desk/cards.ts` gives each card its s
 **The minimized panel** is a glance in the same glass: what needs the person, what the run does, the context's dial, the work's bar. It
 holds no control, for a click may not reach it. Claude Desktop 19.9903 does not ask for it yet.
 
+### Desktop: finishes
+
+Since 2.1, Settings → Display → *Theme* (`ui.desktopTheme`) sets the finish Desktop's own look is drawn in. **Sentinel Glass**, all
+of the above, is the default. The four others follow the owner's studies of December 2026: **Obsidian Glass** (smoked black glass,
+copper light, a coral action), **Frosted Glass** (light pearl glass on a cyan and lilac ground, dark ink, an indigo action),
+**Graphite** (matte charcoal, crisp hairlines, neutral controls, a coral action) and **Dark Frosted Glass** (clear navy glass, teal and
+violet light, edge highlights, an ice-blue action), at the study's default of transparency 62 and reflections 86.
+
+- *Colors and light only.* Every finish draws the same tree: the same words, controls and keys, places and sizes, icons, wave, dials,
+  charts, hover labels, pulse and Kit. A test draws every page at two widths and the status bar at three in all five finishes and
+  compares them with their colors taken out.
+- *Resolved at one boundary.* `register.tsx kitOf`, where each drawing of Desktop's own look begins, sets the finish
+  (`ui/desk/finish.ts`) and wraps the element table (`finishUi`, `ui/desk/elements.ts`): a text's theme key or `dimColor` becomes the
+  finish's ink or hue, a text that names no color takes its ink (inside a text with a color, that color, as before), a hover label's
+  raised ground is the finish's own. `ui/desk/ink.ts` makes each drawing's colors from the finish's palette instead of
+  `currentColor`, and keeps each finish's drawings apart (`once`). Under Sentinel Glass the table and the drawings are the ones it
+  always had, byte for byte (tested). Nothing else asks which finish is on.
+- *Fixed palettes.* Sentinel Glass follows the session's theme through `currentColor`. The four others set their text as well, so each
+  reads the same under the app's light and dark theme: words keep 4.5:1 and secondary text 3:1 on the finish's own glass (tested).
+- *One light.* Where Sentinel Glass says where you are in a section's or a card's own hue, another finish has one light, as the
+  studies draw it: the place one is at and the page's own parts (its links, the chosen view, switches, charts, the card that leads it)
+  take the finish's accent, the rest of the navigation a quiet neutral, a card's sign a neutral tile (`chrome`, `shell.tsx`, `card`,
+  `lead`). State keeps its colors and its words: a hue given for a state, a card whose sign is an alert, a lead in amber or red (a
+  trace of it on the glass). What is on or under way, violet in Sentinel Glass, is the studies' blue.
+- *Approximations.* The studies blur what lies under the glass (`backdrop-filter`); an image cannot, so the glass is a see-through
+  fill over the finish's own drawn ground, with SVG gradients, alpha, a brighter top rim and, in Dark Frosted Glass, a directional
+  edge light. The app's native controls (a picker, a text field, the focus ring) and Code blocks keep the app's own look.
+- *Native controls stay readable.* The app draws a picker or a field in its own theme whatever the finish, so under its light theme
+  a dark finish would put dark words on dark glass. Under the four finishes each stands on a plain fill of the app's own surface
+  (`userMessageBackground`, which the app resolves in its theme), placed as the app places the control (`groundOf`): no border, so
+  nothing moves; its corners are square. The one thing a finish adds to the tree; the tests compare pages without it. In the same
+  way the status bar's reading cards, which the app lifts onto a ground of its own in its theme, keep the app's own text colors
+  (`hostUi`).
+- *Outside every profile and request.* Like the rest of Display it is no part of a profile, adds nothing to the system prompt, sends
+  no note to Claude and leaves the cache alone. A change redraws at once and is kept with the other settings. An absent or unknown
+  value is Sentinel Glass. Only Desktop's own look offers it: the terminal, VS Code, the phones and an older engine's Desktop keep
+  theirs.
+- *Four Desktop labels* changed with it: Runtime's *Activity log* (was *What happened*), Security's *Priority findings* (*The
+  gravest*) and *Detection rules* (*What happens when it finds one*), and a security kind's *Notify* (*Tell me*). The terminal, the
+  commands and every stored value keep their words.
+
 ## Hierarchy and rhythm
 
 | Level | Terminal | Use |

@@ -4,7 +4,8 @@
  */
 
 import type { HudState, Tone } from '../../../types'
-import { type Hue, ICONS, type Icon, clamp, doc, edge, escape, fill, ink, line, n, once, shade, stop } from './ink'
+import { palette } from './finish'
+import { type Hue, ICONS, type Icon, alpha, clamp, doc, edge, escape, fill, ink, line, n, once, shade, stop } from './ink'
 
 /** What the run does, as a sign. */
 export const STATE_ICON: Record<HudState, Icon> = {
@@ -29,6 +30,25 @@ export const STATE_ICON: Record<HudState, Icon> = {
  */
 export const barGlass = once((hue: Hue, radius: number) => {
   const k = hue === 'red' ? 0.6 : 1
+  const p = palette()
+  if (p !== null) {
+    // Another finish: its own ground, its light at the left, and the state's hue as a glow at the sign, never a colored bar.
+    const b = p.bar
+    return fill(
+      `<defs><linearGradient id="t" x2="1" y2=".6">${stop(b.from)}${stop(b.to, 1)}</linearGradient>` +
+        `<radialGradient id="l" gradientUnits="userSpaceOnUse" cx="60" cy="0" r="420">${stop(b.glow)}${stop(alpha(b.glow, 0), 1)}</radialGradient>` +
+        `<radialGradient id="g" gradientUnits="userSpaceOnUse" cx="24" cy="18" r="150">${stop(ink(hue, 0.14 * k, 0.2 * k))}${stop(ink(hue, 0), 1)}</radialGradient>` +
+        `<linearGradient id="e" x2="0" y2="1">${stop(p.card.top)}${stop(p.card.rim, 0.25)}${stop(p.card.rim, 1)}</linearGradient>` +
+        (p.card.shine > 0 ? `<linearGradient id="h" x2="1" y2="1"><stop stop-color="#eefeffcd"/><stop offset=".18" stop-color="#eefeff00"/><stop offset=".82" stop-color="#b5dfff00"/><stop offset="1" stop-color="#b5dfff91"/></linearGradient>` : '') +
+        `</defs>` +
+        edge(radius, 'fill="url(#t)"') +
+        edge(radius, 'fill="url(#l)"') +
+        edge(radius, 'fill="url(#g)"') +
+        (p.id === 'darkFrost' ? edge(radius, `fill="${p.card.body}"`) : '') +
+        edge(radius, 'fill="none" stroke="url(#e)"') +
+        (p.card.shine > 0 ? edge(radius, `fill="none" stroke="url(#h)" stroke-opacity="${n(p.card.shine)}" stroke-width="1.2"`) : ''),
+    )
+  }
   return fill(
     `<defs>` +
       `<linearGradient id="t">${stop(ink(hue, 0.15 * k, 0.24 * k))}${stop(ink('violet', 0.06, 0.12), 0.45)}${stop(ink('sky', 0.09, 0.15), 1)}</linearGradient>` +
@@ -70,10 +90,13 @@ export const smallDial = once((fraction: number, marker: number, tone: Tone, siz
   const f = clamp(fraction)
   const hues: [Hue, Hue] = tone === 'bad' ? ['red', 'coral'] : tone === 'warn' ? ['amber', 'coral'] : ['sky', 'violet']
   const hasMark = marker > 0 && marker <= 1
+  // Under another finish the fill is in its own light while all is well, as the panel's dial.
+  const p = palette()
+  const lit: [string, string] = p !== null && tone !== 'bad' && tone !== 'warn' ? [p.accent, p.crest] : [ink(hues[0]), ink(hues[1])]
   return doc(
     size,
     size,
-    `<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">${stop(ink(hues[0]))}${stop(ink(hues[1]), 1)}</linearGradient></defs><g fill="none" stroke-width="4" stroke-linecap="round">` +
+    `<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">${stop(lit[0])}${stop(lit[1], 1)}</linearGradient></defs><g fill="none" stroke-width="4" stroke-linecap="round">` +
       `<path d="${arc(0, 1)}" stroke="${line(0.12, 0.16)}"/>` +
       (hasMark && marker < 0.97 ? `<path d="${arc(marker, 1)}" stroke="${ink('coral', 0.3, 0.32)}"/>` : '') +
       (f > 0.004 ? `<path d="${arc(0, f)}" stroke="url(#g)"/>` : '') +

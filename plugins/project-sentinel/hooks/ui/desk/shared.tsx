@@ -18,6 +18,7 @@ import type * as plain from '../primitives'
 import { G, SERIES, SVG_COLOR, diffCells, toneProps, trackStops } from '../theme'
 import { CARDS, iconFor } from './cards'
 import { glassUi } from './elements'
+import { palette } from './finish'
 import * as figures from './figures'
 import * as draw from './ink'
 import type { Hue } from './ink'
@@ -28,8 +29,11 @@ type Shared =
   | 'switchControl' | 'segmented' | 'withButton' | 'stepper' | 'link' | 'meterBar' | 'timelineStrip' | 'legend' | 'columns' | 'diffSquares'
 type Charts = 'barList' | 'dayChart' | 'growthChart'
 
-/** The shared parts in glass, and the hue of the place they are drawn in: the section's, or the card's own. */
-export type GlassParts = { hue: Hue } & Pick<typeof plain, Shared> & Pick<typeof charts, Charts>
+/**
+ * The shared parts in glass, and the hue of the place they are drawn in (`hue`): the section's, or the card's own. `home`: the
+ * section's own hue, where another finish draws the page in its accent (shell.tsx).
+ */
+export type GlassParts = { hue: Hue; home?: Hue } & Pick<typeof plain, Shared> & Pick<typeof charts, Charts>
 
 type Child = RenderElement | null | false | undefined
 const present = (list: readonly Child[]): RenderElement[] => list.filter((c): c is RenderElement => c !== null && c !== false && c !== undefined)
@@ -81,14 +85,19 @@ const lowered = (title: string): string => (title === '' ? 'this card' : /^[A-Z]
 
 const card: GlassParts['card'] = (kit, input) => {
   const look = CARDS[input.key]
-  const hue = input.hue ?? look?.hue ?? hueOf(kit)
+  // Under another finish a card's own color (cards.ts) says only which card it is, and the finish has one light, its accent; a
+  // card whose sign is an alert keeps its tone, as a hue given for a state does. Its sign is still chosen by the section's hue.
+  const isGlass = palette() === null
+  const lookHue = look === undefined ? undefined : isGlass || look.icon === 'alert' ? look.hue : 'accent'
+  const own = input.hue ?? lookHue
+  const hue = own ?? hueOf(kit)
   const title = input.title ?? ''
   const footer = input.footer === undefined || input.footer === '' ? null : input.footer
   const isFooterShown = footer !== null && input.isFooterShown === true
   return panel(inHue(kit, hue), {
     key: input.key,
     title,
-    icon: input.icon ?? look?.icon ?? iconFor(hue),
+    icon: input.icon ?? look?.icon ?? iconFor(own ?? (isGlass ? hue : (kit.glass?.home ?? hue))),
     hue,
     aside: input.aside,
     asideTone: input.asideTone,
@@ -187,8 +196,8 @@ const switchControl: GlassParts['switchControl'] = (kit, input) => {
   return { element: labeled('Switch'), width: 6, labeled }
 }
 
-/** The ground of controls that stand together as one. */
-const GROUP = { ...ROUND, borderColor: draw.flat('steel', 0.24), backgroundColor: draw.flat('steel', 0.1) } as const
+/** The ground of controls that stand together as one: worked out at each drawing, in the finish it is made in. */
+const group = () => ({ ...ROUND, borderColor: draw.flat('steel', 0.24), backgroundColor: draw.flat('steel', 0.1) }) as const
 
 /** One of a few, side by side in a group, the chosen one lit. */
 const segmented: GlassParts['segmented'] = (kit, input) => {
@@ -196,7 +205,7 @@ const segmented: GlassParts['segmented'] = (kit, input) => {
   const hue = hueOf(kit)
   return {
     element: (
-      <Box key={input.key} flexDirection="row" flexWrap="wrap" {...GROUP}>
+      <Box key={input.key} flexDirection="row" flexWrap="wrap" {...group()}>
         {input.options.map(o => {
           const isChosen = o.value === input.value
           return (
@@ -238,7 +247,7 @@ const stepper: GlassParts['stepper'] = (kit, input) => {
     </Button>
   )
   const labeled = (label: string): RenderElement => (
-    <Box key={input.key} flexDirection="row" alignItems="center" {...GROUP}>
+    <Box key={input.key} flexDirection="row" alignItems="center" {...group()}>
       {step('dec', G.minus, `${label}: less`, input.onDecrease)}
       <Box minWidth={input.display.length + 1.5} flexDirection="column" alignItems="center">
         <Text weight="semibold" tabular>
@@ -749,4 +758,4 @@ const PARTS: Omit<GlassParts, 'hue'> = {
   growthChart,
 }
 
-export const glassParts = (hue: Hue): GlassParts => ({ hue, ...PARTS })
+export const glassParts = (hue: Hue, home?: Hue): GlassParts => ({ hue, ...(home === undefined ? {} : { home }), ...PARTS })

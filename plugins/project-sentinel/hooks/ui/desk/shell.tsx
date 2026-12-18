@@ -29,7 +29,8 @@ const drawsOwn = (t: NavItem, isCurrent: boolean): boolean => isCurrent || (t.ba
 
 function navItem(kit: Kit, t: NavItem, isCurrent: boolean, isWide: boolean, onSelect: (id: TabId) => void): RenderElement {
   const { Box, Text, Button } = glassUi(kit)
-  const hue = draw.SECTION_HUE[t.id]
+  // The section's hue under Sentinel Glass; another finish's accent for the place one is at, and its quiet one for the rest.
+  const hue = draw.chrome(draw.SECTION_HUE[t.id], isCurrent)
   const count = t.badge === undefined || t.badge === 0 ? null : String(t.badge)
   const label = count === null ? t.label : `${t.label}, ${count} to look at`
   // Its icon is in the one drawing under all the sections, unless it draws its own (`sectionIcons`).
@@ -152,7 +153,8 @@ function frame(base: Kit, input: { rows: number; pane: PaneShell; tabs: readonly
   const isWide = base.columns >= WIDE_FROM
   const room = inner - SIDE - 2
   const columns = isWide ? Math.min(MAX_PAGE, room) : inner
-  const kit: Kit = { ...base, columns, openPicker: pane.openPicker, glass: glassParts(draw.SECTION_HUE[section.id]) }
+  // The page's own hue (its links, the view one is at, its charts): the section's under Sentinel Glass, the finish's accent under another.
+  const kit: Kit = { ...base, columns, openPicker: pane.openPicker, glass: glassParts(draw.chrome(draw.SECTION_HUE[section.id], true), draw.SECTION_HUE[section.id]) }
   const onSelect = (id: TabId): void => kit.actions.setTab(id)
   const shared = tabs.map(t => (drawsOwn(t, t.id === pane.tab) ? '' : t.id)).join(',')
   const page = (

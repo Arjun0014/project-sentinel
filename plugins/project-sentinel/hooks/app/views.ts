@@ -341,6 +341,7 @@ export function hudOf(rt: Runtime): HudModel {
   return {
     isVisible: s.ui.hud === 'band' || s.ui.hud === 'both',
     size: s.ui.hudSize,
+    finish: s.ui.desktopTheme,
     headline: headlineOf(rt, now, summary),
     chips: chipsOf({ failing, attention, guard, load, agents, quest, ops, incidents, isWorking: rt.turn.isRunning }),
     isPaneOpen: rt.ui.isPaneOpen,

@@ -18,6 +18,8 @@ import { placeName } from '../nav'
 import { searchSettings } from '../settingsIndex'
 import { buttons, card, emptyState, isNative, isTwoUp, link, note, picker, row, segmented, stepper, switchControl, twoUp } from '../primitives'
 import { G } from '../theme'
+import { FINISHES, finishOf } from '../desk/finish'
+import { isGlass } from '../desk/parts'
 
 /** The settings' search: a field, and what it found in place of the page. */
 export function searchBlock(kit: Kit, pane: PaneShell): { field: RenderElement | null; results: RenderElement | null } {
@@ -265,7 +267,7 @@ export const HUD_SIZE: Record<string, string> = {
 }
 
 /** The status bar's and the panel's settings, each a row. */
-export function displayRows(k: Kit, pane: PaneShell): { where: RenderElement; size: RenderElement | false; rest: RenderElement[] } {
+export function displayRows(k: Kit, pane: PaneShell): { where: RenderElement; size: RenderElement | false; rest: (RenderElement | null)[] } {
   const s = pane.settings
   const u = k.actions.update
   return {
@@ -304,6 +306,21 @@ export function displayRows(k: Kit, pane: PaneShell): { where: RenderElement; si
           }),
         }),
     rest: [
+      // Claude Desktop's finish: its look only, outside every profile. Only Desktop's own look draws one (an older engine's
+      // Desktop keeps the plain look, which has none); nowhere else is it offered.
+      isGlass(k)
+        ? row(k, {
+            key: 'ui-theme',
+            label: 'Theme',
+            subtitle: FINISHES.find(f => f.id === s.ui.desktopTheme)?.note ?? FINISHES[0]!.note,
+            control: picker(k, {
+              key: 'ui-theme',
+              value: s.ui.desktopTheme,
+              options: FINISHES.map(f => ({ value: f.id, label: f.label })),
+              onSelect: v => u(d => void (d.ui.desktopTheme = finishOf(v))),
+            }),
+          })
+        : null,
       row(k, {
         key: 'ui-load',
         label: 'Live CPU and memory',

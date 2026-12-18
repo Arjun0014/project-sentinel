@@ -76,7 +76,7 @@ function journalCard(kit: Kit, view: RuntimeView): RenderElement {
   const j = view.journal
   return card(kit, {
     key: 'journal',
-    title: 'What happened',
+    title: 'Activity log',
     aside: j.total === 0 ? undefined : fmt.plural(j.entries.length + j.more, 'entry', 'entries'),
     footer: ABOUT_JOURNAL,
     rows: k => {

@@ -10,6 +10,9 @@ import { SESSION } from './fixtures/world'
 
 type Node = { type?: unknown; props?: Record<string, unknown>; children?: unknown[] }
 
+/** Claude Desktop's finish to draw in (`preview.py --theme` sets it); empty: the settings as a fresh install has them. */
+const THEME: string = ''
+
 /** The band's tree with Kit's region holding what its surface module drew (the app draws the module inside it). */
 function withKit(tree: unknown, kit: unknown): unknown {
   if (typeof tree !== 'object' || tree === null) return tree
@@ -43,7 +46,7 @@ describe('preview', () => {
     // Machine load readings from the sampler (34% CPU, 85% memory), on a Windows session.
     const T = '\t'
     const PORTS = [`S${T}100`, `L${T}5432${T}0.0.0.0${T}900`, `P${T}900${T}4${T}postgres.exe${T}1000${T}50000000${T}0${T}postgres`, `L${T}5173${T}127.0.0.1${T}300`, `P${T}300${T}200${T}node.exe${T}${Date.now()}${T}251658240${T}0${T}node vite`, `P${T}200${T}100${T}bash.exe${T}${Date.now() - 500}${T}1000${T}0${T}bash -c "npm run dev"`, `P${T}100${T}50${T}claude.exe${T}2000${T}1${T}0${T}claude`].join('\n')
-    const w = worldWith(on, { now: Date.now(), tokens: 240_000, samplerLines: [typeperfLine(34, 1500)], run: argv => (argv[0] === 'powershell.exe' ? { exitCode: 0, stdout: PORTS } : undefined) })
+    const w = worldWith(on, { now: Date.now(), tokens: 240_000, samplerLines: [typeperfLine(34, 1500)], run: argv => (argv[0] === 'powershell.exe' ? { exitCode: 0, stdout: PORTS } : undefined), ...(THEME === '' ? {} : { settings: { ui: { desktopTheme: THEME } } }) })
     w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
     on('turn.start', ($, e) => ({ turnId: e.turnId }))
     on('turn.complete', ($, e) => ({ text: e.answer }))
@@ -298,7 +301,7 @@ describe('preview', () => {
     let next: (() => void) | null = null
     const samplerLines = Array.from({ length: 30 }, (_, i) => typeperfLine(Math.round(38 + 22 * Math.sin(i / 3) + (i % 4) * 3), 3400 - 60 * i))
     const samplerPause = () => new Promise<void>(done => void (next = done))
-    const w = worldWith(on, { now: T, tokens: 412_000, samplerLines, samplerPause, settings: { answers: { style: 'quest' }, ui: { liveLoad: true }, resources: { level: 'medium', intervalSec: 2 }, autopilot: { enabled: true }, analytics: { enabled: true } } as never })
+    const w = worldWith(on, { now: T, tokens: 412_000, samplerLines, samplerPause, settings: { answers: { style: 'quest' }, ui: { liveLoad: true, ...(THEME === '' ? {} : { desktopTheme: THEME }) }, resources: { level: 'medium', intervalSec: 2 }, autopilot: { enabled: true }, analytics: { enabled: true } } as never })
     w.store['cache.v1'] = { v: 1, ttl: '1h', ttlSource: 'engine', verified: 'unknown', verifiedAt: null }
     w.store['run.v1.r1'] = run
     w.store['runs.index.v1'] = ['r1']

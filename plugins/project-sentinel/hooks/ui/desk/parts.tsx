@@ -292,7 +292,7 @@ export function action(kit: Kit, a: Action): RenderElement {
     <Button key={a.key} label={a.label} plain onPress={a.onPress}>
       <Box flexDirection="row" alignItems="center" columnGap={1} paddingX={a.size === 'small' ? 'sm' : 'md'} paddingY={a.size === 'small' ? 0.4 : 'xs'} {...look}>
         {a.icon === undefined ? null : iconOf(kit, a.icon, kind === 'primary' ? 'onPrimary' : (a.hue ?? 'text'), 16)}
-        <Text weight="medium" wrap="truncate-end" {...(a.size === 'small' ? { size: 'footnote' as const } : {})} {...(kind === 'primary' ? { color: '#2b1512' } : {})}>
+        <Text weight="medium" wrap="truncate-end" {...(a.size === 'small' ? { size: 'footnote' as const } : {})} {...(kind === 'primary' ? { color: draw.onPrimary() } : {})}>
           {a.label}
         </Text>
       </Box>

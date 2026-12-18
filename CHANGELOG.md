@@ -19,6 +19,13 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
   had called unknown. `node tools/replay/rebuilds.mjs` reads it too.
 - **`/cr diagnostics` → *Cache clocks***: the conversation's last request and the expiry it set, the last use of the cache
   (a refresh) and its expiry, and Claude Code's own expiry with when it was read, side by side.
+- **Themes on Claude Desktop** (Settings → Display → *Theme*, wherever Desktop draws its own look: Claude Code 2.1.337 or
+  newer): Sentinel Glass, the look as it was and the default, or Obsidian Glass, Frosted Glass, Graphite and Dark Frosted
+  Glass. Colors and light only: every page, the status bar and the minimized panel keep their words, controls, icons, places
+  and sizes (a test draws every page at two widths and the bar at three in all five and compares them). Each finish sets its
+  own text colors and one accent, so it reads the same under the app's light and dark theme; the app's own pickers and fields,
+  which it draws in its theme, stand on its own surface there. A change redraws at once. Outside every profile, never in a
+  request; an absent or unknown value is Sentinel Glass, drawn exactly as before.
 
 ### Fixed
 
@@ -55,6 +62,9 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
   Claude Code's expiry after it.
 - **A reload keeps both clocks** (the conversation's request and the last use, in the memo Claude Code keeps across
   reloads), and the idle time after one counts from the conversation's request, not from a refresh.
+- **Four labels on Claude Desktop**: *What happened* is *Activity log* (Runtime), *The gravest* is *Priority findings* and
+  *What happens when it finds one* is *Detection rules* (Security), and a security kind's *Tell me* is *Notify*. The terminal,
+  the commands and every stored value keep their words.
 
 ## [2.0.0] - 2026-12-17
 

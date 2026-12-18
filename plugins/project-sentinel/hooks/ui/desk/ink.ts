@@ -10,8 +10,13 @@
  */
 
 import type { HudState, TabId, Tone, TrackStop } from '../../../types'
+import { type Palette, finishId, palette } from './finish'
 
-export type Hue = 'violet' | 'coral' | 'sky' | 'purple' | 'amber' | 'mint' | 'pink' | 'steel' | 'red'
+/**
+ * `accent` and `quiet` are the chrome's own (the place one is at, and the rest of the navigation): under Sentinel Glass the
+ * chrome takes each section's hue (`chrome`), so they are drawn only under another finish.
+ */
+export type Hue = 'violet' | 'coral' | 'sky' | 'purple' | 'amber' | 'mint' | 'pink' | 'steel' | 'red' | 'accent' | 'quiet'
 
 /** Lightness by day (dark text) and by night (light text), chroma, hue angle. Day values keep 3:1 and more on white. */
 const HUES: Record<Hue, { day: number; night: number; c: number; h: number }> = {
@@ -24,7 +29,27 @@ const HUES: Record<Hue, { day: number; night: number; c: number; h: number }> = 
   pink: { day: 0.58, night: 0.79, c: 0.145, h: 349 },
   steel: { day: 0.5, night: 0.84, c: 0.045, h: 269 },
   red: { day: 0.55, night: 0.72, c: 0.18, h: 18 },
+  accent: { day: 0.6, night: 0.785, c: 0.13, h: 37 },
+  quiet: { day: 0.5, night: 0.84, c: 0.045, h: 269 },
 }
+
+/** A color at an opacity (0 to 1), as `#rrggbbaa`; one that has an opacity of its own keeps it, multiplied. */
+export function alpha(color: string, opacity: number): string {
+  const a = Math.min(1, Math.max(0, Number.isFinite(opacity) ? opacity : 0))
+  const base = color.slice(0, 7)
+  const own = color.length === 9 ? Number.parseInt(color.slice(7), 16) / 255 : 1
+  const v = Math.round(a * own * 255)
+  return v === 255 ? base : `${base}${v.toString(16).padStart(2, '0')}`
+}
+
+/** The opacity a finish draws at: its day value on a light finish, its night value on a dark one. */
+const by = (p: Palette, day: number, night: number): number => (p.isLight ? day : night)
+
+/**
+ * The chrome's hue: under Sentinel Glass the section's own (its icon, its light, the place one is at); under another finish
+ * the finish's accent for the place one is at and a quiet one for the rest, as the studies draw them.
+ */
+export const chrome = (hue: Hue, isPlace = false): Hue => (palette() === null ? hue : isPlace ? 'accent' : 'quiet')
 
 /** A number in as few characters as it takes: a page is sent again at each row scrolled. */
 export const n = (v: number): string => String(Number(v.toFixed(3))).replace(/^(-?)0\./, '$1.')
@@ -32,21 +57,41 @@ const between = (day: number, night: number): string => (day === night ? n(day) 
 
 /** A hue in the ink's light, `alpha` by day and by night. */
 export function ink(hue: Hue, day = 1, night = day): string {
+  const p = palette()
+  if (p !== null) return alpha(p.hues[hue], by(p, day, night))
   const { day: d, night: k, c, h } = HUES[hue]
   return `oklch(from currentColor ${between(d, k)} ${n(c)} ${h}${day === 1 && night === 1 ? '' : `/${between(day, night)}`})`
 }
 
 /** A neutral of the panel: near the ground's blue, from `day` to `night` lightness. */
-export const shade = (day: number, night: number, c = 0.03, alphaDay = 1, alphaNight = alphaDay): string => `oklch(from currentColor ${between(day, night)} ${n(c)} 276/${between(alphaDay, alphaNight)})`
+export const shade = (day: number, night: number, c = 0.03, alphaDay = 1, alphaNight = alphaDay): string => {
+  const p = palette()
+  return p !== null ? alpha(p.surface, by(p, alphaDay, alphaNight)) : `oklch(from currentColor ${between(day, night)} ${n(c)} 276/${between(alphaDay, alphaNight)})`
+}
 
 /** The text's own color, thinned: hairlines, tracks, quiet words. */
-export const line = (day: number, night = day): string => `oklch(from currentColor l c h/${between(day, night)})`
+export const line = (day: number, night = day): string => {
+  const p = palette()
+  return p !== null ? alpha(p.ink, by(p, day, night)) : `oklch(from currentColor l c h/${between(day, night)})`
+}
 
 /** The same hues as plain colors between day and night, for a `Box`: see-through, they suit either ground. */
-const FLAT: Record<Hue, string> = { violet: '#9a88f0', coral: '#f0805c', sky: '#45aee6', purple: '#b57cf0', amber: '#e09a3a', mint: '#3fcf9f', pink: '#ee74b4', steel: '#94a3cc', red: '#ee5f72' }
+const FLAT: Record<Hue, string> = { violet: '#9a88f0', coral: '#f0805c', sky: '#45aee6', purple: '#b57cf0', amber: '#e09a3a', mint: '#3fcf9f', pink: '#ee74b4', steel: '#94a3cc', red: '#ee5f72', accent: '#f0805c', quiet: '#94a3cc' }
 
-/** A hue at an opacity (0 to 1), as `#rrggbbaa`. */
-export const flat = (hue: Hue, opacity: number): string => `${FLAT[hue]}${Math.round(opacity * 255).toString(16).padStart(2, '0')}`
+/**
+ * A hue at an opacity (0 to 1), as `#rrggbbaa`. Under another finish than Sentinel Glass, a quiet face or rim (steel, below
+ * half strength) is made of the finish's own neutral, as strong as its studies draw one; a mark (half strength and more) and
+ * every other hue take the finish's color.
+ */
+export const flat = (hue: Hue, opacity: number): string => {
+  const p = palette()
+  if (p === null) return `${FLAT[hue]}${Math.round(opacity * 255).toString(16).padStart(2, '0')}`
+  const isFace = (hue === 'steel' || hue === 'quiet') && opacity < 0.5
+  return isFace ? alpha(p.neutral, opacity * p.neutralGain) : alpha(p.hues[hue], opacity)
+}
+
+/** The words on the one loud button. */
+export const onPrimary = (): string => palette()?.onPrimary ?? '#2b1512'
 
 /** Where one is, as a color. */
 export const SECTION_HUE: Record<TabId, Hue> = {
@@ -82,7 +127,8 @@ export const stop = (color: string, at?: number): string => `<stop${at === undef
 export function once<A extends readonly (string | number | boolean | undefined)[]>(draw: (...args: A) => string): (...args: A) => string {
   const kept = new Map<string, string>()
   return (...args) => {
-    const key = args.join('|')
+    // Each finish draws its own: the same arguments are another drawing under another one.
+    const key = `${finishId()}|${args.join('|')}`
     const was = kept.get(key)
     if (was !== undefined) return was
     const made = draw(...args)
@@ -94,11 +140,49 @@ export function once<A extends readonly (string | number | boolean | undefined)[
 }
 
 // ---------------------------------------------------------------------------
+// Another finish's surfaces (finish.ts): the same places and sizes, its own light
+
+export const stops = (list: readonly [string, number][]): string => list.map(([color, at]) => stop(color, at)).join('')
+
+/** The ground under a page: the finish's gradient, its lights and its streaks, inside the panel's rounded edge. */
+function finishGround(p: Palette): string {
+  const g = p.ground
+  const glows = g.glows.map((l, i) => `<radialGradient id="l${i}">${stop(l.color)}${stop(alpha(l.color, 0), 1)}</radialGradient>`).join('')
+  const bands = (g.bands ?? []).flatMap((b): [string, number][] => [[alpha(b.color, 0), b.at - b.width], [b.color, b.at], [alpha(b.color, 0), b.at + b.width]])
+  return fill(
+    `<defs><linearGradient id="b" x2="1" y2="1">${stop(g.from)}${g.mid === undefined ? '' : stop(g.mid, 0.55)}${stop(g.to, 1)}</linearGradient>${glows}` +
+      (bands.length === 0 ? '' : `<linearGradient id="s" x1=".24" y1=".07" x2=".76" y2=".93">${stops(bands)}</linearGradient>`) +
+      `<clipPath id="k">${edge(16, '', 0)}</clipPath></defs><g clip-path="url(#k)"><rect width="100%" height="100%" fill="url(#b)"/>` +
+      g.glows.map((l, i) => `<ellipse cx="${n(l.x * 100)}%" cy="${n(l.y * 100)}%" rx="${n(l.rx * 100)}%" ry="${n(l.ry * 100)}%" fill="url(#l${i})"/>`).join('') +
+      (bands.length === 0 ? '' : '<rect width="100%" height="100%" fill="url(#s)"/>') +
+      `</g>${edge(16, `fill="none" stroke="${p.card.rim}"`)}`,
+  )
+}
+
+/** The edge that catches the light: brightest at the upper left and at the lower right (Dark Frosted Glass's reflections). */
+export const SHINE = `<linearGradient id="h" x2="1" y2="1">${stops([['#eefeffcd', 0], ['#eefeff00', 0.18], ['#d8edff14', 0.53], ['#d8edff00', 0.82], ['#b5dfff91', 1]])}</linearGradient>`
+
+/** A card's glass under another finish: its body, the light across it, a rim brighter along its top, and its reflections. */
+function finishCard(p: Palette, rx: number): string {
+  const c = p.card
+  return fill(
+    `<defs>${c.sheen.length === 0 ? '' : `<linearGradient id="t" x2="1" y2=".7">${stops(c.sheen)}</linearGradient>`}` +
+      `<linearGradient id="e" x2="0" y2="1">${stop(c.top)}${stop(c.rim, 0.1)}${stop(c.rim, 1)}</linearGradient>${c.shine > 0 ? SHINE : ''}</defs>` +
+      edge(rx, `fill="${c.body}"`) +
+      (c.sheen.length === 0 ? '' : edge(rx, 'fill="url(#t)"')) +
+      edge(rx, 'fill="none" stroke="url(#e)"') +
+      (c.shine > 0 ? edge(rx, `fill="none" stroke="url(#h)" stroke-opacity="${n(c.shine)}" stroke-width="1.2"`) : ''),
+  )
+}
+
+// ---------------------------------------------------------------------------
 // Surfaces
 
 /** The panel's ground: deep blue by night, near white by day, lit from two sides, the upper light in the section's hue. */
-export const ground = once((hue: Hue) =>
-  fill(
+export const ground = once((hue: Hue) => {
+  const p = palette()
+  if (p !== null) return finishGround(p)
+  return fill(
     `<defs>` +
       `<linearGradient id="b" x2=".35" y2="1">${stop(shade(0.985, 0.175, 0.036))}${stop(shade(0.965, 0.135, 0.03), 1)}</linearGradient>` +
       `<radialGradient id="a" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="620">${stop(ink(hue, 0.16, 0.3))}${stop(ink(hue, 0.05, 0.09), 0.5)}${stop(ink(hue, 0), 1)}</radialGradient>` +
@@ -114,23 +198,30 @@ export const ground = once((hue: Hue) =>
       `<svg x="72%" y="100%" overflow="visible"><circle r="640" fill="url(#d)"/></svg>` +
       `<rect width="100%" height="420" fill="url(#p)" mask="url(#m)"/></g>` +
       edge(16, `fill="none" stroke="${line(0.08, 0.1)}"`),
-  ),
-)
+  )
+})
 
 /** A card's glass: a see-through fill, a tint and a glow in its hue from the upper left, an edge that catches the light. */
-export const cardGlass = once((hue: Hue, strength: number = 1) =>
-  fill(
+export const cardGlass = once((hue: Hue, strength: number = 1) => {
+  const p = palette()
+  if (p !== null) return finishCard(p, p.card.radius)
+  return fill(
     `<defs>` +
       `<linearGradient id="t" x2="1" y2="1">${stop(ink(hue, 0.1 * strength, 0.15 * strength))}${stop(ink(hue, 0.02, 0.025), 0.62)}</linearGradient>` +
       `<linearGradient id="e" x2="1" y2="1">${stop(ink(hue, 0.5, 0.62))}${stop(line(0.1, 0.14), 0.38)}${stop(line(0.08, 0.07), 1)}</linearGradient>` +
       `</defs>` +
       edge(18, `fill="${shade(1, 0.225, 0.034, 0.74, 0.62)}"`) +
       edge(18, `fill="url(#t)" stroke="url(#e)"`),
-  ),
-)
+  )
+})
 
 /** The same, lit up: laid over a card while the pointer is on it. */
-export const cardGlow = once((hue: Hue) => fill(edge(18, `fill="${ink(hue, 0.06, 0.09)}" stroke="${ink(hue, 0.55, 0.6)}"`)))
+export const cardGlow = once((hue: Hue) => {
+  const p = palette()
+  return p !== null
+    ? fill(edge(p.card.radius, `fill="${alpha(p.accent, p.isLight ? 0.06 : 0.05)}" stroke="${alpha(p.accent, p.isLight ? 0.55 : 0.45)}"`))
+    : fill(edge(18, `fill="${ink(hue, 0.06, 0.09)}" stroke="${ink(hue, 0.55, 0.6)}"`))
+})
 
 /** What needs the person: the glass of its tone, with a bright bar down its left side. */
 export const noticeGlass = once((hue: Hue) =>
@@ -146,14 +237,24 @@ export const noticeGlass = once((hue: Hue) =>
 export const well = once(() => fill(edge(12, `fill="${shade(0.97, 0.11, 0.025, 0.7, 0.42)}" stroke="${line(0.07, 0.08)}"`)))
 
 /** The face of the one loud button. */
-export const loudFace = once(() =>
-  fill(`<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb59c"/><stop offset="1" stop-color="#ff8d6c"/></linearGradient></defs>${edge(11, `fill="url(#g)" stroke="#ffd0bf" stroke-opacity=".7"`)}`),
-)
+export const loudFace = once(() => {
+  const p = palette()
+  if (p !== null) {
+    const lit = p.id === 'darkFrost' ? edge(p.card.small, 'fill="none" stroke="#ffffff" stroke-opacity=".55"', 1) : ''
+    return fill(`<defs><linearGradient id="g" x2="1" y2=".35">${stop(p.primary[0])}${stop(p.primary[1], 1)}</linearGradient></defs>${edge(p.card.small, 'fill="url(#g)"', 0)}${lit}`)
+  }
+  return fill(`<defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb59c"/><stop offset="1" stop-color="#ff8d6c"/></linearGradient></defs>${edge(11, `fill="url(#g)" stroke="#ffd0bf" stroke-opacity=".7"`)}`)
+})
 
 /** The place one is at, in the navigation. */
-export const placeFace = once((hue: Hue) =>
-  fill(`<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.34))}${stop(ink(hue, 0.1, 0.13), 1)}</linearGradient></defs>${edge(11, `fill="url(#g)" stroke="${ink(hue, 0.5, 0.5)}"`)}`),
-)
+export const placeFace = once((hue: Hue) => {
+  const p = palette()
+  if (p !== null) {
+    const lit = p.card.shine > 0 ? edge(p.card.small, `fill="none" stroke="#eefeff" stroke-opacity="${n(p.card.shine * 0.5)}"`) : ''
+    return fill(`<defs><linearGradient id="g" x2="1" y2="1">${stop(p.chip.from)}${stop(p.chip.to, 1)}</linearGradient></defs>${edge(p.card.small, `fill="url(#g)" stroke="${p.chip.rim}"`)}${lit}`)
+  }
+  return fill(`<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.34))}${stop(ink(hue, 0.1, 0.13), 1)}</linearGradient></defs>${edge(11, `fill="url(#g)" stroke="${ink(hue, 0.5, 0.5)}"`)}`)
+})
 
 /** The group a section's views sit in. */
 export const segmentsFace = once(() => fill(edge(13, `fill="${shade(0.94, 0.12, 0.025, 0.7, 0.5)}" stroke="${line(0.08, 0.09)}"`)))
@@ -166,6 +267,8 @@ export const segmentsFace = once(() => fill(edge(13, `fill="${shade(0.94, 0.12, 
  * the words begin: `clear` is the share of the card, from its left, that is left to them.
  */
 export const heroArt = once((hue: Hue, clear: number) => {
+  const p = palette()
+  if (p !== null) return finishLead(p, clear)
   const lines = (count: number, at: (i: number) => [number, number, number, number], paint: string, from: number) =>
     Array.from({ length: count }, (_, i) => {
       const [a, b, c, d] = at(i).map(v => Math.round(v))
@@ -193,6 +296,30 @@ export const heroArt = once((hue: Hue, clear: number) => {
   )
 })
 
+/**
+ * The card that leads a page under another finish: its body and light, a warm light at its right where the finish has one,
+ * and the studies' wave, twenty-six lines from the right edge, in the finish's light, gone before the words begin (`clear`).
+ */
+function finishLead(p: Palette, clear: number): string {
+  const l = p.lead
+  const waves = Array.from({ length: 26 }, (_, i) => `<path d="M-460 ${110 + i * 4}C-310 ${4 + i * 6} -292 ${265 - i * 3} 20 ${28 + i * 3}"/>`).join('')
+  return fill(
+    `<defs>${l.sheen.length === 0 ? '' : `<linearGradient id="t" x2="1" y2=".4">${stops(l.sheen)}</linearGradient>`}` +
+      (l.glow === null ? '' : `<radialGradient id="r">${stop(l.glow)}${stop(alpha(l.glow, 0), 1)}</radialGradient>`) +
+      `<linearGradient id="w" gradientUnits="userSpaceOnUse" x1="-460" x2="20">${stop(alpha(p.crest, 0))}${stop(p.crest, 0.55)}${stop(p.accent, 1)}</linearGradient>` +
+      `<linearGradient id="e" x2="0" y2="1">${stop(p.card.top)}${stop(p.card.rim, 0.1)}${stop(p.card.rim, 1)}</linearGradient>${p.card.shine > 0 ? SHINE : ''}` +
+      `<clipPath id="k">${edge(20, '', 1)}</clipPath>` +
+      `<linearGradient id="q"><stop offset="${n(clear)}" stop-color="#fff" stop-opacity="0"/><stop offset="${n(Math.min(1, clear + 0.22))}" stop-color="#fff"/></linearGradient>` +
+      `<mask id="o"><rect width="100%" height="100%" fill="url(#q)"/></mask></defs>` +
+      edge(20, `fill="${l.body}"`) +
+      (l.sheen.length === 0 ? '' : edge(20, 'fill="url(#t)"')) +
+      (l.glow === null ? '' : '<ellipse cx="84%" cy="50%" rx="44%" ry="90%" fill="url(#r)"/>') +
+      `<g clip-path="url(#k)"><g mask="url(#o)"><svg x="100%" overflow="visible"><g fill="none" stroke="url(#w)" stroke-width=".85" opacity="${n(l.wave)}">${waves}</g></svg></g></g>` +
+      edge(20, 'fill="none" stroke="url(#e)"') +
+      (p.card.shine > 0 ? edge(20, `fill="none" stroke="url(#h)" stroke-opacity="${n(p.card.shine)}" stroke-width="1.2"`) : ''),
+  )
+}
+
 // ---------------------------------------------------------------------------
 // Figures
 
@@ -215,20 +342,26 @@ export const dial = once((fraction: number, marker: number, value: string, sub: 
   const hues: [Hue, Hue] = tone === 'bad' ? ['red', 'coral'] : tone === 'warn' ? ['amber', 'coral'] : ['sky', 'violet']
   const hasMark = marker > 0 && marker <= 1
   const ticks = Array.from({ length: 31 }, (_, i) => `M${point(i / 30, r - 12)}L${point(i / 30, r - (i % 5 === 0 ? 18 : 15))}`).join('')
+  // Under another finish: its own face and light, the fill in its own light while all is well, and its own text.
+  const p = palette()
+  const lit: [string, string] = p !== null && tone !== 'bad' && tone !== 'warn' ? [p.accent, p.crest] : [ink(hues[0]), ink(hues[1])]
+  const face = p === null ? `fill="${shade(1, 0.17, 0.035, 0.72, 0.62)}" stroke="${line(0.06, 0.08)}"` : `fill="${p.gauge.face}" stroke="${p.card.rim}"`
+  const halo = p === null || p.gauge.glow === null ? '' : `<circle cx="${c}" cy="${c}" r="${c - 4}" fill="none" stroke="${p.gauge.glow}" stroke-width="6" filter="url(#s)"/>`
   return doc(
     size,
     size,
-    `<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">${stop(ink(hues[0]))}${stop(ink(hues[1]), 1)}</linearGradient>` +
+    `<defs><linearGradient id="g" x1="0" y1="1" x2="1" y2="0">${stop(lit[0])}${stop(lit[1], 1)}</linearGradient>` +
       `<filter id="s" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="6"/></filter></defs>` +
+      halo +
       // Its own dark glass: the figure is read against this, not against the light behind the card.
-      `<circle cx="${c}" cy="${c}" r="${c - 3}" fill="${shade(1, 0.17, 0.035, 0.72, 0.62)}" stroke="${line(0.06, 0.08)}"/>` +
+      `<circle cx="${c}" cy="${c}" r="${c - 3}" ${face}/>` +
       `<g fill="none" stroke-linecap="round">` +
       `<path d="${arc(0, 1)}" stroke="${line(0.1, 0.12)}" stroke-width="10"/>` +
       (hasMark && marker < 0.995 ? `<path d="${arc(marker, 1)}" stroke="${ink('coral', 0.25, 0.26)}" stroke-width="10"/>` : '') +
       `<path d="${ticks}" stroke="${line(0.22, 0.24)}" stroke-width="1"/>` +
       (f > 0.004 ? `<path d="${arc(0, f)}" stroke="url(#g)" stroke-width="10" opacity=".6" filter="url(#s)"/><path d="${arc(0, f)}" stroke="url(#g)" stroke-width="10"/>` : '') +
       (hasMark ? `<path d="M${point(marker, r - 9)}L${point(marker, r + 9)}" stroke="${ink('coral')}" stroke-width="3.5"/>` : '') +
-      `</g><g text-anchor="middle" fill="currentColor">` +
+      `</g><g text-anchor="middle" fill="${p === null ? 'currentColor' : p.ink}">` +
       `<text x="${c}" y="${n(c + size * 0.045)}" font-size="${n(size * 0.215)}" font-weight="600" letter-spacing="-1">${escape(value)}</text>` +
       `<text x="${c}" y="${n(c + size * 0.165)}" font-size="${size < 140 ? 11 : 12}" fill-opacity=".68">${escape(sub)}</text>` +
       `<text x="${c}" y="${n(size - 8)}" font-size="${size < 140 ? 11 : 12}" font-weight="500" fill-opacity=".8">Context</text></g>`,
@@ -372,7 +505,7 @@ export const icon = once((name: Icon, hue: Hue | 'text' | 'onPrimary', size: num
   doc(
     size,
     size,
-    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${hue === 'text' ? 'currentColor' : hue === 'onPrimary' ? '#2b1512' : ink(hue)}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
+    `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${hue === 'text' ? (palette()?.ink ?? 'currentColor') : hue === 'onPrimary' ? onPrimary() : ink(hue)}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
   ),
 )
 
@@ -401,19 +534,28 @@ export const sectionIcons = once((isWide: boolean, perRow: number, sections: str
   const ids = sections.split(',') as (TabId | '')[]
   const rows = Math.ceil(ids.length / perRow)
   const at = (i: number): [string, string] => (isWide ? ['21', percent((16 + 40 * i) / (40 * ids.length - 8))] : [percent(((i % perRow) + 0.5) / perRow), percent((Math.floor(i / perRow) + 0.32) / rows)])
-  return fill(`<g fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ids.map((id, i) => (id === '' ? '' : placed(id, ink(SECTION_HUE[id]), 18, ...at(i)))).join('')}</g>`)
+  return fill(`<g fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${ids.map((id, i) => (id === '' ? '' : placed(id, ink(chrome(SECTION_HUE[id])), 18, ...at(i)))).join('')}</g>`)
 })
 
 /** An icon on a tile of its hue: a card's sign. */
-export const emblem = once((name: Icon, hue: Hue, size: number) =>
-  doc(
+export const emblem = once((name: Icon, hue: Hue, size: number) => {
+  const p = palette()
+  if (p !== null && hue !== 'amber' && hue !== 'red') {
+    return doc(
+      size,
+      size,
+      `<rect x=".5" y=".5" width="${size - 1}" height="${size - 1}" rx="${n(Math.min(p.card.small, size * 0.3))}" fill="${p.low.fill}" stroke="${p.low.rim}"/>` +
+        `<svg x="${size * 0.22}" y="${size * 0.22}" width="${size * 0.56}" height="${size * 0.56}" viewBox="0 0 24 24" fill="none" stroke="${p.low.icon}" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
+    )
+  }
+  return doc(
     size,
     size,
     `<defs><linearGradient id="g" x2="1" y2="1">${stop(ink(hue, 0.24, 0.36))}${stop(ink(hue, 0.1, 0.12), 1)}</linearGradient></defs>` +
       `<rect x=".5" y=".5" width="${size - 1}" height="${size - 1}" rx="${n(size * 0.3)}" fill="url(#g)" stroke="${ink(hue, 0.4, 0.4)}"/>` +
       `<svg x="${size * 0.22}" y="${size * 0.22}" width="${size * 0.56}" height="${size * 0.56}" viewBox="0 0 24 24" fill="none" stroke="${ink(hue)}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${ICONS[name]}</svg>`,
-  ),
-)
+  )
+})
 
 /** All is clear: a sign (a shield with a check), its light around it. For a card that would otherwise stand empty. */
 export const clearSign = once((hue: Hue, sign: Icon) =>
@@ -426,13 +568,16 @@ export const clearSign = once((hue: Hue, sign: Icon) =>
   ),
 )
 
+/** The sign's colors: Sentinel Glass's own, or the finish's. */
+const BRAND = (): readonly [string, string, string] => palette()?.brand ?? ['#ffb08f', '#f0693f', '#ffc9b0']
+
 /** Project Sentinel's sign: a shield with a light in it. */
 export const shield = once((size: number) =>
   doc(
     size,
     size,
-    `<svg viewBox="0 0 32 34" width="${size}" height="${size}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#ffb08f"/><stop offset="1" stop-color="#f0693f"/></linearGradient></defs>` +
-      `<path fill="url(#g)" fill-rule="evenodd" d="M16 1 30 7.5 27 22 16 33 5 22 2 7.5zM16 6 6.7 10.3 9 20.3l7 7 7-7 2.3-10z"/><path fill="#ffc9b0" d="m16 11 4.5 5-4.5 7.5-4.5-7.5z"/></svg>`,
+    `<svg viewBox="0 0 32 34" width="${size}" height="${size}"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="${BRAND()[0]}"/><stop offset="1" stop-color="${BRAND()[1]}"/></linearGradient></defs>` +
+      `<path fill="url(#g)" fill-rule="evenodd" d="M16 1 30 7.5 27 22 16 33 5 22 2 7.5zM16 6 6.7 10.3 9 20.3l7 7 7-7 2.3-10z"/><path fill="${BRAND()[2]}" d="m16 11 4.5 5-4.5 7.5-4.5-7.5z"/></svg>`,
   ),
 )
 

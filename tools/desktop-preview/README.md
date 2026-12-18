@@ -31,7 +31,9 @@ python tools/desktop-preview/preview.py --state pane-context-analytics   # only 
 python tools/desktop-preview/preview.py --reuse --light                  # the last run's trees again, in the light theme
 ```
 
-`--columns 78` draws one width only; `--hover tile-cache` draws the `Box` with that key as if the pointer were on it.
+`--columns 78` draws one width only; `--hover tile-cache` draws the `Box` with that key as if the pointer were on it;
+`--theme obsidian` draws Desktop's own look in that finish (`glass`, `obsidian`, `frosted`, `graphite` or `darkFrost`; Settings →
+Display → *Theme*), as a person who chose it would see it.
 
 It writes `tools/desktop-preview/out/preview.html` (git-ignored). To capture it:
 
