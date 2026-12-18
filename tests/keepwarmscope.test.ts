@@ -221,16 +221,16 @@ describe('a pause of its own', () => {
     await f.advance(70 * MIN)
     await turn(f, three.rt, 301_000, 300_000)
     expect(three.rt.cache.state.keepWarm.verified).toBe('yes')
-    // Proved before, only the conversation's own request can fail it: a refresh read it all, and the next message rebuilt it
-    // (the chat of 16 December, 21:51 and 22:03).
+    // Proved before, only the conversation's own request can fail it: a refresh read it all, and the next message, after the
+    // expiry the refresh replaced and before the one it set, rebuilt it (the chat of 16 December, 21:51 and 22:03).
     const four = await chat({ on: f, sessionId: 'S-4', tokens: 733_341 })
     f.live.forkRead = 733_339
     await turn(f, four.rt, 733_341, 0)
-    await f.advance(55 * MIN)
+    await f.advance(70 * MIN)
     await turn(f, four.rt, 756_821, 53_442)
     expect(four.rt.cache.state.keepWarm.verified).toBe('no')
     expect(said(four.rt).status).toBe('Paused in this chat: the cache was rebuilt though a refresh had kept it. Turn it off and on to try again.')
-    expect(pausedWords(Views.paneOf(four.rt).cache)).toMatchObject({ isPaused: true, text: expect.stringMatching(/^Rebuilt \d+ tokens before the refreshed expiry/) as never })
+    expect(pausedWords(Views.paneOf(four.rt).cache)).toMatchObject({ isPaused: true, text: expect.stringMatching(/^Rebuilt \d+ tokens at \d\d:\d\d, before the refreshed expiry/) as never })
     await flush()
     expect(recordOf(f.kept.store['keepwarm.v1']).failures.map(x => x.sessionId)).toEqual(['S-4'])
     const five = await chat({ on: f, sessionId: 'S-5', tokens: 300_000 })

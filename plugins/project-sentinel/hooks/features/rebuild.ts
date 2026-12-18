@@ -160,6 +160,57 @@ export function requestFacts(text: string): RequestFact[] {
   return out
 }
 
+// ---------------------------------------------------------------------------
+// The API's own diagnosis
+
+/**
+ * Why the API itself says the prompt cache could not reuse the previous request's prefix: the `diagnostics.cache_miss_reason`
+ * of a response, which Claude Code keeps on the answer's transcript line (seen from 2.1.330). Its kind and the tokens it
+ * names, nothing else. `previous_message_not_found`: the API holds no record of the request it would compare with, which
+ * (Anthropic's words) does not mean this request changed; `unavailable`: it cannot say.
+ */
+export type ApiDiagnosis = { requestId: string; type: string; missed: number | null }
+
+const API_CHANGES = new Set(['model_changed', 'system_changed', 'tools_changed', 'messages_changed'])
+
+/** The API's diagnosis on one transcript line, or null where the line carries none. Never reads the message itself. */
+export function diagnosisOf(line: string): ApiDiagnosis | null {
+  if (!line.includes('"cache_miss_reason"') || !line.includes('"type":"assistant"')) return null
+  let raw: unknown
+  try {
+    raw = JSON.parse(line)
+  } catch {
+    return null
+  }
+  if (!isRecord(raw) || raw.type !== 'assistant' || raw.isSidechain === true) return null
+  const message = isRecord(raw.message) ? raw.message : {}
+  const d = isRecord(message.diagnostics) ? message.diagnostics : {}
+  const reason = isRecord(d.cache_miss_reason) ? d.cache_miss_reason : null
+  const type = reason === null ? null : str(reason.type)
+  const requestId = str(raw.requestRef)
+  if (type === null || requestId === null || type.length > 60) return null
+  return { requestId, type, missed: reason === null ? null : num(reason.cache_missed_input_tokens) }
+}
+
+/** The API's diagnosis of the request recorded as `requestId`, from a piece of the transcript; null where it gave none. */
+export function diagnosisFor(text: string, requestId: string): ApiDiagnosis | null {
+  for (const line of text.split('\n')) {
+    const d = diagnosisOf(line.trimEnd())
+    if (d !== null && d.requestId === requestId) return d
+  }
+  return null
+}
+
+/** The API's change kinds, in words. */
+const API_WORDS: Record<string, string> = {
+  model_changed: 'The model differed from the request before',
+  system_changed: 'The system prompt differed from the request before',
+  tools_changed: 'The tool definitions differed from the request before',
+  messages_changed: 'An earlier message differed from the request before',
+}
+
+const API_ADVICE: Record<string, string> = { model_changed: 'model', system_changed: 'shape', tools_changed: 'tools' }
+
 /** The rebuilt request among the records: each time it was sent (more than once when a send was not answered), and the request before it. */
 export type RequestPair = { before: RequestFact; sends: RequestFact[] }
 
@@ -235,7 +286,7 @@ export type RebuildCause = {
   level: 'confirmed' | 'suspected'
   text: string
   /** Who says so. */
-  source: 'Claude Code' | 'the request record' | 'Project Sentinel' | 'timing'
+  source: 'Claude Code' | 'the request record' | 'Project Sentinel' | 'timing' | 'the API'
 }
 
 export type RebuildVerdict = {
@@ -271,6 +322,24 @@ export type RebuildInput = {
   /** When Claude Code's saved sign-in last changed (its file's time, never its content); null when it cannot be told. */
   signInAt: number | null
   isRefresh: boolean
+  /**
+   * Time since the conversation's own request before this one. `gapMs` counts from the last use of the cache, which a Keep
+   * warm refresh moves; Claude Code's miss causes count from here. Absent or null: the same as `gapMs`.
+   */
+  mainGapMs?: number | null
+  /** The last Keep warm refresh between the two requests: when it went, what it read, the expiries before and after. */
+  refresh?: {
+    at: number
+    read: number
+    reusable: number
+    coverage: 'full' | 'partial' | 'none'
+    isInTime: boolean
+    oldExpiry: number | null
+    newExpiry: number | null
+    nativeExpiry: number | null
+  } | null
+  /** The API's own diagnosis of the request (`diagnostics.cache_miss_reason`); null where it gave none. */
+  diagnosis?: Pick<ApiDiagnosis, 'type' | 'missed'> | null
 }
 
 /** A sign-in saved this long before a request may still be the one that request first met. */
@@ -293,6 +362,13 @@ const ADVICE: Record<string, string> = {
   expired: 'Keep warm holds the cache while you are away; or hand off before a long break.',
   overage: 'Past the plan’s limit Claude Code uses the 5-minute cache: set promptCacheTtl to 1h to keep the hour.',
   version: 'Claude Code applied an update: the first request after one builds the cache anew.',
+  refresh: 'Keep warm paused itself in this chat: turn it on again to retry. Context → Cache has each refresh and the request that tested it.',
+}
+
+/** A time of day as the panel says it, 04:05. */
+const clockWords = (ms: number): string => {
+  const d = new Date(ms)
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`
 }
 
 /** Claude Code's cause names against the advice they call for. */
@@ -332,15 +408,52 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
   const readShare = input.prefix > 0 ? input.read / input.prefix : 0
   const isNothingRead = readShare <= NOTHING_READ
 
+  // Two clocks, never mixed. Since the conversation's own request before this one: Claude Code's causes count from there.
+  // Since the cache was last used, a Keep warm refresh included: the cache's lifetime runs from there, if the refresh renewed it.
+  const ttl = input.ttlMs
+  const mainGap = input.mainGapMs ?? input.gapMs
+  const refresh = input.refresh ?? null
+  const isMainPast = ttl !== null && mainGap > ttl
+  const isTouchPast = ttl !== null && input.gapMs > ttl
+  // A refresh read the cache before it lapsed, and this request came before the expiry that read set: by the refresh's clock
+  // the cache had time left, whatever the conversation's own clock says.
+  const isRefreshHeld = refresh !== null && refresh.isInTime && refresh.coverage !== 'none' && refresh.newExpiry !== null && input.at < refresh.newExpiry
+
   // Claude Code's own comparison.
   if (input.native !== null) {
     sources.push('Claude Code’s own cache reading')
     for (const cause of input.native.causes) {
       if (cause === 'unknown' || cause === 'likely_server_side') continue
       const isExpiry = cause.startsWith('ttl_expired')
-      // An expiry is Claude Code's inference from the time passed: confirmed only when the time really has passed.
-      const isPast = input.ttlMs !== null && input.gapMs > input.ttlMs
+      if (isExpiry && isRefreshHeld && isMainPast) {
+        // Claude Code counts the lifetime from the conversation's own request: it leaves the refresh out. Not wrong by its
+        // clock, not the whole story either: said with its clock, and weighed against the refresh below.
+        add({ id: `native:${cause}`, level: 'suspected', text: `${capital(nativeWords(cause))}, counting from the conversation’s own request before it, ${secondsWords(mainGap)} earlier`, source: 'Claude Code' })
+        continue
+      }
+      // An expiry is Claude Code's inference from the time passed: confirmed only when the time really has passed, by the
+      // clock that held the cache (the refresh's, where one read it in time; else the conversation's).
+      const isPast = refresh !== null && refresh.isInTime ? isTouchPast : isMainPast
       add({ id: `native:${cause}`, level: isExpiry && !isPast ? 'suspected' : 'confirmed', text: capital(nativeWords(cause)), source: 'Claude Code' }, NATIVE_ADVICE[cause])
+    }
+  }
+
+  // The API's own diagnosis. A change it names confirms, unless Claude Code's record of the two requests says the same part
+  // was sent as before: then both are said, and neither is taken over the other.
+  const diagnosis = input.diagnosis ?? null
+  if (diagnosis !== null) {
+    sources.push('the API’s own diagnosis')
+    if (API_CHANGES.has(diagnosis.type)) {
+      const isContradicted =
+        cmp !== null &&
+        ((diagnosis.type === 'messages_changed' && cmp.isHistoryKept === true && cmp.rewrittenFrom === null) ||
+          (diagnosis.type === 'model_changed' && !cmp.changes.some(c => c.id === 'model')) ||
+          ((diagnosis.type === 'system_changed' || diagnosis.type === 'tools_changed') && !cmp.changes.some(c => c.id === 'shape')))
+      const missed = diagnosis.missed === null ? '' : ` (about ${tokensWords(diagnosis.missed)} tokens would have been read)`
+      add({ id: `api:${diagnosis.type}`, level: isContradicted ? 'suspected' : 'confirmed', text: `${API_WORDS[diagnosis.type]}${missed}`, source: 'the API' }, API_ADVICE[diagnosis.type])
+      if (isContradicted) unknown.push('The API says this part of the request differed from the one before; Claude Code’s record of the two says it was sent as before')
+    } else if (diagnosis.type === 'previous_message_not_found') {
+      unknown.push('The API’s own diagnosis: it no longer held a record of the conversation’s request before this one, which, Anthropic says, does not mean this request changed')
     }
   }
 
@@ -375,11 +488,20 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
   }
 
   const isPromptSame = cmp !== null && cmp.changes.length === 0 && cmp.rewrittenFrom === null && cmp.isHistoryKept === true
-  const isTimeLeft = input.ttlMs !== null && input.gapMs < input.ttlMs
-  if (isTimeLeft) {
-    const left = input.ttlMs! - input.gapMs
-    if (left > NEAR_EXPIRY_MS) ruledOut.push(`The cache had not expired: the request before was ${secondsWords(input.gapMs)} earlier`)
+  // Time left by both clocks: only then is an expiry ruled out, and the nearer deadline is the one that counts.
+  if (ttl !== null && !isMainPast && !isTouchPast) {
+    const left = ttl - Math.max(mainGap, input.gapMs)
+    const before = refresh === null ? `the request before was ${secondsWords(mainGap)} earlier` : `the conversation’s request before was ${secondsWords(mainGap)} earlier`
+    if (left > NEAR_EXPIRY_MS) ruledOut.push(`The cache had not expired: ${before}`)
     else if (causes.length === 0) add({ id: 'near-expiry', level: 'suspected', text: `The cache was within ${secondsWords(left)} of its expiry: it may have lapsed first`, source: 'timing' }, 'expired')
+  }
+  // The clocks disagree: past the lifetime by the conversation's own request, not by the refresh that read the cache since.
+  if (isRefreshHeld && isMainPast && refresh !== null) {
+    const read = refresh.coverage === 'full' ? `all ${tokensWords(refresh.reusable)} tokens` : `${tokensWords(refresh.read)} of ${tokensWords(refresh.reusable)} tokens`
+    const native = refresh.nativeExpiry === null ? '' : `, and Claude Code’s own expiry then said ${clockWords(refresh.nativeExpiry)}`
+    unknown.push(
+      `Whether that refresh renewed the cache: the conversation’s request before was ${secondsWords(mainGap)} earlier, past the lifetime, but Keep warm read ${read} at ${clockWords(refresh.at)}, ${secondsWords(input.at - refresh.at)} before this request, which keeps a cache to ${clockWords(refresh.newExpiry!)}${native}`,
+    )
   }
 
   // Tools Claude loaded just before: seldom a cause, so what earlier loads of the same tools did here is said with it.
@@ -414,6 +536,8 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
     }
     if (input.own.cause === 'refresh') {
       add({ id: 'refresh', level: 'suspected', text: input.own.detail, source: 'Project Sentinel' })
+      // Keep warm was on and refreshing: the advice is about it, not "turn on Keep warm".
+      advice = ADVICE.refresh ?? advice
     }
     if (!isNothingRead && readShare < 0.5) ruledOut.push(`The start of the prompt (${tokensWords(input.read)} tokens) was still read from the cache: what was lost came after it`)
     if (isPromptSame || causes.every(c => c.level === 'suspected')) {
@@ -423,7 +547,10 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
 
   const confirmed = causes.filter(c => c.level === 'confirmed')
   const level: RebuildLevel = confirmed.length > 0 ? 'confirmed' : causes.length > 0 ? 'suspected' : 'unobservable'
-  const ordered = [...confirmed, ...causes.filter(c => c.level === 'suspected')]
+  // Where a refresh held the cache by its own clock, what it shows leads: an expiry by the other clock is the weaker reading.
+  const suspected = causes.filter(c => c.level === 'suspected')
+  const rank = (c: RebuildCause): number => (isRefreshHeld && c.id === 'refresh' ? 0 : isRefreshHeld && c.id.startsWith('native:ttl_expired') ? 2 : 1)
+  const ordered = [...confirmed, ...[...suspected].sort((a, b) => rank(a) - rank(b))]
   const lead = ordered[0]
   const same = isPromptSame ? 'The prompt did not change' : null
   const headline =

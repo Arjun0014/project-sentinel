@@ -504,11 +504,20 @@ export type RefreshView = {
   read: number
   written: number
   input: number
-  status: 'sent' | 'hit' | 'missed' | 'awaiting' | 'verified' | 'consistent' | 'failed' | 'untested' | 'renewed'
+  status: 'sent' | 'hit' | 'missed' | 'awaiting' | 'verified' | 'consistent' | 'partial' | 'failed' | 'untested' | 'renewed'
   oldExpiry: number | null
   newExpiry: number | null
-  main: { at: number; read: number; written: number; phase: 'before-old-expiry' | 'after-old-expiry' | 'after-new-expiry'; changed: string[] } | null
+  /** The conversation's next request, and how much of the reusable prompt it read (null in a record from before 2.1). */
+  main: { at: number; read: number; written: number; phase: 'before-old-expiry' | 'after-old-expiry' | 'after-new-expiry'; changed: string[]; coverage?: 'full' | 'partial' | 'none' | null } | null
   note: string | null
+  /** What the fork could read: the conversation's cached prompt without the last request's uncached tail. */
+  reusable?: number
+  /** How much of it the fork read: `full` to a few hundred tokens, `partial`, or `none` (at most the system prompt and tools). */
+  coverage?: 'full' | 'partial' | 'none' | null
+  /** When the fork's answer came. */
+  answeredAt?: number | null
+  /** Claude Code's own expiry once the fork was answered (`promptCache.expiresAt`); null where it gave none. */
+  nativeExpiry?: number | null
 }
 
 /** Keep warm's timing (features/cache.ts keepWarmTiming). */
@@ -538,7 +547,11 @@ export type CacheView = {
   ttl: '5m' | '1h' | null
   ttlSource: 'engine' | 'config' | 'observed' | 'probe' | 'stored' | 'plan' | null
   expiresAt: number | null
+  /** The last use of the cache: the conversation's last request, or a Keep warm refresh after it. */
   lastRequestAt: number | null
+  /** The conversation's own last request, and when its cache lapses without a refresh: the clock Claude Code's miss causes keep (2.1). */
+  mainRequestAt?: number | null
+  mainExpiresAt?: number | null
   cachedTokens: number
   requests: number
   hitRatio: number | null
@@ -564,7 +577,7 @@ export type CacheView = {
      * and read it); failed (it rebuilt before the refreshed expiry with nothing changed); untested
      * (something changed, or it came back after the refreshed expiry too); none (no refresh to check).
      */
-    main: 'none' | 'awaiting' | 'verified' | 'consistent' | 'failed' | 'untested'
+    main: 'none' | 'awaiting' | 'verified' | 'consistent' | 'partial' | 'failed' | 'untested'
     /** Why Keep warm paused itself in this context; null while it runs. */
     pausedReason: string | null
     /**
@@ -1517,7 +1530,38 @@ export type IncidentView = {
   where: { project: string; projectLabel: string; runId: string | null; run: number | null; session: number; sessionId: string | null }
   verdict: RebuildVerdictView | null
   timeline: { at: number; text: string }[]
-  cache: { model: string | null; effort: string | null; ttl: '5m' | '1h' | null; gapMs: number; prefix: number; read: number; written: number; rebuilt: number; usd: number | null; cause: string } | null
+  cache: {
+    model: string | null
+    effort: string | null
+    ttl: '5m' | '1h' | null
+    gapMs: number
+    prefix: number
+    read: number
+    written: number
+    rebuilt: number
+    usd: number | null
+    cause: string
+    /** Since the conversation's own request before it (2.1); `gapMs` counts from the last use of the cache, a refresh included. */
+    mainGapMs?: number | null
+    /** Keep warm's refresh between the two requests, as numbers and times (features/incidents.ts KeepWarmFacts). */
+    keepWarm?: {
+      mainAt: number | null
+      mainExpiry: number | null
+      refreshAt: number
+      answeredAt: number | null
+      read: number
+      written: number
+      reusable: number
+      coverage: 'full' | 'partial' | 'none'
+      isInTime: boolean
+      oldExpiry: number | null
+      newExpiry: number | null
+      count: number
+      nativeExpiry: number | null
+      outcome: string | null
+      apiReason: string | null
+    } | null
+  } | null
   detail: string | null
 }
 
@@ -1659,7 +1703,11 @@ export type AgentMemo = {
 }
 
 /** The prompt cache's last request, kept in `$.state` so a reload of the plugin keeps knowing when it lapses. */
-export type CacheMemo = { sessionId: string; lastRequestAt: number; lastPrefix: number; model: string | null; ttl: '5m' | '1h' | null }
+/**
+ * The cache as a reload of the plugin must keep knowing it. `lastRequestAt` is the last use (a Keep warm refresh included);
+ * `lastMainAt` the conversation's own last request and `lastMainInput` its uncached tail (2.1: absent in an older memo).
+ */
+export type CacheMemo = { sessionId: string; lastRequestAt: number; lastPrefix: number; model: string | null; ttl: '5m' | '1h' | null; lastMainAt?: number | null; lastMainInput?: number }
 
 declare module 'claude-code' {
   interface PluginState {

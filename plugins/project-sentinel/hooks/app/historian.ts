@@ -324,10 +324,11 @@ export class Historian {
     })
   }
 
-  private async explain(miss: CacheMiss, input: { ttl: '5m' | '1h' | null; tools: Rebuild.RebuildInput['toolsLoaded']; answeredAt: number; transcript: Promise<string | null>; sessionId: string | null }): Promise<Rebuild.RebuildVerdict> {
+  private async explain(miss: CacheMiss, input: { ttl: '5m' | '1h' | null; tools: Rebuild.RebuildInput['toolsLoaded']; answeredAt: number; transcript: Promise<string | null>; sessionId: string | null }): Promise<Rebuild.RebuildVerdict & { diagnosis: Rebuild.ApiDiagnosis | null }> {
     const host = this.rt.host
     const [usage, found, signInAt] = await Promise.all([host?.usage().catch(() => null) ?? null, this.requestPair(await input.transcript, miss.at, input.answeredAt), this.signInAt()])
-    return Rebuild.judgeRebuild({
+    const r = miss.refresh ?? null
+    const verdict = Rebuild.judgeRebuild({
       at: miss.at,
       gapMs: miss.gapMs,
       ttlMs: input.ttl === null ? null : TTL_MS[input.ttl],
@@ -341,29 +342,37 @@ export class Historian {
       pairMissing: found.why,
       signInAt,
       isRefresh: false,
+      mainGapMs: miss.mainGapMs ?? null,
+      refresh: r === null ? null : { at: r.at, read: r.read, reusable: r.reusable, coverage: r.coverage, isInTime: r.isInTime, oldExpiry: r.oldExpiry, newExpiry: r.newExpiry, nativeExpiry: r.nativeExpiry },
+      diagnosis: found.diagnosis,
     })
+    return { ...verdict, diagnosis: found.diagnosis }
   }
 
-  /** Claude Code's record of the rebuilt request and the one before it, from the transcript's end. Fingerprints leave here, text never does. */
-  private async requestPair(path: string | null, sentAt: number, answeredAt: number): Promise<{ pair: Rebuild.RequestPair | null; why: string | null }> {
+  /**
+   * Claude Code's record of the rebuilt request and the one before it, from the transcript's end, and the API's own diagnosis
+   * of the rebuilt one where its answer carries one. Fingerprints and the diagnosis's kind leave here, text never does.
+   */
+  private async requestPair(path: string | null, sentAt: number, answeredAt: number): Promise<{ pair: Rebuild.RequestPair | null; why: string | null; diagnosis: Rebuild.ApiDiagnosis | null }> {
     const host = this.rt.host
-    if (host === null) return { pair: null, why: 'not connected to Claude Code' }
-    if (path === null || path === '') return { pair: null, why: 'this session keeps no transcript on this machine' }
+    if (host === null) return { pair: null, why: 'not connected to Claude Code', diagnosis: null }
+    if (path === null || path === '') return { pair: null, why: 'this session keeps no transcript on this machine', diagnosis: null }
     const stat = await host.stat(path, false).catch(() => null)
-    if (stat === null || stat.kind !== 'file') return { pair: null, why: 'the transcript could not be found' }
+    if (stat === null || stat.kind !== 'file') return { pair: null, why: 'the transcript could not be found', diagnosis: null }
     let hasRecords = false
     for (const step of TAIL_STEPS) {
       const length = Math.min(step, stat.size)
       const text = await host.readRange(path, stat.size - length, length).catch(() => null)
-      if (text === null) return { pair: null, why: 'the transcript could not be read' }
+      if (text === null) return { pair: null, why: 'the transcript could not be read', diagnosis: null }
       // An engine from before ranges answers the whole file.
-      const facts = Rebuild.requestFacts(text.length > length ? text.slice(-length) : text)
+      const piece = text.length > length ? text.slice(-length) : text
+      const facts = Rebuild.requestFacts(piece)
       hasRecords ||= facts.length > 0
       const pair = Rebuild.pairFor(facts, { sentAt, answeredAt })
-      if (pair !== null) return { pair, why: null }
+      if (pair !== null) return { pair, why: null, diagnosis: Rebuild.diagnosisFor(piece, pair.sends.at(-1)!.id) }
       if (length === stat.size) break
     }
-    return { pair: null, why: hasRecords ? 'its record was not found at the end of the transcript' : 'this Claude Code keeps no record of its requests' }
+    return { pair: null, why: hasRecords ? 'its record was not found at the end of the transcript' : 'this Claude Code keeps no record of its requests', diagnosis: null }
   }
 
   /** When Claude Code's saved sign-in last changed: the file's time, never its content. Null where there is no such file. */
@@ -377,11 +386,55 @@ export class Historian {
     return stat === null || stat.kind !== 'file' || stat.mtimeMs <= 0 ? null : stat.mtimeMs
   }
 
-  private incidentOfMiss(miss: CacheMiss, facts: { model: string | null; effort: string | null; ttl: '5m' | '1h' | null; written: number }, verdict: Rebuild.RebuildVerdict | null, where: Incidents.IncidentWhere): Promise<void> {
+  /**
+   * Keep warm's part in a rebuild, kept with its incident: the conversation's request before and its own expiry, the last
+   * refresh between the two and what the conversation's request then showed of it. Null where no refresh went between them.
+   */
+  keepWarmFacts(miss: CacheMiss, ttl: '5m' | '1h' | null, apiReason: string | null = null): Incidents.KeepWarmFacts | null {
+    const r = miss.refresh ?? null
+    if (r === null) return null
+    const mainAt = miss.mainGapMs == null ? null : miss.at - miss.mainGapMs
+    const settled = this.rt.cache.state.keepWarm.log.find(x => x.at === r.at)
+    return {
+      mainAt,
+      mainExpiry: mainAt === null || ttl === null ? null : mainAt + TTL_MS[ttl],
+      refreshAt: r.at,
+      answeredAt: r.answeredAt,
+      read: r.read,
+      written: r.written,
+      reusable: r.reusable,
+      coverage: r.coverage,
+      isInTime: r.isInTime,
+      oldExpiry: r.oldExpiry,
+      newExpiry: r.newExpiry,
+      count: r.count,
+      nativeExpiry: r.nativeExpiry,
+      outcome: settled === undefined || settled.status === 'awaiting' ? null : settled.status,
+      apiReason,
+    }
+  }
+
+  /** The moments Keep warm's facts name, for an incident's timeline: the conversation's request before, the refresh. */
+  private static keepWarmMoments(k: Incidents.KeepWarmFacts | null): { at: number; text: string }[] {
+    if (k === null) return []
+    const read = k.coverage === 'full' ? `read all ${fmt.tokens(k.reusable)}` : k.coverage === 'partial' ? `read ${fmt.tokens(k.read)} of ${fmt.tokens(k.reusable)}` : 'found the cache gone'
+    return [
+      ...(k.mainAt === null ? [] : [{ at: k.mainAt, text: 'The conversation’s request before it' }]),
+      { at: k.refreshAt, text: `Keep warm refreshed the cache (${read}${k.count > 1 ? `, the last of ${k.count}` : ''})` },
+    ]
+  }
+
+  private incidentOfMiss(miss: CacheMiss, facts: { model: string | null; effort: string | null; ttl: '5m' | '1h' | null; written: number }, evidence: (Rebuild.RebuildVerdict & { diagnosis?: Rebuild.ApiDiagnosis | null }) | null, where: Incidents.IncidentWhere): Promise<void> {
     const rt = this.rt
-    const judged = verdict ?? Rebuild.judgeRebuild({ at: miss.at, gapMs: miss.gapMs, ttlMs: null, own: { cause: miss.cause, certainty: miss.certainty, detail: miss.detail }, native: null, read: miss.read, prefix: miss.prefix, pair: null, toolsLoaded: null, pairMissing: 'the evidence could not be read', signInAt: null, isRefresh: false })
+    const diagnosis = evidence?.diagnosis ?? null
+    const judged: Rebuild.RebuildVerdict =
+      evidence === null
+        ? Rebuild.judgeRebuild({ at: miss.at, gapMs: miss.gapMs, ttlMs: null, own: { cause: miss.cause, certainty: miss.certainty, detail: miss.detail }, native: null, read: miss.read, prefix: miss.prefix, pair: null, toolsLoaded: null, pairMissing: 'the evidence could not be read', signInAt: null, isRefresh: false, mainGapMs: miss.mainGapMs ?? null })
+        : { level: evidence.level, headline: evidence.headline, causes: evidence.causes, ruledOut: evidence.ruledOut, unknown: evidence.unknown, advice: evidence.advice, sources: evidence.sources }
     const status = Incidents.rebuildStatus({ cause: miss.cause, verdict: judged, rebuilt: miss.recached, by: miss.by })
     const rate = facts.model === null ? null : rt.cache.writeRate(facts.model, facts.ttl)
+    const keepWarm = this.keepWarmFacts(miss, facts.ttl, diagnosis?.type ?? null)
+    const moments = Historian.keepWarmMoments(keepWarm)
     const incident: Incidents.Incident = {
       id: Incidents.incidentId('cache', where.sessionId, miss.at),
       kind: 'cache',
@@ -392,8 +445,21 @@ export class Historian {
       ackAt: null,
       where,
       verdict: judged,
-      timeline: Incidents.trailAround(this.trail, miss.at),
-      cache: { model: facts.model, effort: facts.effort, ttl: facts.ttl, gapMs: miss.gapMs, prefix: miss.prefix, read: miss.read, written: facts.written, rebuilt: miss.recached, usd: rate === null ? null : (miss.recached * rate.usdPerMTok) / 1_000_000, cause: miss.cause },
+      timeline: [...moments, ...Incidents.trailAround(this.trail, miss.at, { max: 12 - moments.length })].sort((a, b) => a.at - b.at),
+      cache: {
+        model: facts.model,
+        effort: facts.effort,
+        ttl: facts.ttl,
+        gapMs: miss.gapMs,
+        prefix: miss.prefix,
+        read: miss.read,
+        written: facts.written,
+        rebuilt: miss.recached,
+        usd: rate === null ? null : (miss.recached * rate.usdPerMTok) / 1_000_000,
+        cause: miss.cause,
+        mainGapMs: miss.mainGapMs ?? null,
+        keepWarm,
+      },
       detail: null,
     }
     rt.trace(`incident: ${incident.title} (${status})\n${Rebuild.verdictLines(judged).join('\n')}`)
@@ -411,10 +477,12 @@ export class Historian {
   }
 
   /** Something other than a rebuild worth remembering: a handoff that failed, a loop prevented, a window that changed. */
-  report(kind: Incidents.IncidentKind, title: string, detail: string | null, options: { severity?: Incidents.Incident['severity']; status?: Incidents.IncidentStatus } = {}): void {
+  report(kind: Incidents.IncidentKind, title: string, detail: string | null, options: { severity?: Incidents.Incident['severity']; status?: Incidents.IncidentStatus; cache?: Incidents.CacheFacts | null } = {}): void {
     const at = this.rt.clock()
     const where = this.where()
-    void this.put({ id: Incidents.incidentId(kind, where.sessionId, at), kind, at, severity: options.severity ?? 'warn', title: clean(title, 160), status: options.status ?? 'open', ackAt: null, where, verdict: null, timeline: Incidents.trailAround(this.trail, at), cache: null, detail: detail === null ? null : clean(detail, 400) })
+    const moments = Historian.keepWarmMoments(options.cache?.keepWarm ?? null)
+    const timeline = [...moments, ...Incidents.trailAround(this.trail, at, { max: 12 - moments.length })].sort((a, b) => a.at - b.at)
+    void this.put({ id: Incidents.incidentId(kind, where.sessionId, at), kind, at, severity: options.severity ?? 'warn', title: clean(title, 160), status: options.status ?? 'open', ackAt: null, where, verdict: null, timeline, cache: options.cache ?? null, detail: detail === null ? null : clean(detail, 400) })
   }
 
   /** What an incident of this run was about went on after all: it stays in the list and asks for nothing more. */

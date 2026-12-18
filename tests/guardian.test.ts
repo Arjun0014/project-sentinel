@@ -391,34 +391,80 @@ describe('Cache Guardian', () => {
     expect(rt.cache.state.ttl).toEqual({ value: '5m', source: 'observed' })
   })
 
-  test('the 06:13 case: a fork HIT, then the conversation rebuilds before the old expiry with nothing changed — Keep warm FAILED and pauses, no blame on the server', async () => {
+  test('the 06:13 case: a fork HIT, then the conversation rebuilds before the old expiry with nothing changed — the cache needed no refresh yet, so it tests nothing; twice, and Keep warm pauses', async () => {
     const f = await started(s => void (s.cache.keepWarm = true), ONE_HOUR)
-    const { rt, kept, live, advance } = f
+    const { rt, live, advance } = f
     live.forkRead = 408_000
     await turn(f, rt, [{ prompt: 408_000, read: 0 }])
     const t0 = rt.cache.state.lastRequestAt ?? 0
     await advance(51 * MIN)
-    expect(rt.cache.state.keepWarm.log[0]).toMatchObject({ isHit: true, status: 'awaiting', newExpiry: t0 + 110 * MIN })
-    // The person is back 55 minutes after the last request: before the old expiry, and the fork said the cache was there.
+    expect(rt.cache.state.keepWarm.log[0]).toMatchObject({ isHit: true, coverage: 'full', status: 'awaiting', newExpiry: t0 + 110 * MIN })
+    // The person is back 55 minutes after the last request: before the old expiry, when the cache was alive with or without
+    // a refresh. Its loss is the provider's early one: it says nothing of what the refresh did.
     await advance(4 * MIN)
     await turn(f, rt, [{ prompt: 412_000, read: 47_633 }])
-    const r = rt.cache.state.keepWarm.log[0]
-    expect(r).toMatchObject({ status: 'failed', main: { phase: 'before-old-expiry', read: 47_633, changed: [] } })
-    expect(rt.cache.state.keepWarm.verified).toBe('no')
-    expect(rt.cache.plan).toEqual({ at: null, reason: 'Paused: its last check failed' })
+    expect(rt.cache.state.keepWarm.log[0]).toMatchObject({ status: 'untested', main: { phase: 'before-old-expiry', read: 47_633, changed: [] } })
+    expect(rt.cache.state.keepWarm.log[0]?.note).toContain('when the cache needed no refresh yet')
+    expect(rt.cache.state.keepWarm).toMatchObject({ verified: 'unknown', failures: 1, pausedReason: null })
     const miss = Views.paneOf(rt).cache.misses[0]
-    expect(miss).toMatchObject({ cause: 'refresh', certainty: 'unknown', severity: 'warn', isPartial: false })
-    expect(miss?.label).toBe('Keep warm did not hold it')
-    expect(miss?.detail).toContain('cause unknown')
-    expect(`${miss?.detail} ${miss?.advice}`.toLowerCase()).not.toContain('server')
-    expect(Views.paneOf(rt).cache.keepWarm.main).toBe('failed')
-    expect(kept.toasts.some(t => t.startsWith('Keep warm paused: the conversation rebuilt its cache though a refresh had kept it warm'))).toBe(true)
-    expect(rt.notes.join(' ')).toContain('Keep warm paused itself: Rebuilt')
+    // Not Keep warm's failure: a rebuild with nothing seen changed, and the refresh kept beside it.
+    expect(miss).toMatchObject({ cause: 'unexplained', certainty: 'unknown' })
+    expect(rt.cache.state.misses[0]?.refresh).toMatchObject({ at: t0 + 50 * MIN, coverage: 'full', isInTime: true, count: 1 })
+    // The turn helper answers 2 s after the request and ends 10 ms later: the person came back 55 min after that.
+    expect(rt.cache.state.misses[0]?.mainGapMs).toBe(55 * MIN + 2010)
+    expect(Views.paneOf(rt).cache.keepWarm.main).toBe('untested')
+    expect(rt.cache.plan.at).not.toBeNull()
+    // The second such loss in the chat: that is this setup, not chance, and refreshes cost a read each. It stops.
+    const t1 = rt.cache.state.lastRequestAt ?? 0
+    await advance(55 * MIN)
+    // At its plan, give or take reading Claude Code's figures again first (the fake clock may run on to the next tick meanwhile).
+    expect(f.kept.forks.at(-1)).toBeGreaterThanOrEqual(t1 + 50 * MIN)
+    expect(f.kept.forks.at(-1)).toBeLessThan(t1 + 50 * MIN + 5_000)
+    await turn(f, rt, [{ prompt: 416_000, read: 47_633 }])
+    expect(rt.cache.state.keepWarm).toMatchObject({ verified: 'no', failures: 2 })
+    expect(rt.cache.state.keepWarm.pausedReason).toMatch(/^Twice the cache was gone before it was due to lapse/)
+    expect(rt.cache.plan).toEqual({ at: null, reason: 'Paused: its last check failed' })
+    expect(Views.paneOf(rt).cache.keepWarm.reason).toBe('Paused: its last check failed')
     // Turned on again, it tries afresh.
     rt.update(s => void (s.cache.keepWarm = false))
     rt.update(s => void (s.cache.keepWarm = true))
     expect(rt.cache.state.keepWarm.pausedReason).toBeNull()
     expect(rt.cache.plan.at).not.toBeNull()
+  })
+
+  test('a full refresh, then a rebuild: the refresh read all of it before the hour ran out, the conversation found none of it after the old expiry and before the refreshed one — FAILED, paused, both clocks said, nothing contradicts itself', async () => {
+    const f = await started(s => void (s.cache.keepWarm = true), ONE_HOUR)
+    const { rt, kept, live, advance } = f
+    // The conversation's last request: 480,000 tokens, its last 2 uncached (the refresh then reads 479,998).
+    live.forkRead = 479_998
+    rt.onTurnStart({ turnId: 'k1', text: 'Carry on.' })
+    const e = { turnId: 'k1', index: 0, model: OPUS, effort: 'xhigh' as const, messageCount: 3 }
+    rt.stepRequest(e)
+    const main = rt.clock()
+    await advance(8_000)
+    rt.stepResponse(e, { turnId: 'k1', index: 0, answer: '', toolUses: [], stopReason: 'end_turn', usage: { input_tokens: 2, output_tokens: 820, cache_read_input_tokens: 478_500, cache_creation_input_tokens: 1_498, model: OPUS } })
+    await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
+    // 50 minutes after that request, the refresh: all of it, in time, and Claude Code's own expiry moves with it.
+    await advance(50 * MIN - 8_000)
+    const refresh = rt.cache.state.keepWarm.log[0]!
+    expect(refresh).toMatchObject({ at: main + 50 * MIN, read: 479_998, reusable: 479_998, coverage: 'full', isInTime: true, oldExpiry: main + 60 * MIN, newExpiry: main + 110 * MIN, status: 'awaiting' })
+    // 31 min 12 s after the refresh (81 min 12 s after the conversation's request): nothing read.
+    await advance(31 * MIN + 12_000)
+    rt.onTurnStart({ turnId: 'k2', text: 'Next.' })
+    const e2 = { turnId: 'k2', index: 0, model: OPUS, effort: 'xhigh' as const, messageCount: 5 }
+    rt.stepRequest(e2)
+    await advance(9_000)
+    rt.stepResponse(e2, { turnId: 'k2', index: 0, answer: '', toolUses: [], stopReason: 'tool_use', usage: { input_tokens: 4, output_tokens: 1600, cache_read_input_tokens: 0, cache_creation_input_tokens: 487_300, model: OPUS } })
+    const settled = rt.cache.state.keepWarm.log[0]!
+    expect(settled).toMatchObject({ status: 'failed', main: { phase: 'after-old-expiry', read: 0, coverage: 'none' } })
+    expect(settled.note).toMatch(/^Rebuilt 480000 tokens at \d\d:\d\d, before the refreshed expiry \(\d\d:\d\d\), though the refresh at \d\d:\d\d read all 480k/)
+    expect(rt.cache.state.keepWarm.verified).toBe('no')
+    const miss = rt.cache.state.misses[0]!
+    // Two clocks kept apart: 31 min 12 s since the refresh, 81 min 12 s since the conversation's own request.
+    expect(miss).toMatchObject({ cause: 'refresh', gapMs: 31 * MIN + 12_000, mainGapMs: 81 * MIN + 12_000 })
+    expect(miss.refresh).toMatchObject({ at: main + 50 * MIN, coverage: 'full', newExpiry: main + 110 * MIN, count: 1 })
+    expect(kept.toasts.some(t => t.startsWith('Keep warm paused: the conversation rebuilt its cache though a refresh had kept it warm'))).toBe(true)
+    await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
   })
 
   test("Claude Code's report that the earlier conversation changed makes the rebuild a proven history change, and leaves Keep warm untested, not failed", async () => {

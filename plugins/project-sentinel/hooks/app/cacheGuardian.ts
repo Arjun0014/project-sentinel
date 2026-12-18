@@ -40,6 +40,13 @@ type Ctx = {
   verdict: (verdict: 'yes' | 'no', reason: string | null) => void
   /** A watcher holding this cache until it wakes (its Keep warm strategy or Smart's hold), else null. */
   hold: () => { until: number; label?: string | null } | null
+  /**
+   * Claude Code's latest reading of the conversation's cache (`promptCache`, 2.1.333 and later), and when it was read; null
+   * where it gives none. Optional: a test's runtime may leave it out.
+   */
+  native?: () => { expiresAt: number | null; ttl: '5m' | '1h' | null; at: number } | null
+  /** Reads Claude Code's figures again (`$.session.usage()`): a timer that fires acts on what is true then, not when it was set. */
+  readNative?: () => Promise<void>
 }
 
 const RECENT_MISS_MS = 5 * 60_000
@@ -126,7 +133,7 @@ export class CacheGuardian {
   memoOf(sessionId: string | null): CacheMemo | null {
     const s = this.state
     if (sessionId === null || s.lastRequestAt === null || s.lastPrefix < Cache.MIN_PREFIX) return null
-    return { sessionId, lastRequestAt: s.lastRequestAt, lastPrefix: s.lastPrefix, model: s.model, ttl: s.ttl?.value ?? null }
+    return { sessionId, lastRequestAt: s.lastRequestAt, lastPrefix: s.lastPrefix, model: s.model, ttl: s.ttl?.value ?? null, lastMainAt: s.lastMainAt, lastMainInput: s.lastMainInput }
   }
 
   /**
@@ -135,10 +142,13 @@ export class CacheGuardian {
    */
   restoreMemo(memo: CacheMemo, sessionId: string | null): void {
     if (memo.sessionId !== sessionId || this.state.lastRequestAt !== null) return
-    let next: Cache.CacheState = { ...this.state, lastRequestAt: memo.lastRequestAt, lastPrefix: memo.lastPrefix, model: memo.model }
+    // A memo from before 2.1 holds the last use alone, which may have been a refresh: the conversation's own request stays unknown.
+    const main = typeof memo.lastMainAt === 'number' && memo.lastMainAt <= memo.lastRequestAt ? memo.lastMainAt : null
+    let next: Cache.CacheState = { ...this.state, lastRequestAt: memo.lastRequestAt, lastMainAt: main, lastPrefix: memo.lastPrefix, lastMainInput: typeof memo.lastMainInput === 'number' && memo.lastMainInput >= 0 ? memo.lastMainInput : 0, model: memo.model }
     if (memo.ttl !== null) next = Cache.withTtl(next, memo.ttl, 'stored')
     this.state = next
-    if (!this.ctx.isTurnRunning()) this.idleSince = memo.lastRequestAt
+    // Idle since the conversation's own last request: a refresh after it is no turn of the person's.
+    if (!this.ctx.isTurnRunning()) this.idleSince = main ?? memo.lastRequestAt
     this.ctx.changed()
   }
 
@@ -265,6 +275,8 @@ export class CacheGuardian {
 
   turnStarted(): void {
     this.idleSince = null
+    // A refresh still out when the conversation's next request goes compares nothing (features/cache.ts withOverlappedRefresh).
+    if (this.isRefreshing) this.isOverlapped = true
     this.cancel()
     this.plan = { at: null, reason: 'Claude is working: its requests keep the cache warm' }
     this.ctx.changed()
@@ -426,11 +438,36 @@ export class CacheGuardian {
     })
   }
 
+  /** A turn began while the refresh in flight was out. */
+  private isOverlapped = false
+  /** The last time Claude Code's later use of the cache was taken over, so the debug log says it once. */
+  private adoptedAt: number | null = null
+
+  /**
+   * Claude Code's own expiry, where it knows of a later use of the cache than this runtime saw (features/cache.ts
+   * withNativeTouch): the last use moves to it, and the plan with it. Only a reading taken after the last use seen here is
+   * weighed; one that says less changes nothing.
+   */
+  private adoptNative(): void {
+    const native = this.ctx.native?.() ?? null
+    const s = this.state
+    if (native === null || s.lastRequestAt === null || native.at < s.lastRequestAt) return
+    const next = Cache.withNativeTouch(s, native, this.ctx.now())
+    if (next === s) return
+    this.state = next
+    if (this.adoptedAt !== next.lastRequestAt) {
+      this.adoptedAt = next.lastRequestAt
+      const iso = (ms: number | null) => (ms === null ? '?' : new Date(ms).toISOString())
+      this.ctx.host()?.trace?.(`keep warm: Claude Code reports the cache used at ${iso(next.lastRequestAt)}, after the last use seen here (${iso(s.lastRequestAt)}): its expiry is ${iso(native.expiresAt)}`)
+    }
+  }
+
   /** Plans the next refresh (or says why there is none) and sets its timer. */
   schedule(): void {
     this.cancel()
     const host = this.ctx.host()
     if (host === null) return
+    this.adoptNative()
     this.plan = this.refreshPlan(this.ctx.now())
     this.ctx.changed()
     const plan = this.plan
@@ -448,33 +485,50 @@ export class CacheGuardian {
   private async refresh(isProbe: boolean, plannedAt: number | null): Promise<void> {
     const host = this.ctx.host()
     if (host === null || this.isRefreshing) return
-    // The world may have moved since the timer was set.
+    // Held from here, so a plan made while Claude Code's figures are read again cannot send a second refresh beside this one.
+    this.isRefreshing = true
+    this.isOverlapped = false
+    // The world may have moved since the timer was set: Claude Code's own figures are read again, and the plan made anew.
+    await this.ctx.readNative?.().catch(() => undefined)
+    this.adoptNative()
     const plan = this.refreshPlan(this.ctx.now())
-    if (plan.at === null || plan.at > this.ctx.now() + 5000) {
+    if (plan.at === null || plan.at > this.ctx.now() + 5000 || this.ctx.isTurnRunning()) {
+      this.isRefreshing = false
       this.schedule()
       return
     }
-    this.isRefreshing = true
     const at = this.ctx.now()
     const oldExpiry = Cache.expiresAt(this.state)
-    host.trace?.(`keep warm: refresh sent at ${new Date(at).toISOString()} (planned ${plannedAt === null ? '?' : new Date(plannedAt).toISOString()}; ttl ${this.state.ttl?.value ?? '?'}; old expiry ${oldExpiry === null ? '?' : new Date(oldExpiry).toISOString()}; expects ${this.state.lastPrefix} cached)`)
+    const mainExpiry = Cache.mainExpiresAt(this.state)
+    const reusable = Cache.reusableOf(this.state)
+    const iso = (ms: number | null) => (ms === null ? '?' : new Date(ms).toISOString())
+    host.trace?.(
+      `keep warm: refresh sent at ${iso(at)} (planned ${iso(plannedAt)}; ttl ${this.state.ttl?.value ?? '?'}; old expiry ${iso(oldExpiry)}; the conversation's last request ${iso(this.state.lastMainAt)}, its own expiry ${iso(mainExpiry)}; expects ${reusable} of ${this.state.lastPrefix} cached)`,
+    )
     let result: ModelForkResult | null = null
     try {
       result = await host.fork(KEEP_WARM_PROMPT)
     } catch (error) {
       this.lastError = error instanceof Error ? error.message.slice(0, 120) : String(error).slice(0, 120)
-    } finally {
-      this.isRefreshing = false
     }
+    const endAt = this.ctx.now()
+    // What Claude Code's own clock says once the fork is answered (on 2.1.345 to 2.1.352 the fork moves it): kept beside the record.
+    if (result !== null) await this.ctx.readNative?.().catch(() => undefined)
+    const native = this.ctx.native?.() ?? null
+    const nativeExpiry = native !== null && native.at >= endAt ? native.expiresAt : null
+    const isOverlapped = this.isOverlapped || this.ctx.isTurnRunning()
+    this.isRefreshing = false
+    this.isOverlapped = false
     if (result !== null && (result.isAnswered || result.reason !== 'nothing-to-fork')) {
       const u = result.usage
       const answered = u.input_tokens + u.cache_read_input_tokens + u.cache_creation_input_tokens > 0
       if (answered) {
         this.lastError = null
-        this.observe({ at, endAt: this.ctx.now(), input: u.input_tokens, read: u.cache_read_input_tokens, written: u.cache_creation_input_tokens, model: null, effort: null, isRefresh: true, isProbe: plan.isProbe || isProbe, plannedAt })
+        this.observe({ at, endAt, input: u.input_tokens, read: u.cache_read_input_tokens, written: u.cache_creation_input_tokens, model: null, effort: null, isRefresh: true, isProbe: plan.isProbe || isProbe, plannedAt, reusable, isOverlapped, nativeExpiry })
         const r = this.state.keepWarm.log[0]
+        const verdict = r === undefined ? '?' : r.status === 'untested' ? 'OVERLAPPED' : !r.isHit ? 'MISS' : r.coverage === 'full' ? 'HIT' : 'PARTIAL HIT'
         host.trace?.(
-          `keep warm: fork ${r?.isHit === true ? 'HIT' : 'MISS'} · read ${u.cache_read_input_tokens}, wrote ${u.cache_creation_input_tokens}, uncached ${u.input_tokens} · ${r?.newExpiry != null ? `refreshed expiry ${new Date(r.newExpiry).toISOString()} · awaiting the conversation's next request` : (r?.note ?? 'no new expiry')}`,
+          `keep warm: fork ${verdict} · read ${u.cache_read_input_tokens} of ${reusable}, wrote ${u.cache_creation_input_tokens}, uncached ${u.input_tokens} · answered ${iso(endAt)} · Claude Code's expiry now ${iso(nativeExpiry)} · ${r?.newExpiry != null ? `refreshed expiry ${iso(r.newExpiry)} · awaiting the conversation's next request` : (r?.note ?? 'no new expiry')}`,
         )
       } else if (!result.isAnswered) {
         this.lastError = result.reason === 'api-error' ? `The API refused the refresh${result.error === undefined || result.error === 'unknown' ? '' : ` (${result.error})`}` : `No reply (${result.reason})`
@@ -507,6 +561,8 @@ export class CacheGuardian {
       ttlSource: s.ttl?.source ?? null,
       expiresAt: Cache.expiresAt(s),
       lastRequestAt: s.lastRequestAt,
+      mainRequestAt: s.lastMainAt,
+      mainExpiresAt: Cache.mainExpiresAt(s),
       cachedTokens: s.lastPrefix,
       requests: s.requests,
       hitRatio: Cache.hitRatio(s),
@@ -639,7 +695,11 @@ export function refreshView(r: Cache.RefreshRecord): RefreshView {
     status: r.status,
     oldExpiry: r.oldExpiry,
     newExpiry: r.newExpiry,
-    main: r.main === null ? null : { at: r.main.at, read: r.main.read, written: r.main.written, phase: r.main.phase, changed: r.main.changed },
+    main: r.main === null ? null : { at: r.main.at, read: r.main.read, written: r.main.written, phase: r.main.phase, changed: r.main.changed, coverage: r.main.coverage ?? null },
     note: r.note,
+    reusable: r.reusable ?? r.expected,
+    coverage: r.coverage ?? null,
+    answeredAt: r.answeredAt ?? null,
+    nativeExpiry: r.nativeExpiry ?? null,
   }
 }

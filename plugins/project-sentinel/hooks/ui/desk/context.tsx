@@ -11,6 +11,7 @@ import type { RenderElement } from 'claude-code'
 
 import type { AutopilotView, CacheView, GlanceModel, HistoryView, IncidentView, LiveModel, OpsView, PaneShell } from '../../../types'
 import * as fmt from '../../core/format'
+import { gapWords } from '../../features/incidents'
 import type { Kit } from '../kit'
 import { SCOPES, FILTERS, LEVEL_WORD, SCOPE_WORDS, causesCard, figuresCard, incidentLook, keepCard, listsCard, mixCard, observationsCard, overheadCard, shapeCard, whereOf } from '../pane/analytics'
 import { DERIVED, cacheRows, cacheState, coldResumeCard, healthCard, keepWarmProof, keepWarmTimingLines, lifetimeWords, nativeLine, pausedWords } from '../pane/cache'
@@ -370,7 +371,7 @@ function evidence(k: Kit, i: IncidentView): RenderElement {
     c === null ? null : (
       <Box key="facts" flexDirection="column">
         <Text weight="medium" wrap="wrap">{`Cached ${fmt.tokens(c.prefix)}, read ${fmt.tokens(c.read)}, wrote ${fmt.tokens(c.rebuilt)} again${c.usd === null ? '' : `: about ${fmt.cost(c.usd)} at Claude Code’s own price`}.`}</Text>
-        {note(inner, [c.model, c.effort === null ? null : `${c.effort} effort`, c.ttl === null ? null : c.ttl === '1h' ? '1-hour cache' : '5-minute cache', `${fmt.duration(c.gapMs)} after the request before it`].filter(Boolean).join(' · '), 'facts-more')}
+        {note(inner, [c.model, c.effort === null ? null : `${c.effort} effort`, c.ttl === null ? null : c.ttl === '1h' ? '1-hour cache' : '5-minute cache', gapWords(c, fmt.duration)].filter(Boolean).join(' · '), 'facts-more')}
       </Box>
     ),
     i.detail === null ? null : <Text wrap="wrap">{i.detail}</Text>,

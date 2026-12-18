@@ -5,6 +5,7 @@
 
 import type { HistoryScope, HistoryView, IncidentView } from '../../types'
 import * as fmt from '../core/format'
+import { gapWords } from '../features/incidents'
 import { verdictLines } from '../features/rebuild'
 import type { Runtime } from './runtime'
 import { historyOf } from './views'
@@ -27,7 +28,7 @@ export function incidentText(i: IncidentView, now: number): string {
       ? []
       : [
           `  Cached ${fmt.tokens(c.prefix)} · read ${fmt.tokens(c.read)} · written again ${fmt.tokens(c.rebuilt)}${c.usd === null ? '' : ` (about ${fmt.cost(c.usd)} at Claude Code’s own price)`}`,
-          `  ${[c.model, c.effort === null ? null : `effort ${c.effort}`, c.ttl === null ? null : `${c.ttl === '1h' ? '1-hour' : '5-minute'} cache`, `${fmt.duration(c.gapMs)} after the request before it`].filter(Boolean).join(' · ')}`,
+          `  ${[c.model, c.effort === null ? null : `effort ${c.effort}`, c.ttl === null ? null : `${c.ttl === '1h' ? '1-hour' : '5-minute'} cache`, gapWords(c, fmt.duration)].filter(Boolean).join(' · ')}`,
         ]
   return [
     `${i.title} · ${fmt.when(i.at, now)} · ${whereWords(i, true)} · ${STATUS_WORDS[i.status]}`,

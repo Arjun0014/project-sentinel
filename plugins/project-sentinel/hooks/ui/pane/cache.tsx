@@ -45,7 +45,15 @@ export function cacheState(cache: CacheView, now: number): { glyph: string; text
 
 /** Why Keep warm paused itself, in a few words; its whole reason goes under the switch (`pausedWords`). */
 const pauseShort = (reason: string | null): string =>
-  reason === null ? 'its last check failed' : /^Two refreshes/.test(reason) ? 'two refreshes sent in time found the cache gone' : /^Rebuilt/.test(reason) ? 'the cache was rebuilt though a refresh had kept it' : `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
+  reason === null
+    ? 'its last check failed'
+    : /^Two refreshes/.test(reason)
+      ? 'two refreshes sent in time found the cache gone'
+      : /^Rebuilt/.test(reason)
+        ? 'the cache was rebuilt though a refresh had kept it'
+        : /^Twice the cache/.test(reason)
+          ? 'the cache was gone early twice'
+          : `${reason.charAt(0).toLowerCase()}${reason.slice(1)}`
 
 /** What Keep warm is doing, in a line: the next refresh, or why there is none and what one can do. */
 export function keepWarmStatus(cache: CacheView): { text: string; tone: Tone } {
@@ -76,12 +84,22 @@ export function pausedWords(cache: CacheView): { isPaused: boolean; text: string
   return { isPaused: false, text: `It paused itself in another chat${k.carried.at === null ? '' : ` (${fmt.when(k.carried.at, cache.lastRequestAt ?? k.carried.at)})`}. This one starts afresh.` }
 }
 
+/** What a fork found: all of the conversation's cached prompt, part of it (the rest written again), or none of it. */
+export function forkWord(r: CacheView['keepWarm']['log'][number]): string {
+  if (r.status === 'untested' && r.oldExpiry === null && r.newExpiry === null) return 'OVERLAPPED'
+  return !r.isHit ? 'MISS' : r.coverage === 'partial' ? 'PARTIAL HIT' : 'HIT'
+}
+
+/** What a fork read, against what it could: "480k of 480k". */
+export const forkRead = (r: CacheView['keepWarm']['log'][number]): string => (r.reusable === undefined ? fmt.tokens(r.read) : `${fmt.tokens(r.read)} of ${fmt.tokens(r.reusable)}`)
+
 /** The conversation's check of the newest refresh, as the proof line says it. */
 const MAIN_WORD: Record<CacheView['keepWarm']['main'], { text: string; tone: Tone }> = {
   none: { text: 'nothing to verify yet', tone: 'muted' },
   awaiting: { text: 'AWAITING VERIFICATION · the next request tells', tone: 'muted' },
   verified: { text: 'VERIFIED · read after the old expiry', tone: 'good' },
   consistent: { text: 'READ IT · back before the old expiry, no proof yet', tone: 'normal' },
+  partial: { text: 'PARTLY KEPT · read most of it after the old expiry, no proof', tone: 'warn' },
   failed: { text: 'FAILED · rebuilt before the refreshed expiry', tone: 'bad' },
   untested: { text: 'NOT TESTED · something changed first', tone: 'muted' },
 }
@@ -95,7 +113,7 @@ export function keepWarmProof(cache: CacheView): { refreshes: string; fork: { te
   if (k.refreshes === 0 && k.log.length === 0) return null
   const last = k.log[0] ?? null
   const refreshes = `${fmt.plural(k.refreshes, 'refresh', 'refreshes')}${last === null ? '' : ` · last ${fmt.clock(last.at)}`}`
-  const fork = last === null ? null : { text: `Fork: ${last.isHit ? 'HIT' : 'MISS'} · read ${fmt.tokens(last.read)} · wrote ${fmt.tokens(last.written)}`, tone: (last.isHit ? 'normal' : 'warn') as Tone }
+  const fork = last === null ? null : { text: `Fork: ${forkWord(last)} · read ${forkRead(last)} · wrote ${fmt.tokens(last.written)}`, tone: (last.isHit && last.coverage !== 'partial' ? 'normal' : 'warn') as Tone }
   const main = { ...MAIN_WORD[k.main] }
   const settled = k.log.find(r => r.status !== 'renewed')
   if (k.main === 'untested' && settled?.note) main.text = `NOT TESTED · ${settled.note.replace(/^The request changed: /, 'changed: ')}`

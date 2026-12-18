@@ -84,6 +84,37 @@ const REBUILD_SHARE = 0.05
 const FULL_SHARE = 0.15
 
 /**
+ * A read this close to the whole reusable prompt read all of it (`readCoverage`). On this machine's record a request that
+ * found the conversation's cache read exactly what the request before had cached (its read and its writes), its few
+ * uncached tokens aside; the slack is for a count that differs by a block, never for a lost turn.
+ */
+const FULL_SLACK = 1024
+const FULL_SLACK_SHARE = 0.005
+
+/** How far Claude Code's clock and this one may differ for the same request: the hook runs a few milliseconds before the send. */
+const NATIVE_SKEW_MS = 2_000
+
+/** How much of the reusable prompt a request read: all of it, part of the conversation, or at most the system prompt and tools. */
+export type ReadCoverage = 'full' | 'partial' | 'none'
+
+/**
+ * How much of the reusable prompt (`reusable`: what the request before cached, its uncached tail left out) a request read.
+ *
+ * Stricter than `isRebuild`, the rule the conversation's own misses are counted by (5% of the prompt and 4,096 tokens): a
+ * refresh that read 96% passes that rule, yet the last 4% of the conversation was written again, so it is no proof that the
+ * whole prompt was kept. Keep warm's records and their checks use this; the misses keep their rule.
+ */
+export function readCoverage(reusable: number, read: number): ReadCoverage {
+  if (reusable <= 0) return read > 0 ? 'full' : 'none'
+  const lost = Math.max(0, reusable - read)
+  if (lost <= Math.max(FULL_SLACK, Math.round(reusable * FULL_SLACK_SHARE))) return 'full'
+  return read >= reusable * FULL_SHARE ? 'partial' : 'none'
+}
+
+/** What the next request can read from the cache: the prompt the last request sent, without its uncached tail. */
+export const reusableOf = (state: Pick<CacheState, 'lastPrefix' | 'lastMainInput'>): number => Math.max(0, state.lastPrefix - (state.lastMainInput ?? 0))
+
+/**
  * With the five-minute cache a refresh goes every four minutes. Each reads
  * the prompt at a tenth of the input price, and a rebuild costs about 1.15×
  * more than a read (a 1.25× write instead of a 0.1× read), so past about
@@ -136,6 +167,34 @@ export type CacheMiss = {
   isProbe?: boolean
   /** Who made the change behind it, when one was seen. */
   by?: ChangeBy
+  /**
+   * Time since the conversation's own request before it: `gapMs` counts from the last use of the cache, which a Keep warm
+   * refresh moves. Null where the conversation's last request is not known here (a reload before 2.1).
+   */
+  mainGapMs?: number | null
+  /** The last Keep warm refresh between the conversation's request before and this one; null where there was none. */
+  refresh?: RefreshEvidence | null
+}
+
+/** A Keep warm refresh as a miss after it keeps it: numbers and times only. */
+export type RefreshEvidence = {
+  at: number
+  /** When its answer came: a refresh Claude Code retried may reach the API late. */
+  answeredAt: number | null
+  read: number
+  written: number
+  /** What it should have read: the conversation's cached prompt as the refresh went. */
+  reusable: number
+  coverage: ReadCoverage
+  /** The expiry it replaced, and the one it set when it read the cache in time. */
+  oldExpiry: number | null
+  newExpiry: number | null
+  /** It read the cache before the expiry it replaced (its answer too, when it missed). */
+  isInTime: boolean
+  /** Claude Code's own expiry once the refresh was answered (`promptCache.expiresAt`); null where it gave none. */
+  nativeExpiry: number | null
+  /** Refreshes since the conversation's request before, this one included. */
+  count: number
 }
 
 export type CacheEvent = { cause: CacheChange; at: number; detail: string; by?: ChangeBy }
@@ -170,11 +229,12 @@ export function fingerprintChanges(before: CacheFingerprint | null, after: Cache
  *   sent → hit (the fork read the conversation's prompt) or missed → awaiting the next request →
  *   verified (a hit after the expiry it replaced: it kept the cache alive),
  *   consistent (a hit before that expiry: the conversation reused the refreshed prompt, no proof yet),
+ *   partial (a read after that expiry that left part of the conversation to write again: most of it was kept, no proof),
  *   failed (a rebuild before the refreshed expiry with nothing changed),
- *   untested (the request changed something, or came after the refreshed expiry too),
+ *   untested (the request changed something, came after the refreshed expiry too, or went while the refresh was out),
  *   renewed (a later refresh took over before any request came).
  */
-export type RefreshStatus = 'sent' | 'hit' | 'missed' | 'awaiting' | 'verified' | 'consistent' | 'failed' | 'untested' | 'renewed'
+export type RefreshStatus = 'sent' | 'hit' | 'missed' | 'awaiting' | 'verified' | 'consistent' | 'partial' | 'failed' | 'untested' | 'renewed'
 
 export type RefreshPhase = 'before-old-expiry' | 'after-old-expiry' | 'after-new-expiry'
 
@@ -192,17 +252,27 @@ export type RefreshRecord = {
   written: number
   input: number
   isProbe: boolean
-  /** The fork read the conversation's prompt from the cache. */
+  /** The fork read the conversation's prompt from the cache (by the misses' rule: see `coverage` for how much of it). */
   isHit: boolean
   /** When the cache lapses now, if the fork hit. */
   newExpiry: number | null
   /** The last request's fingerprint: what the fork re-sent. */
   fingerprint: CacheFingerprint | null
   status: RefreshStatus
-  /** The main conversation's first request after it. */
-  main: { at: number; read: number; written: number; input: number; phase: RefreshPhase; changed: string[] } | null
+  /** The main conversation's first request after it, and how much of the reusable prompt it read. */
+  main: { at: number; read: number; written: number; input: number; phase: RefreshPhase; changed: string[]; coverage?: ReadCoverage } | null
   /** Why it is untested or failed, in words. */
   note: string | null
+  /** What it could read: the conversation's cached prompt without the last request's uncached tail. Absent in a record from before 2.1. */
+  reusable?: number
+  /** How much of that it read. */
+  coverage?: ReadCoverage
+  /** When its answer came. */
+  answeredAt?: number | null
+  /** It read the cache before the expiry it replaced. */
+  isInTime?: boolean
+  /** Claude Code's own expiry once it was answered; null where Claude Code gave none. */
+  nativeExpiry?: number | null
 }
 
 export type KeepWarmState = {
@@ -234,10 +304,20 @@ export type CacheState = {
   read: number
   written: number
   uncached: number
-  /** When the last main-thread request (or refresh) went out. */
+  /**
+   * When the cache was last used: the conversation's last request or a Keep warm refresh after it, whichever went last.
+   * The cache's lifetime counts from here (the API measures it from the start of the request that reads or writes it).
+   */
   lastRequestAt: number | null
+  /**
+   * When the conversation's own last request went: never a refresh. Claude Code's miss causes count from here, so a
+   * report sets the two side by side where they disagree. Null before the first request, and after a reload before 2.1.
+   */
+  lastMainAt: number | null
   /** The prompt the last real request sent: what the next request should find cached. */
   lastPrefix: number
+  /** What of it the last real request sent uncached (after its last cache mark): no later request can read that part. */
+  lastMainInput: number
   model: string | null
   effort: string | null
   /** The last real request's fingerprint. */
@@ -252,6 +332,9 @@ export type CacheState = {
 
 const MISSES_KEPT = 20
 const REFRESHES_KEPT = 12
+
+/** Why Keep warm paused itself after two losses before the cache was due to lapse (`observeRequest`). */
+export const EARLY_LOSS_TWICE = 'Twice the cache was gone before it was due to lapse, though refreshes had read it'
 
 export const emptyKeepWarm = (verified: KeepWarmState['verified'] = 'unknown'): KeepWarmState => ({
   refreshes: 0,
@@ -274,7 +357,9 @@ export function emptyCache(carry?: { ttl?: CacheState['ttl']; verified?: KeepWar
     written: 0,
     uncached: 0,
     lastRequestAt: null,
+    lastMainAt: null,
     lastPrefix: 0,
+    lastMainInput: 0,
     model: null,
     effort: null,
     fingerprint: null,
@@ -305,6 +390,28 @@ export const ttlMs = (state: CacheState): number | null => (state.ttl === null ?
 export function expiresAt(state: CacheState): number | null {
   const ms = ttlMs(state)
   return ms === null || state.lastRequestAt === null ? null : state.lastRequestAt + ms
+}
+
+/** When the cache the conversation's own last request left would lapse without any refresh: the clock Claude Code's miss causes keep. */
+export function mainExpiresAt(state: CacheState): number | null {
+  const ms = ttlMs(state)
+  return ms === null || state.lastMainAt === null ? null : state.lastMainAt + ms
+}
+
+/**
+ * Claude Code's own expiry of the conversation's cache (`promptCache.expiresAt`, 2.1.333 and later), set beside the last use
+ * seen here. It is the last request's send plus the lifetime, and a `$.model.fork` moves it too (measured on 2.1.345 and
+ * 2.1.352, the stable and the latest of December 2026). So it may know of a use this runtime did not see: a refresh of
+ * another plugin, or one Claude Code retried and sent late. A later use moves `lastRequestAt` (never `lastMainAt`); an
+ * earlier or equal one changes nothing, for this clock is the request's start as well; a reading from the future, or one
+ * with no lifetime, is not believed. A client's reading, not the server's word: the API alone knows what it kept.
+ */
+export function withNativeTouch(state: CacheState, native: { expiresAt: number | null; ttl: TtlValue | null }, now: number): CacheState {
+  const value = native.ttl ?? state.ttl?.value ?? null
+  if (native.expiresAt === null || value === null || state.lastRequestAt === null) return state
+  const touch = native.expiresAt - TTL_MS[value]
+  if (touch > now + NATIVE_SKEW_MS || touch <= state.lastRequestAt + NATIVE_SKEW_MS) return state
+  return { ...state, lastRequestAt: touch }
 }
 
 export type Warmth = 'none' | 'warm' | 'cold' | 'unknown'
@@ -410,7 +517,23 @@ export type Observed = {
   verdict: 'yes' | 'no' | null
 }
 
-/** The refresh a request settles: the newest one still waiting for the main conversation. */
+/** A count in a few characters: 446k, 1.2M. */
+const tokenWords = (n: number): string => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
+
+/** What a refresh read, in a few words: "all 480k", "461k of 480k". */
+export function refreshReadWords(r: Pick<RefreshRecord, 'read' | 'expected' | 'reusable' | 'coverage'>): string {
+  const of = r.reusable ?? r.expected
+  return r.coverage === 'full' ? `all ${tokenWords(of)}` : `${tokenWords(r.read)} of ${tokenWords(of)}`
+}
+
+/**
+ * The refresh a request settles: the newest one still waiting for the main conversation.
+ *
+ * Only a request that came after the expiry the refresh replaced, and before the one it set, tests it: before the old
+ * expiry the cache was alive anyway, after both deadlines nothing is owed. There a full read proves it (verified), a read
+ * that left part of the conversation to write again shows most of it was kept (partial: no proof either way), and a rebuild
+ * with nothing changed shows it did not hold (failed). Only a full read counts as proof: the misses' 5% rule would take 96%.
+ */
 function settleRefresh(
   record: RefreshRecord,
   req: { at: number; read: number; written: number; input: number },
@@ -418,14 +541,25 @@ function settleRefresh(
 ): RefreshRecord {
   const phase: RefreshPhase =
     record.oldExpiry !== null && req.at <= record.oldExpiry ? 'before-old-expiry' : record.newExpiry !== null && req.at <= record.newExpiry ? 'after-old-expiry' : 'after-new-expiry'
-  const main = { at: req.at, read: req.read, written: req.written, input: req.input, phase, changed: input.changed }
+  const reusable = record.reusable ?? record.expected
+  const coverage = readCoverage(reusable, req.read)
+  const main = { at: req.at, read: req.read, written: req.written, input: req.input, phase, changed: input.changed, coverage }
+  // Back before this refresh's old expiry, but after the expiry the first of its chain replaced: the chain is what is tested.
+  const isChainProof = phase === 'before-old-expiry' && input.chainFrom != null && req.at > input.chainFrom
+  const isTest = phase === 'after-old-expiry' || isChainProof
   if (!input.isMiss) {
-    // Back before this refresh's old expiry, but after the expiry the first of its chain replaced: the chain held it.
-    const isChainProof = phase === 'before-old-expiry' && input.chainFrom != null && req.at > input.chainFrom
+    if (isTest && coverage !== 'full') {
+      return {
+        ...record,
+        main,
+        status: 'partial',
+        note: `The conversation read ${tokenWords(req.read)} of ${tokenWords(reusable)} after the expiry this refresh replaced: most of the cache was kept, ${tokenWords(Math.max(0, reusable - req.read))} written again, no proof either way`,
+      }
+    }
     return {
       ...record,
       main,
-      status: phase === 'after-old-expiry' || isChainProof ? 'verified' : 'consistent',
+      status: isTest ? 'verified' : 'consistent',
       note:
         phase === 'after-old-expiry'
           ? 'The conversation read the cache after the expiry this refresh replaced'
@@ -438,11 +572,15 @@ function settleRefresh(
   }
   if (input.changed.length > 0) return { ...record, main, status: 'untested', note: `The request changed: ${input.changed.join(', ')}` }
   if (phase === 'after-new-expiry') return { ...record, main, status: 'untested', note: 'The conversation came back after this refresh’s expiry too' }
+  if (!isTest) {
+    // The cache should still have been alive without any refresh: whatever lost it, Keep warm is not what it tests.
+    return { ...record, main, status: 'untested', note: `Rebuilt before the expiry this refresh replaced, when the cache needed no refresh yet${input.missDetail === null ? '' : ` (${input.missDetail})`}` }
+  }
   return {
     ...record,
     main,
     status: 'failed',
-    note: `Rebuilt ${Math.max(0, record.expected - req.read)} tokens before the refreshed expiry with nothing Project Sentinel can see changed${input.missDetail === null ? '' : ` (${input.missDetail})`}`,
+    note: `Rebuilt ${Math.max(0, record.expected - req.read)} tokens at ${clockOf(req.at)}, before the refreshed expiry (${record.newExpiry === null ? '?' : clockOf(record.newExpiry)}), though the refresh at ${clockOf(record.at)} read ${refreshReadWords(record)}; nothing Project Sentinel can see changed${input.missDetail === null ? '' : ` (${input.missDetail})`}`,
   }
 }
 
@@ -472,12 +610,24 @@ export function observeRequest(
     endAt?: number
     /** A main request: what its prompt was made of. */
     fingerprint?: CacheFingerprint | null
+    /** A refresh: what it could read as it went (`reusableOf` then); by default what the state holds now. */
+    reusable?: number
+    /**
+     * A refresh: the conversation sent a request while it was out (a turn began). Its reading then compares nothing: the
+     * prompt it is weighed against may already be the newer request's, so it neither counts against Keep warm nor proves it.
+     */
+    isOverlapped?: boolean
+    /** A refresh: Claude Code's own expiry once it was answered; null where it gave none. */
+    nativeExpiry?: number | null
   },
 ): Observed {
   const isProbe = req.isProbe === true
   const isRefresh = req.isRefresh === true || isProbe
   const prompt = req.input + req.read + req.written
   const gapMs = state.lastRequestAt === null ? 0 : Math.max(0, req.at - state.lastRequestAt)
+  // A refresh answered after the conversation's next request had gone (it began while the refresh was out).
+  const isOverlapped = isRefresh && (req.isOverlapped === true || (state.lastMainAt !== null && state.lastMainAt > req.at))
+  if (isOverlapped) return { state: withOverlappedRefresh(state, req), miss: null, verdict: null }
   let next: CacheState = { ...state }
   // A change of model or effort is itself a change the cache may not survive
   // (unless one was already noted with more to say, such as Claude Code's own report of a switch).
@@ -495,7 +645,9 @@ export function observeRequest(
   if (isMiss) {
     const recached = Math.max(0, expected - req.read)
     const isPartial = req.read >= expected * FULL_SHARE
-    miss = { at: req.at, recached, prefix: expected, read: req.read, isPartial, gapMs, isRefresh, ...classify(next, gapMs, recached, isRefresh, req.at) }
+    // Two clocks, kept apart: since the cache was last used (a refresh included), and since the conversation's own request.
+    const mainGapMs = isRefresh || state.lastMainAt === null ? null : Math.max(0, req.at - state.lastMainAt)
+    miss = { at: req.at, recached, prefix: expected, read: req.read, isPartial, gapMs, isRefresh, ...classify(next, gapMs, recached, isRefresh, req.at), mainGapMs, refresh: isRefresh ? null : refreshEvidenceOf(state) }
   }
   // What the TTL must be: a hit after more than five idle minutes proves the hour;
   // a lapse between five minutes and the hour, with nothing else to blame, points to five
@@ -525,6 +677,18 @@ export function observeRequest(
         kw.verified = 'yes'
         verdict = 'yes'
       }
+      // Lost before the expiry the refresh replaced, with nothing changed: the cache needed no refresh yet, so the refresh is not
+      // what failed, and one such loss pauses nothing. Twice in a chat it is this setup, not chance: Keep warm stops, as it does
+      // when two refreshes in time find the cache gone (each refresh costs a read of the whole prompt).
+      const isEarlyLoss = isMiss && settled.status === 'untested' && changed.length === 0 && settled.main?.phase === 'before-old-expiry'
+      if (isEarlyLoss) {
+        kw.failures += 1
+        if (kw.failures >= 2 && kw.verified !== 'yes') {
+          kw.verified = 'no'
+          kw.pausedReason = EARLY_LOSS_TWICE
+          verdict = 'no'
+        }
+      }
       if (settled.status === 'failed') {
         kw.verified = 'no'
         kw.pausedReason = settled.note
@@ -537,7 +701,7 @@ export function observeRequest(
             kind: 'unavoidable',
             severity: 'warn',
             certainty: 'unknown',
-            detail: `Rebuilt though Keep warm refreshed it at ${clockOf(record.at)}, good until ${record.newExpiry === null ? '?' : clockOf(record.newExpiry)}: cause unknown`,
+            detail: `Rebuilt though Keep warm’s refresh at ${clockOf(record.at)} read ${refreshReadWords(record)}, which keeps the cache to ${record.newExpiry === null ? '?' : clockOf(record.newExpiry)}: cause unknown`,
           }
         }
       }
@@ -553,6 +717,8 @@ export function observeRequest(
     const isInTime = oldExpiry !== null && (isMiss ? (req.endAt ?? req.at) : req.at) < oldExpiry
     const isLate = oldExpiry !== null && req.at < oldExpiry && !isInTime
     const ttl = ttlMs(next)
+    const reusable = req.reusable ?? reusableOf(state)
+    const coverage = readCoverage(reusable, req.read)
     // Earlier refreshes still waiting are taken over by this one.
     kw.log = kw.log.map(r => (r.status === 'awaiting' ? { ...r, status: 'renewed' as const, note: 'A later refresh took over before the conversation came back' } : r))
     const record: RefreshRecord = {
@@ -576,7 +742,14 @@ export function observeRequest(
           : isLate
             ? `Sent before the expiry, answered after it (${durationWords((req.endAt ?? req.at) - req.at)} later: Claude Code retried it): the cache had lapsed, so it tests nothing`
             : 'The fork came after the expiry'
-        : null,
+        : coverage === 'full'
+          ? null
+          : `Read ${tokenWords(req.read)} of ${tokenWords(reusable)}: ${tokenWords(Math.max(0, reusable - req.read))} of the conversation was written again, so the read alone proves less`,
+      reusable,
+      coverage,
+      answeredAt: req.endAt ?? null,
+      isInTime,
+      nativeExpiry: req.nativeExpiry ?? null,
     }
     kw.log = [record, ...kw.log].slice(0, REFRESHES_KEPT)
     kw.refreshes += 1
@@ -608,8 +781,11 @@ export function observeRequest(
     read: isRefresh ? next.read : next.read + req.read,
     written: isRefresh ? next.written : next.written + req.written,
     uncached: isRefresh ? next.uncached : next.uncached + req.input,
-    lastRequestAt: req.at,
+    // Never back in time: a refresh answered late is still the use it was when it went.
+    lastRequestAt: Math.max(state.lastRequestAt ?? req.at, req.at),
+    lastMainAt: isRefresh ? state.lastMainAt : req.at,
     lastPrefix: isRefresh ? state.lastPrefix || prompt : prompt,
+    lastMainInput: isRefresh ? state.lastMainInput : req.input,
     model: isRefresh ? state.model : (req.model ?? state.model),
     effort: isRefresh ? state.effort : (req.effort ?? state.effort),
     fingerprint: isRefresh ? state.fingerprint : (req.fingerprint ?? state.fingerprint),
@@ -618,6 +794,63 @@ export function observeRequest(
     keepWarm: kw,
   }
   return { state: next, miss, verdict }
+}
+
+/** The newest refresh since the conversation's last request, as a miss keeps it; null where there was none. */
+function refreshEvidenceOf(state: CacheState): RefreshEvidence | null {
+  const since = state.keepWarm.log.filter(r => state.lastMainAt === null || r.at > state.lastMainAt)
+  const r = since[0]
+  if (r === undefined) return null
+  const reusable = r.reusable ?? r.expected
+  return {
+    at: r.at,
+    answeredAt: r.answeredAt ?? null,
+    read: r.read,
+    written: r.written,
+    reusable,
+    coverage: r.coverage ?? readCoverage(reusable, r.read),
+    oldExpiry: r.oldExpiry,
+    newExpiry: r.newExpiry,
+    isInTime: r.isInTime ?? (r.oldExpiry !== null && r.at < r.oldExpiry),
+    nativeExpiry: r.nativeExpiry ?? null,
+    count: since.length,
+  }
+}
+
+/**
+ * A refresh answered after the conversation's next request went (a turn began while it was out): kept in the log for the
+ * record, but it moves no verdict, no chain and no failure count, and the use it was cannot be later than the request's.
+ */
+function withOverlappedRefresh(state: CacheState, req: { at: number; input: number; read: number; written: number; isProbe?: boolean; plannedAt?: number | null; endAt?: number; reusable?: number; nativeExpiry?: number | null }): CacheState {
+  const reusable = req.reusable ?? reusableOf(state)
+  const record: RefreshRecord = {
+    at: req.at,
+    plannedAt: req.plannedAt ?? null,
+    ttl: state.ttl?.value ?? null,
+    oldExpiry: null,
+    expected: reusable,
+    read: req.read,
+    written: req.written,
+    input: req.input,
+    isProbe: req.isProbe === true,
+    isHit: !isRebuild(reusable, req.read),
+    newExpiry: null,
+    fingerprint: state.fingerprint,
+    status: 'untested',
+    main: null,
+    note: 'The conversation sent a request while this refresh was out: its reading proves nothing either way',
+    reusable,
+    coverage: readCoverage(reusable, req.read),
+    answeredAt: req.endAt ?? null,
+    isInTime: false,
+    nativeExpiry: req.nativeExpiry ?? null,
+  }
+  const kw = state.keepWarm
+  return {
+    ...state,
+    lastRequestAt: Math.max(state.lastRequestAt ?? req.at, req.at),
+    keepWarm: { ...kw, log: [record, ...kw.log].slice(0, REFRESHES_KEPT), refreshes: kw.refreshes + 1, lastAt: req.at, lastRead: req.read, lastHit: record.isHit },
+  }
 }
 
 const CHANGE_WORD: Record<CacheChange, string> = {
@@ -786,7 +1019,7 @@ export function withVerdictReset(state: CacheState): CacheState {
 }
 
 /** The main conversation's verdict on Keep warm in this context, from its newest settled or waiting refresh. */
-export type MainVerification = 'none' | 'awaiting' | 'verified' | 'consistent' | 'failed' | 'untested'
+export type MainVerification = 'none' | 'awaiting' | 'verified' | 'consistent' | 'partial' | 'failed' | 'untested'
 
 export function mainVerification(kw: KeepWarmState): MainVerification {
   const r = kw.log.find(x => x.status !== 'renewed')
@@ -797,6 +1030,7 @@ export function mainVerification(kw: KeepWarmState): MainVerification {
       return 'awaiting'
     case 'verified':
     case 'consistent':
+    case 'partial':
     case 'failed':
     case 'untested':
       return r.status

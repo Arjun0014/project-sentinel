@@ -26,7 +26,7 @@ import { runtimeCommand } from './runtimeCommands'
 import { securityCommand } from './securityCommands'
 import { verdictLines } from '../features/rebuild'
 import { SECTIONS, placeName } from '../ui/nav'
-import { SOURCE, cacheState, keepWarmProof, keepWarmStatus, keepWarmTimingLines, pausedWords } from '../ui/pane/cache'
+import { SOURCE, cacheState, forkRead, forkWord, keepWarmProof, keepWarmStatus, keepWarmTimingLines, pausedWords } from '../ui/pane/cache'
 import { frontierDeliveryText } from '../ui/pane/behavior'
 import { hudOf, paneOf, profileOf, runLabelOf, statusOf } from './views'
 import { planDetail } from '../ui/hud'
@@ -156,7 +156,13 @@ export function cacheText(rt: Runtime): string {
     cache.warmth === 'none'
       ? []
       : [
-          ['Last request', `${fmt.clockSeconds(cache.lastRequestAt)}${cache.expiresAt === null ? '' : ` · expires ${fmt.clockSeconds(cache.expiresAt)} (derived)`}`],
+          // The conversation's own request and the last use of the cache are two clocks: a refresh moves only the second.
+          ...((cache.mainRequestAt != null && cache.mainRequestAt !== cache.lastRequestAt
+            ? [
+                ['Last request', `${fmt.clockSeconds(cache.mainRequestAt)}${cache.mainExpiresAt == null ? '' : ` · would expire ${fmt.clockSeconds(cache.mainExpiresAt)} without a refresh`}`],
+                ['Last refresh', `${fmt.clockSeconds(cache.lastRequestAt)}${cache.expiresAt === null ? '' : ` · expires ${fmt.clockSeconds(cache.expiresAt)} (derived)`}`],
+              ]
+            : [['Last request', `${fmt.clockSeconds(cache.lastRequestAt)}${cache.expiresAt === null ? '' : ` · expires ${fmt.clockSeconds(cache.expiresAt)} (derived)`}`]]) as [string, string][]),
           ...(proof === null ? [] : ([['Refreshes', proof.refreshes], ['Fork', (proof.fork?.text ?? '—').replace(/^Fork: /, '')], ['Main cache', proof.main.text]] as [string, string][])),
           ...(k.isOn && k.nextAt !== null ? [['Next refresh', `${fmt.clockSeconds(k.nextAt)}${k.isProbe ? ' (learns the lifetime)' : ''}`] as [string, string]] : []),
         ]
@@ -173,10 +179,24 @@ export function cacheText(rt: Runtime): string {
 
 /** One refresh, to the second: the fork's reading, the expiries, and what the conversation's next request showed. */
 function refreshLine(r: CacheView['keepWarm']['log'][number]): string {
-  const fork = `fork ${r.isHit ? 'HIT' : 'MISS'} read ${fmt.tokens(r.read)} wrote ${fmt.tokens(r.written)} uncached ${fmt.tokens(r.input)}`
-  const expiries = `old expiry ${fmt.clockSeconds(r.oldExpiry)}${r.newExpiry === null ? '' : ` → ${fmt.clockSeconds(r.newExpiry)}`}`
-  const main = r.main === null ? '' : ` · next request ${fmt.clockSeconds(r.main.at)} (${r.main.phase.replace(/-/g, ' ')}) read ${fmt.tokens(r.main.read)} wrote ${fmt.tokens(r.main.written)}`
+  const fork = `fork ${forkWord(r)} read ${forkRead(r)} wrote ${fmt.tokens(r.written)} uncached ${fmt.tokens(r.input)}${r.answeredAt == null ? '' : ` answered ${fmt.clockSeconds(r.answeredAt)}`}`
+  const expiries = `old expiry ${fmt.clockSeconds(r.oldExpiry)}${r.newExpiry === null ? '' : ` → ${fmt.clockSeconds(r.newExpiry)}`}${r.nativeExpiry == null ? '' : ` (Claude Code's own expiry ${fmt.clockSeconds(r.nativeExpiry)})`}`
+  const main = r.main === null ? '' : ` · next request ${fmt.clockSeconds(r.main.at)} (${r.main.phase.replace(/-/g, ' ')}) read ${fmt.tokens(r.main.read)}${r.main.coverage == null ? '' : ` (${r.main.coverage})`} wrote ${fmt.tokens(r.main.written)}`
   return `  ${fmt.clockSeconds(r.at)}  ${fork} · ${expiries}${main} · ${r.status.toUpperCase()}${r.note === null ? '' : ` · ${r.note}`}`
+}
+
+/**
+ * The cache's clocks, side by side where they differ: the conversation's own last request and the expiry it set (what
+ * Claude Code's miss causes count from), the last use of the cache (a refresh included, what the lifetime counts from), and
+ * Claude Code's own reading of the expiry, with when it was read. Times only: which one the API kept, none of them can say.
+ */
+export function cacheClocks(cache: CacheView): string {
+  const parts = [
+    cache.mainRequestAt == null ? 'conversation: no request yet' : `conversation's last request ${fmt.clockSeconds(cache.mainRequestAt)}${cache.mainExpiresAt == null ? '' : `, expiry ${fmt.clockSeconds(cache.mainExpiresAt)} without a refresh`}`,
+    ...(cache.lastRequestAt === null || cache.lastRequestAt === cache.mainRequestAt ? [] : [`last use ${fmt.clockSeconds(cache.lastRequestAt)} (a refresh), expiry ${fmt.clockSeconds(cache.expiresAt)}`]),
+    cache.native === null ? "Claude Code's own: none" : `Claude Code's own expiry ${fmt.clockSeconds(cache.native.expiresAt)} (read ${fmt.clockSeconds(cache.native.at)})`,
+  ]
+  return parts.join(' · ')
 }
 
 /**
@@ -203,6 +223,7 @@ export function diagnosticsText(rt: Runtime): string {
     `Notes for Claude ${waiting.length === 0 ? 'none waiting' : `waiting: ${waiting.join(', ')}`} · never appended to the transcript`,
     ...(notes.length === 0 ? [] : notes),
     `Keep warm        ${cache.keepWarm.isOn ? 'on' : 'off'} · cache lifetime ${cache.ttl === null ? 'not known yet' : `${cache.ttl === '1h' ? '1 hour' : '5 minutes'}, ${SOURCE[cache.ttlSource ?? 'observed'] ?? 'observed'}`} · ${cache.keepWarm.nextAt === null ? keepWarmStatus(cache).text : `next refresh ${fmt.clockSeconds(cache.keepWarm.nextAt)}`}`,
+    `Cache clocks     ${cacheClocks(cache)}`,
     ...(rt.keepWarm.decisions.length === 0 ? [] : ['Keep warm decided (newest first)', ...rt.keepWarm.decisions.slice(0, 8).map(d => `  ${fmt.clockSeconds(d.at)}  ${d.text}`)]),
     'Keep warm refreshes (newest first)',
     ...(cache.keepWarm.log.length === 0 ? ['  none in this context'] : cache.keepWarm.log.map(refreshLine)),

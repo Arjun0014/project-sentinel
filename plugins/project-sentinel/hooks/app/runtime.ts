@@ -90,6 +90,7 @@ import { type NoteKind, NoteBox } from './notes'
 import { Publisher } from './publisher'
 import * as CacheModel from '../features/cache'
 import { type NativeCache, nativeCacheOf } from '../features/rebuild'
+import type * as HistoryIncidents from '../features/incidents'
 import { costlyLoads } from '../features/history'
 import { endsWithQuestion } from './headline'
 import type { HudHeadline } from '../../types'
@@ -516,6 +517,8 @@ export class Runtime {
       missed: miss => this.onCacheMiss(miss),
       verdict: (verdict, reason) => this.onKeepWarmVerdict(verdict, reason),
       hold: () => this.ops.hold(),
+      native: () => this.nativeCache,
+      readNative: () => this.refreshUsage(),
     })
     this.keepWarm = new KeepWarmScope(this)
     this.ops = new Operations(this)
@@ -579,11 +582,39 @@ export class Runtime {
     this.historian.missed(miss, { model: this.models.lastMain?.model ?? this.cache.state.model, effort: this.models.lastMain?.effort ?? null, ttl: this.cache.state.ttl?.value ?? null, written: this.lastWritten })
   }
 
+  /**
+   * The rebuild that made Keep warm pause itself, with Keep warm's own timings, for its incident: so a later chat still has
+   * the conversation's request before, the refresh and its expiries once this context is gone. Null where the pause came
+   * from refreshes that found the cache gone (no request of the conversation's to set beside them).
+   */
+  private keepWarmFailureFacts(): HistoryIncidents.CacheFacts | null {
+    const c = this.cache.state
+    const miss = c.misses[0]
+    if (miss === undefined || miss.isRefresh || miss.at !== c.lastMainAt) return null
+    const ttl = c.ttl?.value ?? null
+    const model = this.models.lastMain?.model ?? c.model
+    const rate = model === null ? null : this.cache.writeRate(model, ttl)
+    return {
+      model,
+      effort: this.models.lastMain?.effort ?? null,
+      ttl,
+      gapMs: miss.gapMs,
+      prefix: miss.prefix,
+      read: miss.read,
+      written: this.lastWritten,
+      rebuilt: miss.recached,
+      usd: rate === null ? null : (miss.recached * rate.usdPerMTok) / 1_000_000,
+      cause: miss.cause,
+      mainGapMs: miss.mainGapMs ?? null,
+      keepWarm: this.historian.keepWarmFacts(miss, ttl),
+    }
+  }
+
   private onKeepWarmVerdict(verdict: 'yes' | 'no', reason: string | null): void {
     const host = this.host
     this.keepWarm.judged(verdict, reason)
     this.trace(`keep warm: verdict ${verdict === 'yes' ? 'VERIFIED' : 'FAILED, paused'}${reason === null ? '' : ` (${reason})`}`)
-    if (verdict === 'no') this.historian.report('keep-warm', 'Keep warm paused itself', reason)
+    if (verdict === 'no') this.historian.report('keep-warm', 'Keep warm paused itself', reason, { cache: this.keepWarmFailureFacts() })
     if (verdict === 'no') this.note(`Keep warm paused itself: ${reason ?? 'it did not keep the prompt cache warm here'}. Turn it on again to retry; Context → Cache has each refresh.`)
     if (host !== null && this.settings.ui.toasts) {
       const paused = reason !== null && reason.startsWith('Rebuilt') ? 'the conversation rebuilt its cache though a refresh had kept it warm (cause unknown)' : 'refreshes found the cache gone before its expiry'

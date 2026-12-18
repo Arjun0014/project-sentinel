@@ -198,7 +198,14 @@ Claude Code reports how many tokens each request read from the cache and wrote t
   For 20k tokens or more the evidence is gathered a moment later: `/cr incidents 1` shows what is
   confirmed, suspected, ruled out and not knowable from here. It is not put on the server without
   evidence. Two habits avoid the cases seen so far: do not run `/login` while another session with a
-  large context is working, and load the computer-use tools at a context's start.
+  large context is working, and load the computer-use tools at a context's start. Since 2.1 the API's
+  own diagnosis of the request counts too (Claude Code keeps it on the answer's transcript line,
+  `cache_miss_reason`): a change it names (`tools_changed`, `system_changed`, `model_changed`,
+  `messages_changed`) is confirmed, unless Claude Code's record of the two requests says that part was
+  sent as before, when both are said. *It no longer held a record of the conversation's request before
+  this one* (`previous_message_not_found`) does not mean the request changed; on the machine it was
+  measured on it came with every large rebuild more than an hour after the conversation's last answered
+  request, and with none sooner, so by itself it tells no more than the time.
 - **A model switch asks first**: *Ask before a model switch* (on by default) confirms a switch that
   would re-send 100k or more warm tokens: in Claude Code's own dialog for `/model`, at your next
   message for a switch made elsewhere (see [Models](#models)). Switch at the start of a fresh
@@ -234,14 +241,26 @@ Claude Code reports how many tokens each request read from the cache and wrote t
 - **"Retrying in 2 min"**: a refresh failed (the API refused it, or no reply came). It tries again
   while the cache can still be saved.
 - **Fork HIT, Main cache AWAITING VERIFICATION / VERIFIED / FAILED**: a refresh is a fork of the
-  conversation's last request; HIT means it read the conversation from the cache. That alone proves
-  nothing for the conversation: its own next request does. VERIFIED: it read the cache after the
-  expiry the refresh replaced, or after the expiry the first of a chain of refreshes replaced (a
-  watcher's wake just after the newest refresh of a long hold). *Read it*: you came back before
-  that expiry, no proof yet. NOT
-  TESTED: something changed first (it names what). FAILED: it rebuilt before the refreshed expiry
-  with nothing changed, and Keep warm pauses itself with that reason. `/cr cache` lists each
-  refresh with both expiries and what the next request read.
+  conversation's last request; HIT means it read all of the conversation's cached prompt (to a few hundred
+  tokens), *PARTIAL HIT* that part of the conversation had to be written again (since 2.1: before, a read of
+  95% was a plain HIT), MISS that it found the cache gone, *OVERLAPPED* that you sent a message while it was
+  out, so it tests nothing. A fork's read alone proves nothing for the conversation: its own next request
+  does, and only between two deadlines: after the expiry the refresh replaced (or the one the first of a
+  chain of refreshes replaced) and before the one it set. There a full read is VERIFIED, a read of most of
+  it *PARTLY KEPT* (no proof either way, no pause), and a rebuild with nothing changed FAILED: Keep warm
+  pauses itself with that reason. *Read it*: you came back before the old expiry, when the cache needed no
+  refresh yet: no proof. A rebuild in that window is NOT TESTED too (2.1: it paused Keep warm before),
+  for the refresh is not what failed; two such losses in one chat pause it all the same. NOT TESTED also
+  when something changed first (it names what), or when you came back after both deadlines. `/cr cache`
+  lists each refresh with both expiries, what it read of what it could, Claude Code's own expiry after it,
+  and what the next request read.
+- **Two clocks, "1 h 19 m after the conversation's request before it · 29 m 36 s after Keep warm's
+  refresh"**: the cache's lifetime runs from its last use, which a refresh is; Claude Code's own miss
+  causes (`ttl_expired_1h`) count from the conversation's own last request, and leave the refresh out,
+  though its own expiry moves with it. Where they disagree (a rebuild after the conversation's hour, but
+  within the hour a refresh that read all of it should have kept), the incident says both and no longer
+  "rules out" an expiry it also suspects (before 2.1 it measured from the refresh and called that the
+  request before). `/cr diagnostics` → *Cache clocks* shows the three side by side.
 - **"Paused in this chat: …"**: a refresh did not hold the cache for the conversation, or two
   refreshes sent in time found it gone. It stays paused in this chat, also after a reload; turn Keep
   warm off and on again to let it try afresh. Another chat starts afresh by itself and says *It paused

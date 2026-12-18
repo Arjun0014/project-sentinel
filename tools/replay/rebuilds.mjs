@@ -8,8 +8,9 @@
 //   node tools/replay/rebuilds.mjs --session c7e41303  only transcripts whose name starts so
 //   node tools/replay/rebuilds.mjs --list              each rebuild with its whole verdict
 //
-// What it cannot replay: Claude Code's own cause (a live reading, not in the transcript) and the sign-in's time
-// (only the latest is on disk), so a real session has more evidence than this shows.
+// What it cannot replay: Claude Code's own cause (a live reading, not in the transcript), the sign-in's time (only the
+// latest is on disk) and Keep warm's refreshes (a fork is never written to the transcript), so a real session has more
+// evidence than this shows. The API's own diagnosis is on the answer's line, and is read as the plugin reads it.
 
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -118,7 +119,10 @@ for (const file of files) {
           : isExpired
             ? { cause: 'expired', certainty: 'proven', detail: `Idle ${Math.round(gapMs / 60_000)} min, past the cache's lifetime` }
             : { cause: 'unexplained', certainty: 'unknown', detail: 'Nothing Project Sentinel can see changed' }
-      const v = Rebuild.judgeRebuild({ read, prefix: last.prompt, toolsLoaded: tools.length === 0 ? null : { names: tools, before: known === null ? null : { ...known } }, at: now.sentAt, gapMs, ttlMs: last.ttl, own, native: null, pair, pairMissing: pair === null ? 'its record is not in the part of the transcript that was read' : null, signInAt: null, isRefresh: false })
+      // The API's own diagnosis rides on the answer's line (2.1.330 and later): this line, as the plugin finds it by the record's id.
+      const diagnosis = pair === null ? Rebuild.diagnosisOf(line) : Rebuild.diagnosisFor(line, pair.sends.at(-1).id)
+      if (diagnosis !== null) count(`api diagnosis ${diagnosis.type}`)
+      const v = Rebuild.judgeRebuild({ read, prefix: last.prompt, toolsLoaded: tools.length === 0 ? null : { names: tools, before: known === null ? null : { ...known } }, at: now.sentAt, gapMs, ttlMs: last.ttl, own, native: null, pair, pairMissing: pair === null ? 'its record is not in the part of the transcript that was read' : null, signInAt: null, isRefresh: false, diagnosis })
       count(`${v.level.padEnd(12)} ${v.causes.map(c => c.id).join(' + ') || '(no cause)'}`)
       if (IS_LIST || (own.cause === 'unexplained' && recached >= 100_000)) {
         console.log(`${stamp(now.sentAt)}  ${basename(file).slice(0, 8)}  ${Math.round(recached / 1000)}k of ${Math.round(last.prompt / 1000)}k  ${own.cause === 'unexplained' ? '[1.8 said: cause unknown]' : ''}`)

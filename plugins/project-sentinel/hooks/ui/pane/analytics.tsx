@@ -14,6 +14,7 @@ import type { RenderElement } from 'claude-code'
 
 import type { HistoryContextRow, HistoryScope, HistoryView, IncidentView, PaneShell, Tone } from '../../../types'
 import * as fmt from '../../core/format'
+import { gapWords } from '../../features/incidents'
 import { barList, dayChart, growthChart } from '../charts'
 import type { Kit } from '../kit'
 import { buttons, callout, card, emptyState, listItem, metrics, note, opener, pair, row, segmented, spaced, stepper, switchControl, textRuns, twoUp } from '../primitives'
@@ -77,7 +78,7 @@ function evidence(k: Kit, i: IncidentView): RenderElement {
         <Box key="facts" flexDirection="column">
           <Text wrap="wrap">{`Cached ${fmt.tokens(c.prefix)}, read ${fmt.tokens(c.read)}, wrote ${fmt.tokens(c.rebuilt)} again${c.usd === null ? '' : `: about ${fmt.cost(c.usd)} at Claude Code’s own price`}.`}</Text>
           <Text dimColor wrap="wrap">
-            {[c.model, c.effort === null ? null : `${c.effort} effort`, c.ttl === null ? null : c.ttl === '1h' ? '1-hour cache' : '5-minute cache', `${fmt.duration(c.gapMs)} after the request before it`].filter(Boolean).join(' · ')}
+            {[c.model, c.effort === null ? null : `${c.effort} effort`, c.ttl === null ? null : c.ttl === '1h' ? '1-hour cache' : '5-minute cache', gapWords(c, fmt.duration)].filter(Boolean).join(' · ')}
           </Text>
         </Box>
       )}

@@ -34,3 +34,28 @@ export function record(over: {
     ...(over.agentId === undefined ? {} : { agentId: over.agentId }),
   })
 }
+
+/**
+ * One answer line as Claude Code writes it to the transcript (2.1.330 and later), reduced to what Project Sentinel reads of
+ * it: which request it answers (`requestRef`, the record's id) and the API's own cache diagnosis. No message text.
+ */
+export function answer(over: { requestRef: string; at: number; reason?: string; missed?: number; isSidechain?: boolean }): string {
+  return JSON.stringify({
+    parentUuid: 'p',
+    isSidechain: over.isSidechain ?? false,
+    message: {
+      model: 'claude-opus-5-5',
+      id: `msg-${over.requestRef}`,
+      type: 'message',
+      role: 'assistant',
+      content: [],
+      usage: { input_tokens: 4, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, output_tokens: 1 },
+      diagnostics: over.reason === undefined ? null : { cache_miss_reason: { type: over.reason, ...(over.missed === undefined ? {} : { cache_missed_input_tokens: over.missed }) } },
+    },
+    requestId: `req-${over.requestRef}`,
+    requestRef: over.requestRef,
+    type: 'assistant',
+    uuid: `u-${over.requestRef}`,
+    timestamp: new Date(over.at).toISOString(),
+  })
+}

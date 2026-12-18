@@ -11,6 +11,50 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
 ### Added
 
 - **README:** the opening of the 2.0 film at the top, as a silent loop; a still in its place where the system asks for less motion.
+- **The API's own diagnosis of a rebuild** is evidence now. Claude Code keeps it on the answer's transcript line
+  (`cache_miss_reason`, seen from 2.1.330), which the incident's evidence step already reads: a change it names (tools,
+  system prompt, model, an earlier message) is confirmed, unless Claude Code's record of the two requests says that part was
+  sent as before, when both are said; *it no longer held a record of the request before* is said as Anthropic defines it,
+  which is not a change. Replayed over one machine's history it confirmed the tool changes behind nine rebuilds the plugin
+  had called unknown. `node tools/replay/rebuilds.mjs` reads it too.
+- **`/cr diagnostics` → *Cache clocks***: the conversation's last request and the expiry it set, the last use of the cache
+  (a refresh) and its expiry, and Claude Code's own expiry with when it was read, side by side.
+
+### Fixed
+
+- **A rebuild report no longer says "expired" and "had not expired" at once.** Its gap was measured from the last use of the
+  cache, which a Keep warm refresh is, and called "the request before"; Claude Code's own cause counts from the
+  conversation's request. So a rebuild 80 minutes after the conversation's request and 30 after a refresh that had read all
+  of it was *suspected* to have expired (Claude Code) and *ruled out* to have (Project Sentinel), with advice to turn on the
+  Keep warm that was on. Now the cache keeps both clocks; the report says both gaps, gives Claude Code's cause with the clock
+  it counts from, explains under *Not observable* why the two disagree and what the refresh read, leads with the refresh,
+  and advises about Keep warm's own pause. An expiry is ruled out only when both clocks had time left.
+- **A rebuild keeps Keep warm's part in it.** The incident (and the *Keep warm paused itself* one) keeps the conversation's
+  request before and its own expiry, the refresh between (when, answered when, what it read of what it could, both
+  expiries, Claude Code's own expiry after it, how many there were) and what the conversation's request showed, as numbers,
+  with the moments on its timeline: a later chat, `/cr incidents` and Context → Analytics can still tell, once the context
+  that knew it is gone. Incidents from 2.0 read as they were.
+- **Keep warm judged a refresh by a read of 95%.** That is the rule for the conversation's own misses; a refresh that read
+  96% had left part of the conversation to write again. A refresh now says how much of the cache it read against what it
+  could (*PARTIAL HIT*), and only a read of all of it after the expiry the refresh replaced is proof; a read of most of it
+  then is *PARTLY KEPT*, which proves nothing and pauses nothing.
+- **A rebuild before the old expiry paused Keep warm.** The cache needed no refresh yet then, so the refresh is not what
+  failed: it is *not tested*, and only a second such loss in the chat pauses Keep warm. A rebuild after that expiry and
+  before the refreshed one still fails it and pauses it, as before.
+- **A refresh still out when a turn began** was weighed against the newer request (and could count against Keep warm, or
+  move its clock back). It is set aside now (*OVERLAPPED*), and the last use of the cache never moves back in time.
+- **A plan made while a refresh was out could send a second one beside it.** One refresh at a time, from the moment its
+  timer fires.
+
+### Changed
+
+- **A refresh timer reads Claude Code's figures again when it fires** (`$.session.usage()`): where Claude Code reports a
+  later use of the cache than the plugin saw (another plugin's refresh, one Claude Code retried late), the refresh moves
+  with it. Claude Code's expiry is the last send plus the lifetime, and a fork moves it (measured on 2.1.345 and 2.1.352);
+  it can only make a refresh later, never stop one, and is never taken for the server's word. Each refresh's record keeps
+  Claude Code's expiry after it.
+- **A reload keeps both clocks** (the conversation's request and the last use, in the memo Claude Code keeps across
+  reloads), and the idle time after one counts from the conversation's request, not from a refresh.
 
 ## [2.0.0] - 2026-12-17
 

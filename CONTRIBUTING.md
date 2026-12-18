@@ -113,7 +113,9 @@ runs on a newer one has nothing to look at on an older, which refuses such a dra
   former store's carry-over (`formerstore.test.ts`) and Git's status parser (`git.test.ts`).
 - **Runtime:** `runtime.test.ts`, with the in-memory host in `tests/fixtures/fake-host.ts` (a manual
   clock and recorded effects); Cache Guardian and Keep warm (`guardian.test.ts`); Keep warm's two
-  clocks (`keepwarm.test.ts`); the model and effort cache guard and `/cr models` (`models.test.ts`);
+  clocks (`keepwarm.test.ts`); the cache's own two clocks, how much a refresh read, Claude Code's
+  expiry, the API's diagnosis and what an incident keeps of them (`cacheclocks.test.ts`); the model and
+  effort cache guard and `/cr models` (`models.test.ts`);
   agents through SubagentStart/Stop, their compactions, Resume, and the Advisor
   (`agentsplus.test.ts`); the handoff's background work across contexts, the supervisor and the
   ways out (`supervisor.test.ts`); Handoff Health and Continuity, through a whole handoff
