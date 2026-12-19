@@ -8,6 +8,13 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-19
+
+Obsidian Glass is Claude Desktop's default look, and every finish now reaches the app's own fields and pickers. The status bar's
+cache reading says whether the cache is warm, a rebuild being a chip of the top line. A tool loaded through ToolSearch is counted
+against the request that carried it, so the rebuild it causes is explained as a load. Nothing here calls a model that 2.1.0 did
+not, and Keep warm refreshes when it did.
+
 ### Changed
 
 - **Obsidian Glass is Claude Desktop's default look.** An install that never chose a theme draws in it; Sentinel Glass, the
