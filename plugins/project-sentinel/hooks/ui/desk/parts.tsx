@@ -15,6 +15,7 @@ import { G, toneProps } from '../theme'
 import * as draw from './ink'
 import type { Hue, Icon } from './ink'
 import { glassUi } from './elements'
+import { palette } from './finish'
 import { hang } from './tips'
 
 /** Whether this surface draws the glass: an engine that does not know a prop refuses the whole drawing, so never a guess. */
@@ -441,9 +442,10 @@ export function switchRow(kit: Kit, input: { key: string; label: string; isOn: b
   )
 }
 
-/** A choice with its name before it, as the app's own popup, its help behind a mark. */
+/** A choice with its name before it, as the app's own popup (in Sentinel Glass) or the finish's own picker, its help behind a mark. */
 export function choice(kit: Kit, input: { key: string; label: string; value: string; options: readonly { value: string; label: string }[]; help?: Help; onSelect: (value: string) => void }): RenderElement {
   const { Box, Text, Select } = glassUi(kit)
+  const own = palette() === null ? null : finishPicker(kit, input)
   return (
     <Box key={`row-${input.key}`} flexDirection="column" gap="xs">
       <Box flexDirection="row" alignItems="center" columnGap={1}>
@@ -451,11 +453,74 @@ export function choice(kit: Kit, input: { key: string; label: string; value: str
           <Text wrap="wrap">{input.label}</Text>
           {input.help === undefined ? null : helpMark(kit, input.key, input.help.about, input.help.text, 'left')}
         </Box>
-        {Select === undefined ? <Text>{input.options.find(o => o.value === input.value)?.label ?? input.value}</Text> : <Select key={input.key} options={input.options.map(o => ({ value: o.value, label: o.label }))} value={input.value} onSelect={value => input.onSelect(value)} />}
+        {own !== null ? own.element : Select === undefined ? <Text>{input.options.find(o => o.value === input.value)?.label ?? input.value}</Text> : <Select key={input.key} options={input.options.map(o => ({ value: o.value, label: o.label }))} value={input.value} onSelect={value => input.onSelect(value)} />}
       </Box>
       {input.help === undefined ? null : helpText(kit, input.key, input.help.text)}
+      {own?.below ?? null}
     </Box>
   )
+}
+
+/** Where a picker's face is found among the drawing: its Button's own key with this after it (tests/themes.test.ts). */
+export const PICKER_FACE = '-picker'
+
+/**
+ * A choice of several under another finish than Sentinel Glass. The app draws its own picker in its own theme, whatever the
+ * finish, with words of its own color: a dark pill on light glass, or the other way round, which no ground under it can make
+ * the finish's. So under the four finishes the picker is drawn here, in the finish's glass: what is chosen and a chevron on a
+ * quiet face, as large as the app's (28 pixels); a press opens the options under its row, in place, as the terminal does, and
+ * a pick closes them. It keeps the picker's key; each option is `${key}:${value}`. Sentinel Glass keeps the app's own.
+ */
+export function finishPicker(kit: Kit, input: { key: string; value: string; options: readonly { value: string; label: string; hint?: string }[]; onSelect: (value: string) => void }): { element: RenderElement; width: number; below: RenderElement | null } {
+  const { Box, Text, Button } = glassUi(kit)
+  const current = input.options.find(o => o.value === input.value) ?? input.options[0]
+  const shown = current?.label ?? input.value
+  const isOpen = kit.openPicker === input.key
+  const element = (
+    <Button key={input.key} label={isOpen ? `${shown}: close the choices` : `${shown}: choose`} plain onPress={() => kit.actions.togglePicker(input.key)}>
+      <Box key={`${input.key}${PICKER_FACE}`} flexDirection="row" alignItems="center" columnGap={1} paddingX="md" paddingY={0.3} {...(isOpen ? face('accent', 0.22, 0.6) : face('steel', 0.1, 0.26))}>
+        <Text wrap="truncate-end">{shown}</Text>
+        <Text dimColor>{isOpen ? G.up : G.down}</Text>
+      </Box>
+    </Button>
+  )
+  const below = !isOpen ? null : (
+    <Box key={`${input.key}-options`} flexDirection="column">
+      {layer(kit, draw.well())}
+      <Box flexDirection="column" paddingX="sm" paddingY="xs">
+        {lift(kit)}
+        {input.options.map(o => {
+          const isChosen = o.value === input.value
+          return (
+            <Button
+              key={`${input.key}:${o.value}`}
+              label={isChosen ? `${o.label}, chosen` : o.label}
+              plain
+              onPress={() => {
+                kit.actions.togglePicker(null)
+                if (!isChosen) input.onSelect(o.value)
+              }}
+            >
+              <Box flexDirection="row" alignItems="center" columnGap={1} paddingX="xs" paddingY={0.3}>
+                <Text {...(isChosen ? { color: draw.flat('accent', 1) } : { dimColor: true })}>{isChosen ? G.dot : G.ring}</Text>
+                <Box flexShrink={0}>
+                  <Text weight={isChosen ? 'semibold' : 'regular'}>{o.label}</Text>
+                </Box>
+                {o.hint === undefined ? null : (
+                  <Box flexShrink={1} {...clip(kit)}>
+                    <Text size="footnote" dimColor wrap="truncate-end">
+                      {o.hint}
+                    </Text>
+                  </Box>
+                )}
+              </Box>
+            </Button>
+          )
+        })}
+      </Box>
+    </Box>
+  )
+  return { element, width: Math.min(18, shown.length + 4), below }
 }
 
 // ---------------------------------------------------------------------------

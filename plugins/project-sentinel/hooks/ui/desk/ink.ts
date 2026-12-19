@@ -236,24 +236,28 @@ export const noticeGlass = once((hue: Hue) =>
 /** A well sunk into a card: a form, a list. */
 export const well = once(() => fill(edge(12, `fill="${shade(0.97, 0.11, 0.025, 0.7, 0.42)}" stroke="${line(0.07, 0.08)}"`)))
 
-/** The corners of the app's own pickers and fields (its stylesheet's 8 pixels): their ground has the same. */
+/** The corners of the app's own fields (its stylesheet's 8 pixels). */
 export const CONTROL_RADIUS = 8
+/**
+ * How far a field's ground reaches past the field's own form, in pixels, on every side: the form ends at the field's button,
+ * whose corners would stand at the ground's own; a little room round both makes one rounded well of them.
+ */
+export const CONTROL_OUTSET = 3
 
 /**
- * The ground under one of the app's own controls (a picker, a field) under another finish than Sentinel Glass: the finish's sunken
- * glass, rounded as the control is, with a hairline round it. The app draws the control in its own theme, its words in its own
- * color and its face a faint tint that lets this through; so this one drawing of another finish works its colors out from the
- * app's words (`currentColor`), as Sentinel Glass does: dark under light words, light under dark ones, in the finish's hue
- * (`Palette.field`). The words keep their contrast whichever theme the app is in, and under the one the finish was made for
- * the field is the finish's own. Under Sentinel Glass nothing is drawn: the control stands on the page as it always did.
+ * The ground under one of the app's own text fields under another finish than Sentinel Glass. The app draws a field in its own
+ * theme, its words in its own color on a faint fill that lets this through; so this one drawing of another finish works its
+ * colors out from the app's words (`currentColor`), as Sentinel Glass does (`Palette.field`). Under the app theme the finish was
+ * made for, nothing: the field stands on the glass as under Sentinel Glass. Under the other, a well round the field and its
+ * button, as near solid as their words need, in the finish's hue, with a hairline. Under Sentinel Glass nothing is drawn.
  */
 export const controlGround = once(() => {
   const p = palette()
   if (p === null) return ''
   const f = p.field
   const body = `oklch(from currentColor ${between(f.day[0], f.night[0])} ${n(f.c)} ${f.h}/${between(f.day[1], f.night[1])})`
-  const rim = `oklch(from currentColor l c h/${between(0.16, 0.15)})`
-  return fill(edge(CONTROL_RADIUS, `fill="${body}" stroke="${rim}"`))
+  const rim = `oklch(from currentColor l c h/${between(f.day[1] > 0 ? 0.16 : 0, f.night[1] > 0 ? 0.15 : 0)})`
+  return fill(edge(CONTROL_RADIUS + CONTROL_OUTSET, `fill="${body}" stroke="${rim}"`))
 })
 
 /** The face of the one loud button. */

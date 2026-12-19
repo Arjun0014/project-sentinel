@@ -189,6 +189,8 @@ describe('preview', () => {
     await show('context-analytics-incident', 'context', 'analytics', PAGES, async ui => void (await ui.press({ key: 'incident-cache-c3-1-open' })), true)
     await show('settings-search', 'settings', undefined, PAGES, async ui => void (await ui.input({ key: 'settings-search', text: 'cache' })))
     await show('settings-preview', 'settings', 'profiles', PAGES, async ui => void (await ui.press({ key: 'preview-low-resource' })), true)
+    // Under another finish than Sentinel Glass a picker is the finish's own: pressed, its options open under its row.
+    if (THEME !== 'glass') await show('settings-picker-open', 'settings', 'display', PAGES, async ui => void (await ui.press({ key: 'ui-theme' })), true)
     // Security on, with a few findings: a made-up key put together from pieces, a download run unseen, a changed setting.
     await $.command.run(cmd('security on'))
     await $.command.run(cmd('security rule keyword project-falcon as The codename'))

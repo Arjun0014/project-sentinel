@@ -164,7 +164,7 @@ copper light, a coral action), **Frosted Glass** (light pearl glass on a cyan an
 **Graphite** (matte charcoal, crisp hairlines, neutral controls, a coral action) and **Dark Frosted Glass** (clear navy glass, teal and
 violet light, edge highlights, an ice-blue action), at the study's default of transparency 62 and reflections 86.
 
-- *Colors and light only.* Every finish draws the same tree: the same words, controls and keys, places and sizes, icons, wave, dials,
+- *Colors and light only.* Every finish draws the same tree (but its pickers, below): the same words, controls and keys, places and sizes, icons, wave, dials,
   charts, hover labels, pulse and Kit. A test draws every page at two widths and the status bar at three in all five finishes and
   compares them with their colors taken out.
 - *Resolved at one boundary.* `register.tsx kitOf`, where each drawing of Desktop's own look begins, sets the finish
@@ -182,19 +182,23 @@ violet light, edge highlights, an ice-blue action), at the study's default of tr
   trace of it on the glass). What is on or under way, violet in Sentinel Glass, is the studies' blue.
 - *Approximations.* The studies blur what lies under the glass (`backdrop-filter`); an image cannot, so the glass is a see-through
   fill over the finish's own drawn ground, with SVG gradients, alpha, a brighter top rim and, in Dark Frosted Glass, a directional
-  edge light. The app's native controls (a picker, a text field, the focus ring) and Code blocks keep the app's own look; the
-  pane's own edges around the page and its scroll bar are the app's.
-- *Native controls stay readable, in the finish's glass.* The app draws a picker or a field in its own theme whatever the finish,
-  its words in its own color and its face a faint tint that lets what is under it through, and it takes no color from a plugin;
-  so under its light theme a dark finish would put dark words on dark glass. Under the four finishes each stands on a ground of its
-  own (`groundOf`, `ink.ts controlGround`): a drawing rounded as the control is (8 pixels), with a hairline, in the finish's hue
-  (`Palette.field`), and the one drawing of those finishes that works its colors out from the app's words (`currentColor`), as
-  Sentinel Glass does: dark under light words, light under dark ones. Under the theme a finish was made for it is the finish's own
-  sunken glass (smoked for Obsidian Glass, navy for Dark Frosted Glass, white for Frosted Glass); under the other, a near solid
-  field the words read on (4.5:1 and more, tested). Placed as the app places the control, with no border, so nothing moves: the one
-  thing a finish adds to the tree; the tests compare pages without it. To 2.1.0 it was a flat square of the app's own surface,
-  which showed as a gray box on the glass. In the same way the status bar's reading cards, which the app lifts onto a ground of
-  its own in its theme, keep the app's own text colors (`hostUi`).
+  edge light. The app's text fields, its focus ring and Code blocks keep the app's own look; the pane's own edges around the page
+  and its scroll bar are the app's.
+- *Pickers in the finish's glass.* The app draws its picker in its own theme whatever the finish, and takes no color from a
+  plugin: a dark pill on Frosted Glass under its dark theme, a gray one on smoked glass. Under the four finishes a picker is drawn
+  here instead (`parts.tsx finishPicker`, through `primitives.picker` and `choice`): what is chosen and a chevron on the finish's
+  quiet face, the app's height, the same key; a press opens the options under the row in a sunken well, the chosen one marked,
+  and a pick or a second press closes them, as the terminal's picker does. Sentinel Glass keeps the app's own popup.
+- *Text fields stay readable.* There is no other way to type, so a field stays the app's: its words in the app's color on a faint
+  tint that lets what is under it through. Under the four finishes each stands in a Box of its own (`groundOf`) holding one drawing
+  (`ink.ts controlGround`), the one drawing of those finishes that works its colors out from the app's words (`currentColor`), as
+  Sentinel Glass does. Under the app theme the finish was made for it draws nothing (`Palette.field`, opacity 0): the field stands
+  on the glass as under Sentinel Glass. Under the other, a near solid rounded well in the finish's hue, its words at 4.5:1 and more
+  (tested), reaching 3 pixels past the field and its button (`CONTROL_OUTSET`) so that button stands inside it; a field of one line
+  is as wide as itself and its button, never stretched to the column's edge. No border, so nothing moves: the one thing a finish
+  adds to the tree; the tests compare pages without it. To 2.1.0 every native control stood on a flat square of the app's own
+  surface, a gray box on the glass. In the same way the status bar's reading cards, which the app lifts onto a ground of its own in
+  its theme, keep the app's own text colors (`hostUi`).
 - *Outside every profile and request.* Like the rest of Display it is no part of a profile, adds nothing to the system prompt, sends
   no note to Claude and leaves the cache alone. A change redraws at once and is kept with the other settings. An absent or unknown
   value is Obsidian Glass; settings saved by 2.1.0 holding Sentinel Glass, then the default whether chosen or not, move to it once

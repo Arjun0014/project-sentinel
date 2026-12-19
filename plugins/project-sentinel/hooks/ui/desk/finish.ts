@@ -83,10 +83,12 @@ export type Palette = {
   /** The status bar's ground: a gradient, and a light at its left. */
   bar: { from: string; to: string; glow: string }
   /**
-   * The ground of the app's own pickers and fields. The app draws those in its own theme whatever the finish, with words of its
-   * own and a faint fill that lets the ground through, so their ground is worked out from the app's words (`currentColor`):
-   * dark under its light words (`night`), light under its dark ones (`day`), each an OKLCH lightness and an opacity, in the
-   * finish's hue and chroma. Under the theme the finish was made for, it is the finish's own sunken glass.
+   * The ground of the app's own text fields (its pickers the finish draws itself: parts.tsx finishPicker). The app draws a field
+   * in its own theme whatever the finish, its words in its own color on a faint fill that lets the glass through, so the ground
+   * is worked out from the app's words (`currentColor`): under its dark theme (light words, `night`) and its light one (dark
+   * words, `day`), each an OKLCH lightness and an opacity, in the finish's hue and chroma. Under the theme the finish was made
+   * for, the opacity is 0: nothing is drawn, and the field stands on the glass as it does under Sentinel Glass. Under the other,
+   * a near solid ground its words read on.
    */
   field: { h: number; c: number; night: [number, number]; day: [number, number] }
 }
@@ -122,7 +124,7 @@ const OBSIDIAN: Palette = {
   chip: { from: '#ff976626', to: '#ff97661a', rim: '#ffffff20' },
   tip: { ground: '#1c1d21', rim: '#ffffff2a' },
   bar: { from: '#202126', to: '#2b2827', glow: '#304052' },
-  field: { h: 40, c: 0.008, night: [0.185, 0.9], day: [0.955, 0.96] },
+  field: { h: 40, c: 0.008, night: [0.185, 0], day: [0.955, 0.96] },
 }
 
 const FROSTED: Palette = {
@@ -160,7 +162,7 @@ const FROSTED: Palette = {
   tip: { ground: '#f7f9ff', rim: '#2b456333' },
   // Opaque: the app sets the bar on a gray card of its own, dark under its dark theme, which would show through.
   bar: { from: '#d6f0f9', to: '#cad6fb', glow: '#ffffff99' },
-  field: { h: 275, c: 0.05, night: [0.31, 0.94], day: [1, 0.66] },
+  field: { h: 275, c: 0.05, night: [0.34, 0.95], day: [1, 0] },
 }
 
 const GRAPHITE: Palette = {
@@ -187,7 +189,7 @@ const GRAPHITE: Palette = {
   chip: { from: '#35373b', to: '#35373b', rim: '#393b3e' },
   tip: { ground: '#2a2b2e', rim: '#45474b' },
   bar: { from: '#252629', to: '#252629', glow: '#25262900' },
-  field: { h: 260, c: 0.004, night: [0.2, 1], day: [0.96, 1] },
+  field: { h: 260, c: 0.004, night: [0.2, 0], day: [0.96, 1] },
 }
 
 /** Dark Frosted Glass at the study's own default: transparency 62, reflections 86 (a veil of 38%, an edge light of 86%). */
@@ -231,7 +233,7 @@ const DARK_FROST: Palette = {
   chip: { from: '#abedff33', to: '#80b6ff14', rim: '#ceeaff40' },
   tip: { ground: '#0e1a2f', rim: '#ceeaff40' },
   bar: { from: '#16263a', to: '#3d4378', glow: '#246575' },
-  field: { h: 252, c: 0.045, night: [0.2, 0.78], day: [0.955, 0.95] },
+  field: { h: 252, c: 0.045, night: [0.2, 0], day: [0.955, 0.95] },
 }
 
 export const PALETTES: Record<Exclude<FinishId, 'glass'>, Palette> = { obsidian: OBSIDIAN, frosted: FROSTED, graphite: GRAPHITE, darkFrost: DARK_FROST }

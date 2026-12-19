@@ -10,7 +10,8 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
 
 ## [2.1.1] - 2026-12-19
 
-Obsidian Glass is Claude Desktop's default look, and every finish now reaches the app's own fields and pickers. The status bar's
+Obsidian Glass is Claude Desktop's default look, and every finish now reaches the pickers, which it draws itself, and the app's own
+text fields. The status bar's
 cache reading says whether the cache is warm, a rebuild being a chip of the top line. A tool loaded through ToolSearch is counted
 against the request that carried it, so the rebuild it causes is explained as a load. Nothing here calls a model that 2.1.0 did
 not, and Keep warm refreshes when it did.
@@ -31,10 +32,17 @@ not, and Keep warm refreshes when it did.
 
 - **Desktop themes reach the app's own fields and pickers.** Under Obsidian Glass, Frosted Glass, Graphite and Dark Frosted Glass
   every native control (*Find a setting*, the servers' *Auto*, the Theme picker, the queue and watcher fields, the permission
-  pickers, about thirty pages in all) stood on a flat, square-cornered patch of the app's own gray. It now stands on the finish's
-  own sunken glass, rounded as the control is and edged with a hairline, worked out from the app's text so its words keep their
-  contrast under the app's light and dark theme alike. Nothing moves: the same places and sizes, tested on every page in every
-  finish.
+  pickers, about thirty pages in all) stood on a flat, square-cornered patch of the app's own gray, which ran on past a field of
+  one line to the card's edge, and whose corner the field's own button stood out of. Now:
+  - *Pickers* are the finish's own under those four: what is chosen and a chevron on the finish's glass, with the same key; a
+    press opens the options under the row, in place (as in the terminal), and a pick closes them. The app's picker, which keeps
+    the app's colors whatever the finish, stays under Sentinel Glass.
+  - *Text fields* stay the app's (it has no other way to type), drawn in its theme. Under the app theme a finish was made for
+    (the dark ones under the app's dark theme, Frosted Glass under its light one) nothing is drawn under them: they stand on the
+    glass as under Sentinel Glass. Under the other, so their words stay readable, a rounded well a little larger than the field and
+    its button, in the finish's hue, no wider than the two.
+  Nothing moves: the same places and sizes, tested on every page in every finish, and drawn with the app's own pane code under
+  its light and dark theme.
 - **A tool loaded through ToolSearch is counted against the request that carried it.** Claude Code may report the answer to the
   request that asked for a tool after the tool has run (ToolSearch answers at once); the loaded tools were then counted against that
   answer, so the next request, which sent them and wrote the cache again, found none: its incident fell back to *Connect MCP

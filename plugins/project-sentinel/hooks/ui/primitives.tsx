@@ -742,6 +742,7 @@ export function segmented(kit: Kit, input: { key: string; value: string; options
  * under the row, each with its one-line hint, and close on a pick.
  */
 export function picker(kit: Kit, input: { key: string; value: string; options: readonly Choice[]; onSelect: (value: string) => void }): Control {
+  if (kit.glass !== undefined) return kit.glass.picker(kit, input)
   const { Box, Button, Select, Text } = kit.ui
   const current = input.options.find(o => o.value === input.value) ?? input.options[0]
   const shown = current?.label ?? input.value

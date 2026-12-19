@@ -93,15 +93,20 @@ const shrinkOf = (kind: Native): Props => (kind === 'select' ? { flexShrink: 0 }
 
 /**
  * The Box a native control stands in under another finish, placed as the app places the control itself, so nothing moves: in a
- * row the app centers a form or a button across it whatever the row says, and the ground does; in a column it stretches a
- * field's form across the column (its field then shrinks to fit) and keeps a picker's own width, unless the column places its
- * children itself. It holds the ground's drawing (ink.ts controlGround), laid on its four edges, and the control raised over it;
- * no border (it would make it two pixels larger): the drawing's hairline is inside it.
+ * row the app centers a form or a button across it whatever the row says, and the ground does. In a column a field of several
+ * lines grows across it, and the ground with it; a field of one line keeps its own width, then its button, so the ground is as
+ * wide as those two (in a column that does not place its children itself) and never runs on empty to the column's edge. A
+ * picker keeps its own width. It holds the ground's drawing (ink.ts controlGround), laid a little past its four edges
+ * (`CONTROL_OUTSET`), and the control raised over it; no border (it would make it two pixels larger).
  */
 export function groundOf(kind: Native, key: string, isRow: boolean, alignItems: unknown): Props {
-  const across = isRow ? { alignSelf: 'center' } : kind === 'select' && alignItems === undefined ? { alignSelf: 'flex-start' } : {}
+  const across = isRow ? { alignSelf: 'center' } : kind !== 'lines' && alignItems === undefined ? { alignSelf: 'flex-start' } : {}
   return { key: `${key}-ground`, flexDirection: 'column', ...shrinkOf(kind), ...across }
 }
+
+/** CONTROL_OUTSET in the units a Box is placed in: lines of 20 pixels down, columns of 8.4 across (parts.tsx lines, cells). */
+const OUTSET_DOWN = draw.CONTROL_OUTSET / 20
+const OUTSET_ACROSS = draw.CONTROL_OUTSET / 8.4
 
 /**
  * The element table under another finish than Sentinel Glass: the same elements, their colors resolved to the finish's own,
@@ -134,7 +139,10 @@ export function finishUi(ui: Ui, p: Palette): Ui {
     const n = typeof child === 'object' && child !== null ? natives.get(child) : undefined
     if (n === undefined) return child
     // The drawing on the ground's four edges, then the control raised over it (an absolute Box first: parts.tsx layer, lift).
-    const drawing = rawSvg === undefined ? null : rawBox({ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'stretch', overflow: 'hidden', children: rawSvg({ source: draw.controlGround(), alt: '', width: 4096 }) })
+    const drawing =
+      rawSvg === undefined
+        ? null
+        : rawBox({ position: 'absolute', top: -OUTSET_DOWN, left: -OUTSET_ACROSS, right: -OUTSET_ACROSS, bottom: -OUTSET_DOWN, flexDirection: 'row', alignItems: 'stretch', overflow: 'hidden', children: rawSvg({ source: draw.controlGround(), alt: '', width: 4096 }) })
     const raised = rawBox({ flexDirection: 'column', ...shrinkOf(n.kind), children: [rawBox({ position: 'absolute' }), child] })
     return rawBox({ ...groundOf(n.kind, n.key, isRow, alignItems), children: drawing === null ? [raised] : [drawing, raised] })
   }

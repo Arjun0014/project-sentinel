@@ -12,6 +12,7 @@ import type { Settings } from '../hooks/core/settings'
 import { groundOf } from '../hooks/ui/desk/elements'
 import { DEFAULT_FINISH, FINISHES, type FinishId, PALETTES, finishOf, setFinish } from '../hooks/ui/desk/finish'
 import * as figures from '../hooks/ui/desk/figures'
+import { PICKER_FACE } from '../hooks/ui/desk/parts'
 import * as draw from '../hooks/ui/desk/ink'
 import { SECTIONS } from '../hooks/ui/nav'
 import { worldWith } from './fixtures/extensions'
@@ -43,8 +44,27 @@ const all = (tree: unknown, type: string): Node[] => {
 const keyOf = (n: Node): string => (typeof n.props?.key === 'string' ? n.props.key : '')
 const controls = (tree: unknown): string[] => [...all(tree, 'Button'), ...all(tree, 'Input'), ...all(tree, 'Select')].map(keyOf)
 const sources = (tree: unknown): string[] => all(tree, 'Svg').map(n => String(n.props?.source ?? ''))
-/** The drawing under a native control (ink.ts controlGround): the one drawing of another finish worked out from the app's words. */
-const isControlGround = (source: string): boolean => source.includes(`rx="${draw.CONTROL_RADIUS}"`) && source.includes('from currentColor') && !source.includes('<defs>')
+/** The drawing under a native field (ink.ts controlGround): the one drawing of another finish worked out from the app's words. */
+const isControlGround = (source: string): boolean => source.includes(`rx="${draw.CONTROL_RADIUS + draw.CONTROL_OUTSET}"`) && source.includes('from currentColor') && !source.includes('<defs>')
+/** A picker under another finish (desk/parts.tsx finishPicker): a Button whose face is keyed after it. */
+const isOwnPicker = (n: unknown): boolean => isNode(n) && n.type === 'Button' && (n.children ?? []).some(c => isNode(c) && keyOf(c) === `${keyOf(n)}${PICKER_FACE}`)
+/** The pickers of a page, the app's own or the finish's, by key. */
+const pickers = (tree: unknown): string[] => {
+  const out: string[] = []
+  each(tree, n => void ((n.type === 'Select' || isOwnPicker(n)) && out.push(keyOf(n))))
+  return out
+}
+/** Picks a value: from the app's own picker (Sentinel Glass), or the finish's (pressed open, then the option). */
+async function choose(ui: { find: (q: { key: string }) => Promise<unknown>; select: (q: { key: string; value: string }) => Promise<unknown>; press: (q: { key: string }) => Promise<unknown> }, key: string, value: string, w: { clock: { advance: (ms: number) => Promise<unknown> } }): Promise<void> {
+  const found = (await ui.find({ key })) as Node | undefined
+  if (found?.type === 'Select') await ui.select({ key, value })
+  else {
+    await ui.press({ key })
+    await w.clock.advance(300)
+    await ui.press({ key: `${key}:${value}` })
+  }
+  await w.clock.advance(300)
+}
 /** Each native control (a picker, a field), and whether it stands on a ground of its own: its Box's ground, its drawing beside it. */
 function natives(tree: unknown): { key: string; isGrounded: boolean }[] {
   const out: { key: string; isGrounded: boolean }[] = []
@@ -80,6 +100,8 @@ function skeleton(n: unknown): unknown {
   // Figures that move with the clock between two drawings (a call running for 3 s) are data, not the finish.
   if (typeof n === 'string') return n.replace(/\d+/g, '#')
   if (!isNode(n)) return n
+  // A picker is one control, the app's own under Sentinel Glass or the finish's own under another: the same key, in the same place.
+  if (n.type === 'Select' || isOwnPicker(n)) return { type: 'Picker', key: keyOf(n) }
   const props: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(n.props ?? {}).sort(([a], [b]) => a.localeCompare(b))) {
     if (PAINT.has(k) || typeof v === 'function') continue
@@ -215,16 +237,27 @@ describe('every page in every finish', () => {
     await go(ui, w, 'settings', 'display')
     const before = same(await ui.drawn())
     expect(controls(await ui.drawn())).toContain('ui-theme')
-    await ui.select({ key: 'ui-theme', value: 'obsidian' })
-    await w.clock.advance(300)
+    // Sentinel Glass: the app's own picker.
+    expect(((await ui.find({ key: 'ui-theme' })) as Node | undefined)?.type).toBe('Select')
+    await choose(ui, 'ui-theme', 'obsidian', w)
     const dark = await ui.drawn()
-    // Every drawing in the finish's own colors, but the grounds of the app's own controls, which follow the app's words.
+    // Every drawing in the finish's own colors, but the grounds of the app's own fields, which follow the app's words.
     expect(sources(dark).some(s => s.includes('from currentColor') && !isControlGround(s))).toBe(false)
     expect(sources(dark).some(isControlGround)).toBe(true)
     expect(all(dark, 'Text').every(t => typeof t.props?.color === 'string' && t.props.color !== '')).toBe(true)
     expect(JSON.stringify(dark)).toContain(PALETTES.obsidian.ink)
-    await ui.select({ key: 'ui-theme', value: 'glass' })
+    // Another finish: no picker of the app's, which would keep the app's colors; the finish's own, its options under it once pressed.
+    expect(all(dark, 'Select')).toEqual([])
+    expect(isOwnPicker(await ui.find({ key: 'ui-theme' }))).toBe(true)
+    expect(await ui.find({ key: 'ui-theme:frosted' })).toBeUndefined()
+    await ui.press({ key: 'ui-theme' })
     await w.clock.advance(300)
+    for (const f of FINISHES) expect((await ui.find({ key: `ui-theme:${f.id}` })) as Node | undefined, f.id).toMatchObject({ type: 'Button' })
+    // Pressed again, it closes, nothing chosen.
+    await ui.press({ key: 'ui-theme' })
+    await w.clock.advance(300)
+    expect(await ui.find({ key: 'ui-theme:frosted' })).toBeUndefined()
+    await choose(ui, 'ui-theme', 'glass', w)
     expect(same(await ui.drawn())).toBe(before)
     await ui.unmount()
     for (const surface of ['terminal', 'vscode'] as const) {
@@ -268,8 +301,7 @@ describe('every page in every finish', () => {
     for (const id of IDS) {
       const control = await mount($, 'desktop', 120)
       await go(control, w, 'settings', 'display')
-      await control.select({ key: 'ui-theme', value: id })
-      await w.clock.advance(300)
+      await choose(control, 'ui-theme', id, w)
       await control.unmount()
       for (const columns of [78, 158]) {
         const pane = await mount($, 'desktop', columns)
@@ -278,10 +310,11 @@ describe('every page in every finish', () => {
           const tree = await pane.drawn()
           drawn[id][`${p.tab}/${p.view}@${columns}`] = JSON.stringify(skeleton(tree))
           icons[id][`${p.tab}/${p.view}@${columns}`] = iconsOf(tree)
-          // A native control is drawn by the app in its own theme: under another finish it stands on a ground of its own, worked
-          // out from the app's words.
+          // A field is drawn by the app in its own theme: under another finish it stands on a ground of its own, worked out from the
+          // app's words. A picker is the app's own under Sentinel Glass and the finish's own under the others, the same pickers.
           for (const c of natives(tree)) expect(c.isGrounded, `${id} ${p.tab}/${p.view} ${c.key}`).toBe(id !== 'glass')
-          met[id] += natives(tree).length
+          if (id !== 'glass') expect(all(tree, 'Select'), `${id} ${p.tab}/${p.view}: a picker of the app's`).toEqual([])
+          met[id] += all(tree, 'Input').length + pickers(tree).length
           if (id !== 'glass') {
             // Every color is the finish's own: nothing worked out from the text's but those grounds, every text in a color it names.
             expect(sources(tree).filter(s => s.includes('currentColor') && !isControlGround(s)), `${id} ${p.tab}/${p.view}`).toEqual([])
@@ -295,7 +328,7 @@ describe('every page in every finish', () => {
       // Settings → Display names the finish chosen, in its Theme row: the one page that says which it is.
       for (const [page, skel] of Object.entries(drawn.glass)) if (!page.startsWith('settings/display')) expect(drawn[id][page], `${id} ${page}`).toBe(skel)
       for (const [page, names] of Object.entries(icons.glass)) expect(icons[id][page], `${id} ${page} icons`).toBe(names)
-      expect(met[id], `${id} native controls`).toBe(met.glass)
+      expect(met[id], `${id} fields and pickers`).toBe(met.glass)
     }
     expect(met.glass).toBeGreaterThan(5)
   })
@@ -313,8 +346,7 @@ describe('every page in every finish', () => {
       const per: string[] = []
       for (const id of IDS) {
         await go(pane, w, 'settings', 'display')
-        await pane.select({ key: 'ui-theme', value: id })
-        await w.clock.advance(300)
+        await choose(pane, 'ui-theme', id, w)
         const tree = await bar.drawn()
         per.push(JSON.stringify(skeleton(tree)))
         const glass = sources(tree).some(s => s.includes('from currentColor') && !isControlGround(s))
@@ -373,7 +405,7 @@ describe('the palettes', () => {
     expect(figures.leadGlass('run', 'coral', 0.5, 1)).toContain('from currentColor')
   })
 
-  test('a native control’s ground is placed as the app places the control, so nothing moves: centered in a row, stretched in a column but for a picker', () => {
+  test('a native control’s ground is placed as the app places the control, so nothing moves: centered in a row; in a column a field of several lines across it, one of one line as wide as itself and its button', () => {
     for (const kind of ['select', 'line', 'lines'] as const) {
       const row = groundOf(kind, 'k', true, undefined)
       expect(row.alignSelf, kind).toBe('center')
@@ -386,14 +418,15 @@ describe('the palettes', () => {
     }
     expect(groundOf('select', 'k', false, undefined).alignSelf).toBe('flex-start')
     expect(groundOf('select', 'k', false, undefined).flexShrink).toBe(0)
-    expect(groundOf('line', 'k', false, undefined).alignSelf).toBeUndefined()
+    // A field of one line keeps its width, then its button: the ground stops there, never running on empty to the column's edge.
+    expect(groundOf('line', 'k', false, undefined).alignSelf).toBe('flex-start')
     expect(groundOf('lines', 'k', false, undefined).alignSelf).toBeUndefined()
     expect(groundOf('line', 'k', true, undefined).minWidth).toBe(0)
   })
 
-  test('the ground of the app’s own controls: rounded as they are, in the finish’s hue, dark under the app’s light words and light under its dark ones', () => {
+  test('the ground of the app’s own fields: nothing under the app theme the finish was made for; under the other, a well their words read on', () => {
     // The app's words are near white under its dark theme (l = 1) and near black under its light one (l = 0): the ground's
-    // lightness, read at either end, keeps them at 4.5:1 and more; the finish's own theme gets the finish's own field.
+    // lightness, read at either end, keeps them at 4.5:1 and more where it is drawn at all.
     const at = (source: string, l: number): { light: number; alpha: number } => {
       const m = /fill="oklch\(from currentColor (?:calc\(([-.\d]+) \+ ([-.\d]+)\*l\)|([-.\d]+)) [-.\d]+ \d+\/(?:calc\(([-.\d]+) \+ ([-.\d]+)\*l\)|([-.\d]+))\)"/.exec(source)
       expect(m, source).not.toBeNull()
@@ -407,13 +440,20 @@ describe('the palettes', () => {
       expect(source, id).toContain(` ${PALETTES[id as Exclude<FinishId, 'glass'>].field.h}/`)
       const night = at(source, 1)
       const day = at(source, 0)
-      expect(night.light, `${id} under the app's dark theme`).toBeLessThanOrEqual(0.32)
+      expect(night.light, `${id} under the app's dark theme`).toBeLessThanOrEqual(0.35)
       expect(day.light, `${id} under the app's light theme`).toBeGreaterThanOrEqual(0.95)
-      // See-through only as far as the words keep their ground: the finish's own theme may let its glass show through.
+      // Under the theme the finish was made for, nothing at all: no ground, no hairline, the field on the glass as under Sentinel
+      // Glass. Under the other, a near solid well.
       const own = PALETTES[id as Exclude<FinishId, 'glass'>].isLight ? day : night
       const other = PALETTES[id as Exclude<FinishId, 'glass'>].isLight ? night : day
-      expect(own.alpha, id).toBeGreaterThanOrEqual(0.6)
+      expect(own.alpha, `${id}: its own theme`).toBe(0)
       expect(other.alpha, `${id}: the other theme's words need a near solid ground`).toBeGreaterThanOrEqual(0.9)
+      const rim = /stroke="oklch\(from currentColor l c h\/(?:calc\(([-.\d]+) \+ ([-.\d]+)\*l\)|([-.\d]+))\)"/.exec(source)
+      const rimAt = (l: number) => (rim![3] !== undefined ? Number(rim![3]) : Number(rim![1]) + Number(rim![2]) * l)
+      expect(Math.abs(rimAt(PALETTES[id as Exclude<FinishId, 'glass'>].isLight ? 0 : 1)) < 1e-6, `${id}: no hairline under its own theme`).toBe(true)
+      expect(rimAt(PALETTES[id as Exclude<FinishId, 'glass'>].isLight ? 1 : 0), `${id}: a hairline under the other`).toBeGreaterThan(0.1)
+      // A little larger than the field, so its button stands inside the well, never on its edge.
+      expect(source, id).toContain(`rx="${draw.CONTROL_RADIUS + draw.CONTROL_OUTSET}"`)
     }
     setFinish('glass')
     expect(draw.controlGround()).toBe('')

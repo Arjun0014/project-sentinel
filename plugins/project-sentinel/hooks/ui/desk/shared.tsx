@@ -22,11 +22,11 @@ import { palette } from './finish'
 import * as figures from './figures'
 import * as draw from './ink'
 import type { Hue } from './ink'
-import { actions, face, helpMark, helpText, layer, lift, more, notice, panel, ruled, span, split } from './parts'
+import { actions, face, finishPicker, helpMark, helpText, layer, lift, more, notice, panel, ruled, span, split } from './parts'
 
 type Shared =
   | 'card' | 'row' | 'twoUp' | 'metrics' | 'opener' | 'field' | 'pair' | 'callout' | 'buttons' | 'note' | 'emptyState' | 'listItem' | 'workTrack' | 'steps' | 'footnote'
-  | 'switchControl' | 'segmented' | 'withButton' | 'stepper' | 'link' | 'meterBar' | 'timelineStrip' | 'legend' | 'columns' | 'diffSquares'
+  | 'switchControl' | 'segmented' | 'picker' | 'withButton' | 'stepper' | 'link' | 'meterBar' | 'timelineStrip' | 'legend' | 'columns' | 'diffSquares'
 type Charts = 'barList' | 'dayChart' | 'growthChart'
 
 /**
@@ -221,6 +221,20 @@ const segmented: GlassParts['segmented'] = (kit, input) => {
       </Box>
     ),
     width: input.options.reduce((n, o) => n + o.label.length + 4, 1),
+  }
+}
+
+/**
+ * One of many: in Sentinel Glass the app's own popup, as everywhere on Desktop; under another finish the finish's own picker
+ * (parts.tsx finishPicker), whose options open under its row.
+ */
+const picker: GlassParts['picker'] = (kit, input) => {
+  if (palette() !== null) return finishPicker(kit, input)
+  const { Select, Text } = glassUi(kit)
+  const shown = input.options.find(o => o.value === input.value)?.label ?? input.value
+  return {
+    element: Select === undefined ? <Text>{shown}</Text> : <Select key={input.key} options={input.options.map(o => ({ value: o.value, label: o.label }))} value={input.value} onSelect={value => input.onSelect(value)} />,
+    width: Math.min(18, shown.length + 4),
   }
 }
 
@@ -745,6 +759,7 @@ const PARTS: Omit<GlassParts, 'hue'> = {
   footnote,
   switchControl,
   segmented,
+  picker,
   withButton,
   stepper,
   link,
