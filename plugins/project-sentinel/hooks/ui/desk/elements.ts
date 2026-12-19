@@ -10,6 +10,7 @@ import type { BoxProps, ElementConstructor, InputProps, RenderElement, TextProps
 
 import type { Kit, Ui } from '../kit'
 import type { Palette } from './finish'
+import * as draw from './ink'
 import type { Hue } from './ink'
 
 type Space = number | 'xs' | 'sm' | 'md' | 'lg' | 'xl'
@@ -84,21 +85,22 @@ const boxColor = (p: Palette, color: unknown, kind: 'fill' | 'border'): unknown 
 
 type Props = Record<string, unknown> & { children?: unknown }
 
-/** The app's own surface, by its key: the app resolves it in its theme, so the app's own words read on it in either. */
-export const HOST_SURFACE = 'userMessageBackground'
-
 /** A native control: a picker (the app's button), a field of one line, or one of several (which takes the whole row). */
 type Native = 'select' | 'line' | 'lines'
 
+/** How a native control's place shrinks: a picker keeps its width, a field gives way to what shares its row. */
+const shrinkOf = (kind: Native): Props => (kind === 'select' ? { flexShrink: 0 } : { flexShrink: 1, minWidth: 0 })
+
 /**
- * The ground a native control stands on under another finish, placed as the app places the control itself, so nothing moves:
- * in a row the app centers a form or a button across it whatever the row says, and the ground does; in a column it stretches a
+ * The Box a native control stands in under another finish, placed as the app places the control itself, so nothing moves: in a
+ * row the app centers a form or a button across it whatever the row says, and the ground does; in a column it stretches a
  * field's form across the column (its field then shrinks to fit) and keeps a picker's own width, unless the column places its
- * children itself. No border (it would make it two pixels larger): a plain fill as large as the control's place.
+ * children itself. It holds the ground's drawing (ink.ts controlGround), laid on its four edges, and the control raised over it;
+ * no border (it would make it two pixels larger): the drawing's hairline is inside it.
  */
 export function groundOf(kind: Native, key: string, isRow: boolean, alignItems: unknown): Props {
   const across = isRow ? { alignSelf: 'center' } : kind === 'select' && alignItems === undefined ? { alignSelf: 'flex-start' } : {}
-  return { key: `${key}-ground`, flexDirection: 'column', ...(kind === 'select' ? { flexShrink: 0 } : { flexShrink: 1, minWidth: 0 }), ...across, backgroundColor: HOST_SURFACE }
+  return { key: `${key}-ground`, flexDirection: 'column', ...shrinkOf(kind), ...across }
 }
 
 /**
@@ -108,13 +110,15 @@ export function groundOf(kind: Native, key: string, isRow: boolean, alignItems: 
  * have; a theme key becomes the finish's color for it; a color the drawing made itself (ink.ts) is kept. A hover label's
  * ground (`userMessageBackgroundHover`) is the finish's raised surface. Sentinel Glass keeps the table as it is.
  *
- * A native control (a picker, a field) is the app's, drawn in the app's theme whatever the finish, so under the app's light
- * theme a dark finish would have its dark words on dark glass. The Box that holds one sets it on the app's own surface
- * (`groundOf`): its one addition to the tree, which changes no place or size.
+ * A native control (a picker, a field) is the app's, drawn in the app's theme whatever the finish, with a face that lets what is
+ * under it through, so under the app's light theme a dark finish would have its dark words on dark glass. The Box that holds
+ * one sets it on a ground of its own (`groundOf`, ink.ts `controlGround`): the finish's sunken glass, rounded as the control is,
+ * dark or light against the app's words. Its one addition to the tree, which changes no place or size.
  */
 export function finishUi(ui: Ui, p: Palette): Ui {
   const rawText = ui.Text as unknown as (props: Props) => RenderElement
   const rawBox = ui.Box as unknown as (props: Props) => RenderElement
+  const rawSvg = ui.Svg as unknown as ((props: Props) => RenderElement) | undefined
   // The native controls made in this drawing, and what each is; the Box that holds one grounds it.
   const natives = new WeakMap<object, { kind: Native; key: string }>()
   const native = (raw: unknown, kind: (props: Props) => Native) =>
@@ -128,7 +132,11 @@ export function finishUi(ui: Ui, p: Palette): Ui {
   const grounded = (child: unknown, isRow: boolean, alignItems: unknown): unknown => {
     if (Array.isArray(child)) return child.map(c => grounded(c, isRow, alignItems))
     const n = typeof child === 'object' && child !== null ? natives.get(child) : undefined
-    return n === undefined ? child : rawBox({ ...groundOf(n.kind, n.key, isRow, alignItems), children: child })
+    if (n === undefined) return child
+    // The drawing on the ground's four edges, then the control raised over it (an absolute Box first: parts.tsx layer, lift).
+    const drawing = rawSvg === undefined ? null : rawBox({ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, flexDirection: 'row', alignItems: 'stretch', overflow: 'hidden', children: rawSvg({ source: draw.controlGround(), alt: '', width: 4096 }) })
+    const raised = rawBox({ flexDirection: 'column', ...shrinkOf(n.kind), children: [rawBox({ position: 'absolute' }), child] })
+    return rawBox({ ...groundOf(n.kind, n.key, isRow, alignItems), children: drawing === null ? [raised] : [drawing, raised] })
   }
   // Texts given the finish's ink only because they named nothing: inside a text with a color of its own they inherit it.
   const defaulted = new WeakMap<object, Props>()

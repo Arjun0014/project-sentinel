@@ -200,7 +200,7 @@ export function hudSegments(hud: HudModel, tier: Tier, surface: Kit['surface'] =
   // CACHE: only while it can matter.
   const cache = hud.cache
   if (cache !== null && cache.isShown) {
-    const word = cache.parked !== undefined ? (tier.notes ? cache.parked.text : cache.parked.short) : cache.recentMiss !== null ? cache.text : cache.warmth === 'warm' && cache.leftMs !== null && tier.notes ? `${cache.text} left` : cache.text
+    const word = cache.parked !== undefined ? (tier.notes ? cache.parked.text : cache.parked.short) : cache.warmth === 'warm' && cache.leftMs !== null && tier.notes ? `${cache.text} left` : cache.text
     const text: Span = { text: ` ${word}`, tone: cache.tone === 'warn' ? 'warn' : undefined, isDim: cache.tone === 'muted' ? true : undefined }
     const glyphTone: Tone = cache.tone === 'normal' ? 'info' : cache.tone
     const alt = cacheAlt(cache)
@@ -420,6 +420,8 @@ export function openChip(kit: Kit, chip: HudChip): void {
       return a.openAt('runtime', 'activity')
     case 'machine':
       return a.openAt('runtime', 'machine')
+    case 'cache':
+      return a.openAt('context', 'cache')
     default:
       return a.openOps(CHIP_SECTION[chip.key])
   }
@@ -856,13 +858,16 @@ function cacheAlt(cache: NonNullable<HudModel['cache']>): string {
   return cache.warmth === 'warm' ? `Prompt cache warm${cache.leftMs === null ? '' : `, about ${cache.text} left`}` : `Prompt cache ${cache.text}`
 }
 
-/** The prompt cache's words in its cell: what it holds while warm, its time left near the expiry or while you are away, what became of it. */
+/**
+ * The prompt cache's words in its cell: whether it is warm (what it holds, its time left near the expiry or while you are away),
+ * or cold. A rebuild is no state of the cache: the top line says it (headline.ts chipsOf), the cell's card tells it again.
+ */
 function cacheWord(cache: NonNullable<HudModel['cache']>, tier: CellTier): string {
   if (cache.parked !== undefined) {
     if (tier === 'compact') return cache.parked.short
     return tier === 'wide' && cache.cachedTokens > 0 ? `${cache.parked.text} · ${fmt.tokens(cache.cachedTokens)}` : cache.parked.text
   }
-  if (cache.recentMiss !== null || cache.warmth !== 'warm') return cache.text
+  if (cache.warmth !== 'warm') return cache.text
   // A turn's requests keep the cache warm; its time left matters only near the expiry (a long call).
   const left = cache.leftMs === null || (cache.isInUse && cache.tone !== 'warn') ? null : cache.text
   if (tier === 'compact') return left ?? 'warm'

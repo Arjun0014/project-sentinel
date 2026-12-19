@@ -327,6 +327,46 @@ describe('history', () => {
     expect(Views.historyOf(rt).costlyTools).toEqual([{ name: 'mcp__computer-use__zoom', loads: 3, rebuilt: 3 }])
   })
 
+  test('a load is the request’s that carried it, though Claude Code answers the request that asked for it after the tool ran: then its rebuild names the load', async () => {
+    const { rt, f } = await started()
+    const names = Array.from({ length: 12 }, (_, i) => `mcp__example__tool${i}`)
+    await turn(f, rt, [{ prompt: 210_000, read: 0 }])
+    const turnId = 'h-load'
+    await rt.onTurnStart({ turnId, text: 'Carry on.' })
+    const step = (index: number) => ({ turnId, index, model: OPUS, effort: 'xhigh' as const, messageCount: 3 + index })
+    const answer = (index: number, prompt: number, read: number) =>
+      rt.stepResponse(step(index), { turnId, index, answer: '', toolUses: [], stopReason: index === 0 ? 'tool_use' : 'end_turn', usage: { input_tokens: 10, output_tokens: 50, cache_read_input_tokens: read, cache_creation_input_tokens: Math.max(0, prompt - read - 10), model: OPUS } })
+    rt.stepRequest(step(0))
+    await f.advance(2000)
+    // ToolSearch answers at once: it ran before Claude Code reported the answer to the request that asked for it.
+    await rt.beforeTool('ToolSearch', { query: 'computer' }, 's-load', undefined)
+    rt.afterTool('ToolSearch', { query: 'computer' }, 's-load', { result: { matches: names, query: 'computer', total_deferred_tools: 90 } } as never)
+    await f.advance(14)
+    answer(0, 210_500, 210_000)
+    await f.advance(40)
+    // The next request went with the 12 tools, and wrote most of the cache again.
+    rt.stepRequest(step(1))
+    await f.advance(2000)
+    answer(1, 210_000, 64_000)
+    await rt.onTurnComplete({ agentId: undefined, reason: 'answer', answer: 'done' })
+    await f.advance(3000)
+    const [incident] = incidents(f)
+    expect(incident?.title).toMatch(/^14\dk-token cache rebuild$/)
+    expect(incident?.verdict?.causes[0]).toMatchObject({ id: 'tool-load', text: expect.stringContaining('Claude loaded 12 tools (mcp__example__tool0, mcp__example__tool1, mcp__example__tool2, …) just before this request') })
+    expect(incident?.verdict?.advice).toContain('Load the tools a run needs at its start')
+    // Learned against the request that carried them: a rebuild, not a load that kept the cache.
+    expect(f.kept.store[STORE_ENTRIES.toolLoads]).toMatchObject({ 'mcp__example__tool0': { loads: 1, rebuilt: 1 }, 'mcp__example__tool11': { loads: 1, rebuilt: 1 } })
+  })
+
+  test('the tool loads recorded to 2.1.0, counted against the wrong request, are never read and are deleted', async () => {
+    const f = fakeHost()
+    f.kept.store[STORE_ENTRIES.formerToolLoads] = { 'mcp__project-sentinel__milestones': { loads: 223, rebuilt: 0, at: 1 } }
+    const { rt } = await started(() => undefined, {}, f)
+    expect(rt.historian.loads).toEqual({})
+    expect(f.kept.store[STORE_ENTRIES.formerToolLoads]).toBeUndefined()
+    expect(STORE_ENTRIES.toolLoads).not.toBe(STORE_ENTRIES.formerToolLoads)
+  })
+
   test('the four views add up the same counts, and say what was never recorded', async () => {
     const { rt, f } = await started()
     await turn(f, rt, [{ prompt: 60_000, read: 0 }, { prompt: 61_000, read: 60_000 }])

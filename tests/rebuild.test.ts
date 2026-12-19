@@ -74,7 +74,7 @@ describe('rebuild evidence', () => {
     expect(tail.ruledOut.join(' ')).toContain('cannot have lost what came before them')
   })
 
-  test('tools loaded just before are said with what loading them did here before: seldom a cause, so a clean record clears them', () => {
+  test('where nothing confirms a cause, tools loaded just before are said with what loading them did here before; a clean record clears them', () => {
     const pair = pairOf([record(BEFORE), record({ id: 'r2', base: 'r1', at: SENT, keep: 234, shape: 'shape-b' })])
     const zoom = judgeRebuild(input({ pair, read: 52_000, toolsLoaded: { names: ['mcp__computer-use__zoom'], before: { loads: 4, rebuilt: 4 } } }))
     expect(zoom.level).toBe('suspected')
@@ -83,6 +83,23 @@ describe('rebuild evidence', () => {
     const own = judgeRebuild(input({ pair, read: 52_000, toolsLoaded: { names: ['mcp__project-sentinel__milestones'], before: { loads: 223, rebuilt: 0 } } }))
     expect(own.causes).toEqual([])
     expect(own.ruledOut.join(' ')).toContain('223 earlier loads kept the cache')
+  })
+
+  test('tool definitions that differed after Claude loaded tools: the load is what changed them, and the advice is about loading, not connecting', () => {
+    const pair = pairOf([record(BEFORE), record({ id: 'r2', base: 'r1', at: SENT, keep: 234, shape: 'shape-b' })])
+    const tools = { names: Array.from({ length: 12 }, (_, i) => `mcp__example__tool_${i}`), before: null }
+    const api = judgeRebuild(input({ pair, read: 64_000, prefix: 210_000, toolsLoaded: tools, diagnosis: { type: 'tools_changed', missed: 120_000 } }))
+    expect(api.level).toBe('confirmed')
+    expect(api.headline).toBe('The tool definitions differed from the request before (about 120k tokens would have been read): Claude loaded 12 tools (mcp__example__tool_0, mcp__example__tool_1, mcp__example__tool_2, …) just before it')
+    expect(api.causes.map(c => c.id)).toEqual(['api:tools_changed'])
+    expect(api.advice).toContain('Load the tools a run needs at its start')
+    const native = judgeRebuild(input({ pair, read: 64_000, toolsLoaded: tools, native: nativeCacheOf({ promptCache: { isWarm: true, ttl: '1h', lastMissCauses: ['tools_changed'] } }) }))
+    expect(native.headline).toBe('The tool definitions changed: Claude loaded 12 tools (mcp__example__tool_0, mcp__example__tool_1, mcp__example__tool_2, …) just before it')
+    expect(native.advice).toContain('Load the tools a run needs at its start')
+    // No load: a change of the tools is a server or a plugin connected mid-run.
+    const connected = judgeRebuild(input({ pair, read: 64_000, diagnosis: { type: 'tools_changed', missed: 120_000 } }))
+    expect(connected.headline).toBe('The tool definitions differed from the request before (about 120k tokens would have been read)')
+    expect(connected.advice).toBe('Connect MCP servers and plugins before the work starts.')
   })
 
   test('the records: lines that are none are skipped, an agent’s requests are not the conversation’s, and a piece that starts too late asks for more', () => {

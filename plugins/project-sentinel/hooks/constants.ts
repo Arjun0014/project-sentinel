@@ -40,8 +40,13 @@ export const STORE_ENTRIES = {
   historyPrefix: 'history.p.v1.',
   /** Operational incidents, newest first (features/incidents.ts). */
   incidents: 'incidents.v1',
-  /** Tools loaded through ToolSearch and how often the cache was rebuilt after it (features/history.ts ToolLoads). */
-  toolLoads: 'cache.loads.v1',
+  /**
+   * Tools loaded through ToolSearch and how often the cache was rebuilt after it (features/history.ts ToolLoads). v1 (to 2.1.0)
+   * counted a load against the request before the one that carried it whenever Claude Code answered that one after the tool had
+   * run, so the rebuilds loads caused read as none: it is no longer read, and is deleted (`formerToolLoads`).
+   */
+  toolLoads: 'cache.loads.v2',
+  formerToolLoads: 'cache.loads.v1',
   /** Changes the person chose to apply at the next fresh context (features/cacheChange.ts). */
   staged: 'settings.staged.v1',
   /** A project's extension choices: what is hidden, kept to its name, pinned (features/extensions.ts). */

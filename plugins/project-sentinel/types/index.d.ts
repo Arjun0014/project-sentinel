@@ -33,7 +33,7 @@ export type GuardStrictness = 'lenient' | 'standard' | 'strict'
 export type ContinuationMethod = 'clear' | 'compact' | 'manual'
 export type HudPlacement = 'band' | 'status' | 'both' | 'off'
 
-/** Claude Desktop's finish (2.1): Sentinel Glass, the default and the look as it was, or one of four more. Colors and light only. */
+/** Claude Desktop's finish (2.1): Obsidian Glass, the default since 2.1.1, Sentinel Glass, the look as it was, or one of three more. Colors and light only. */
 export type DesktopTheme = 'glass' | 'obsidian' | 'frosted' | 'graphite' | 'darkFrost'
 /** The status bar's size: one line, its usual rows, or with the milestone, the checks and what runs as well. */
 export type HudSize = 'compact' | 'standard' | 'expanded'
@@ -235,7 +235,7 @@ export type HudHeadline = {
 export type TrackStop = 'done' | 'now' | 'verify' | 'held' | 'open'
 
 /** Something that needs a look, as a chip at the status bar's right ("Tests failing", "RAM 92%"); `opens` makes it a control that opens the place it is about. */
-export type HudChip = { key: string; text: string; tone: Tone; opens?: 'ops' | 'agents' | 'incident' | 'activity' | 'machine'; ref?: string }
+export type HudChip = { key: string; text: string; tone: Tone; opens?: 'ops' | 'agents' | 'incident' | 'activity' | 'machine' | 'cache'; ref?: string }
 
 export type HudModel = {
   isVisible: boolean
@@ -457,18 +457,21 @@ export type HudCache = {
   /** Time left when published (republished each minute while it counts down), and as a share of the TTL. */
   leftMs: number | null
   fraction: number | null
-  /** What the status bar says beside the clock: "52m", "warm", "cold", "rebuilt 300k". */
+  /** What the status bar says beside the clock, the cache's state alone: "52m", "warm", "cold", "lapsed?". */
   text: string
-  /** Quiet while warm; amber near the expiry with no refresh coming, or after a costly rebuild. */
+  /** Quiet while warm; amber near the expiry with no refresh coming. */
   tone: Tone
   cachedTokens: number
   keepWarm: boolean
   nextRefreshAt: number | null
-  /** A costly miss in the last few minutes that was not an expected rebuild. */
+  /**
+   * A costly miss in the last few minutes that was not an expected rebuild: a chip of the status bar's top line (until its
+   * incident says it) and a line of the reading's card, never the reading itself.
+   */
   recentMiss: { label: string; recached: number; severity: 'info' | 'warn'; at: number } | null
   /**
-   * Whether the status bar shows it: while the person is away and the cache is worth keeping (its
-   * time left, or that it lapsed), or just after a costly rebuild; never while Claude works.
+   * Whether the status bar shows it: while the person is away and the cache is worth keeping (its time left, or that it
+   * lapsed); never while Claude works.
    */
   isShown: boolean
   /** A turn is running: its requests keep the cache warm, so its time left is not worth a reading. */

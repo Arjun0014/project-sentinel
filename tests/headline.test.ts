@@ -112,4 +112,16 @@ describe('the headline', () => {
     expect(busy.map(c => c.text)).toEqual(['Lint failing', '2 issues', 'RAM 93%', '2 agents'])
     expect(busy[0]?.tone).toBe('bad')
   })
+
+  test('a costly rebuild of a few minutes ago is a chip of the top line, not the cache’s state: until its own incident says it', () => {
+    const calm = { failing: [], attention: 0, guard: { isOn: true, continued: 0 }, load: null, agents: { running: 0, limit: null, mode: 'unrestricted' }, quest: null }
+    const rebuild = { recached: 248_000, at: 1000 }
+    expect(chipsOf({ ...calm, rebuild })).toEqual([{ key: 'rebuild', text: 'Cache rebuilt 248k', tone: 'warn', opens: 'cache' }])
+    // Its incident, once kept, says it: one chip, the incident's.
+    const incidents = { open: 1, latest: { id: 'cache-1', title: '248k-token cache rebuild', at: 1000, severity: 'warn' as const } }
+    expect(chipsOf({ ...calm, rebuild, incidents }).map(c => c.key)).toEqual(['incident'])
+    // An older incident, not seen to yet, and this rebuild: both.
+    expect(chipsOf({ ...calm, rebuild, incidents: { open: 1, latest: { ...incidents.latest, at: 10 } } }).map(c => c.key)).toEqual(['incident', 'rebuild'])
+    expect(chipsOf({ ...calm, rebuild: null })).toEqual([])
+  })
 })

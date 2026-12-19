@@ -375,7 +375,7 @@ function levels(kit: Kit, hud: HudModel, hasBars: boolean): RenderElement {
 
 /**
  * How the readings share the row at each width: the work takes the most, for its bar is as long as its place, the cache enough for
- * "rebuilt 412k" (two short words, one over the other, in the narrowest); the plan's use stands at the end, as wide as it is.
+ * "1h 12m left" (two short words, one over the other, in the narrowest); the plan's use stands at the end, as wide as it is.
  */
 const SHARE: Record<CellTier, Record<string, number>> = {
   compact: { work: 4, ctx: 3, cache: 3, machine: 2.8 },
@@ -394,8 +394,7 @@ function linesOf(hud: HudModel, cell: Cell, columns: number): { caption: Span[];
     if (columns < SAYS_MORE) return { caption: cell.caption.filter((p, i) => i === 0 || p.tone !== undefined), value }
     return { caption: cell.caption, value: hud.ctx.tokens === null ? value : [...value, { text: ` · ${fmt.tokens(hud.ctx.tokens)}`, isDim: true }] }
   }
-  const miss = cell.key === 'cache' && cellTierOf(columns) === 'compact' ? (hud.cache?.recentMiss ?? null) : null
-  return miss === null || hud.cache?.parked !== undefined ? { caption: cell.caption, value } : { caption: [{ text: 'Rebuilt', isDim: true }], value: [{ text: fmt.tokens(miss.recached), tone: miss.severity === 'warn' ? 'warn' : undefined }] }
+  return { caption: cell.caption, value }
 }
 
 /**

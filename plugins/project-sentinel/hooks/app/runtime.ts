@@ -3264,8 +3264,8 @@ export class Runtime {
     if (!wasResolved) this.trace(`context: proven by a request: ${Epoch.epochLine(this.ctx)}`)
     const cached = this.cache.state
     this.lastWritten = u.cache_creation_input_tokens
-    this.cache.stepAnswered(key, u)
-    this.noteAnswered(key, u, tokens, cached)
+    const sentAt = this.cache.stepAnswered(key, u)
+    this.noteAnswered(key, u, tokens, cached, sentAt)
     // The plan's rate-limit windows arrive with the first response: with the lifetime unknown, look once a minute at most.
     if (this.cache.state.ttl === null && !this.cache.isPlan && Date.now() - this.planCheckedAt > 60_000) {
       this.planCheckedAt = Date.now()
@@ -3297,7 +3297,7 @@ export class Runtime {
    * never a rebuild. After a reload or a resume the cache model has no request to compare with, so the one before is
    * the reload's memo or Claude Code's own count of the resumed context: a rebuild there is seen here.
    */
-  private noteAnswered(key: string, u: { input_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number; output_tokens: number; model: string }, tokens: number, before: CacheModel.CacheState): void {
+  private noteAnswered(key: string, u: { input_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number; output_tokens: number; model: string }, tokens: number, before: CacheModel.CacheState, sentAt: number | null): void {
     const isFirstHere = before.requests === 0
     const isResumed = this.ctx.source === 'resume' || this.ctx.source === 'fork'
     const isReloaded = this.ctx.source === 'reload'
@@ -3337,6 +3337,7 @@ export class Runtime {
       tokens,
       expected,
       isInit: isFirstHere && !isResumed && !isReloaded && this.ctx.source !== 'compact',
+      startedAt: sentAt,
     })
   }
 

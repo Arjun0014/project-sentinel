@@ -337,13 +337,14 @@ export function hudOf(rt: Runtime): HudModel {
   const guard = { isOn: s.guard.enabled, continued: rt.guard.turnBlocks }
   const quest = questHudOf(rt)
   const incidents = incidentsHudOf(rt)
+  const cache = sleepingCache(rt.cache.hud(rt.clock(), rt.turn.isRunning), ops)
   const summary = activity === null || activity.state !== 'done' ? null : { text: activity.text, durationMs: activity.durationMs, isFailing: failing.length > 0 || attention > 0 }
   return {
     isVisible: s.ui.hud === 'band' || s.ui.hud === 'both',
     size: s.ui.hudSize,
     finish: s.ui.desktopTheme,
     headline: headlineOf(rt, now, summary),
-    chips: chipsOf({ failing, attention, guard, load, agents, quest, ops, incidents, isWorking: rt.turn.isRunning }),
+    chips: chipsOf({ failing, attention, guard, load, agents, quest, ops, incidents, rebuild: cache?.recentMiss ?? null, isWorking: rt.turn.isRunning }),
     isPaneOpen: rt.ui.isPaneOpen,
     pressed: [...rt.ui.pressed],
     ctx: { tokens, window, pct, threshold: s.autopilot.enabled ? handoffPoint(rt.autopilot) : null, tone: contextTone(rt), isProvisional: rt.usageProvisional && tokens !== null },
@@ -365,7 +366,7 @@ export function hudOf(rt: Runtime): HudModel {
     activity,
     checks: validation.map(v => ({ label: v.label, status: v.status })),
     quest,
-    cache: sleepingCache(rt.cache.hud(rt.clock(), rt.turn.isRunning), ops),
+    cache,
     incidents,
     objective: rt.run?.objective ?? null,
     isAnimated: !s.ui.reducedMotion,
@@ -393,7 +394,7 @@ function planOf(rt: Runtime): HudModel['plan'] {
 /** While a watcher parks the run, the cache says what becomes of it: held warm to the wake, or left to lapse for a fresh one. */
 function sleepingCache(cache: HudModel['cache'], ops: HudOps | null): HudModel['cache'] {
   const w = ops?.watcher ?? null
-  if (cache === null || ops === null || !ops.isSleeping || w === null || cache.recentMiss !== null) return cache
+  if (cache === null || ops === null || !ops.isSleeping || w === null) return cache
   if (w.isHeldWarm && cache.warmth === 'warm') return { ...cache, parked: { text: 'held warm', short: 'held' }, tone: 'normal', isShown: true }
   if (w.mode === 'fresh') return { ...cache, parked: { text: 'no keep-alive', short: 'lapses' }, tone: 'muted', isShown: true }
   return cache

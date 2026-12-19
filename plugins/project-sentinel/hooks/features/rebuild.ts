@@ -357,7 +357,7 @@ const ADVICE: Record<string, string> = {
   effort: 'Change the effort at the start of a fresh context: this model keeps one cache per level.',
   tools: 'Connect MCP servers and plugins before the work starts.',
   shape: 'Connect MCP servers and plugins, and change settings that reach the system prompt, before the work starts.',
-  'tool-load': 'Load the tools a run needs before its context grows, or after a handoff.',
+  'tool-load': 'Load the tools a run needs at its start, before its context grows, or after a handoff: a tool loaded later can write the whole cache again.',
   fast: 'Turn fast mode on or off at the start of a fresh context.',
   expired: 'Keep warm holds the cache while you are away; or hand off before a long break.',
   overage: 'Past the plan’s limit Claude Code uses the 5-minute cache: set promptCacheTtl to 1h to keep the hour.',
@@ -407,6 +407,9 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
   const cmp = input.pair === null ? null : compareRequests(input.pair)
   const readShare = input.prefix > 0 ? input.read / input.prefix : 0
   const isNothingRead = readShare <= NOTHING_READ
+  // Tools Claude loaded through ToolSearch before this request was sent: their definitions went with it. Where Claude Code or the
+  // API says the tool definitions differed, that load is what changed them, and the advice is about loading, not connecting.
+  const loaded = input.toolsLoaded === null ? null : loadWords(input.toolsLoaded.names)
 
   // Two clocks, never mixed. Since the conversation's own request before this one: Claude Code's causes count from there.
   // Since the cache was last used, a Keep warm refresh included: the cache's lifetime runs from there, if the refresh renewed it.
@@ -434,7 +437,8 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
       // An expiry is Claude Code's inference from the time passed: confirmed only when the time really has passed, by the
       // clock that held the cache (the refresh's, where one read it in time; else the conversation's).
       const isPast = refresh !== null && refresh.isInTime ? isTouchPast : isMainPast
-      add({ id: `native:${cause}`, level: isExpiry && !isPast ? 'suspected' : 'confirmed', text: capital(nativeWords(cause)), source: 'Claude Code' }, NATIVE_ADVICE[cause])
+      const isLoad = cause === 'tools_changed' && loaded !== null
+      add({ id: `native:${cause}`, level: isExpiry && !isPast ? 'suspected' : 'confirmed', text: `${capital(nativeWords(cause))}${isLoad ? `: ${loaded} just before it` : ''}`, source: 'Claude Code' }, isLoad ? 'tool-load' : NATIVE_ADVICE[cause])
     }
   }
 
@@ -450,7 +454,11 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
           (diagnosis.type === 'model_changed' && !cmp.changes.some(c => c.id === 'model')) ||
           ((diagnosis.type === 'system_changed' || diagnosis.type === 'tools_changed') && !cmp.changes.some(c => c.id === 'shape')))
       const missed = diagnosis.missed === null ? '' : ` (about ${tokensWords(diagnosis.missed)} tokens would have been read)`
-      add({ id: `api:${diagnosis.type}`, level: isContradicted ? 'suspected' : 'confirmed', text: `${API_WORDS[diagnosis.type]}${missed}`, source: 'the API' }, API_ADVICE[diagnosis.type])
+      const isLoad = diagnosis.type === 'tools_changed' && loaded !== null
+      add(
+        { id: `api:${diagnosis.type}`, level: isContradicted ? 'suspected' : 'confirmed', text: `${API_WORDS[diagnosis.type]}${missed}${isLoad ? `: ${loaded} just before it` : ''}`, source: 'the API' },
+        isLoad ? 'tool-load' : API_ADVICE[diagnosis.type],
+      )
       if (isContradicted) unknown.push('The API says this part of the request differed from the one before; Claude Code’s record of the two says it was sent as before')
     } else if (diagnosis.type === 'previous_message_not_found') {
       unknown.push('The API’s own diagnosis: it no longer held a record of the conversation’s request before this one, which, Anthropic says, does not mean this request changed')
@@ -461,8 +469,8 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
   if (cmp !== null) {
     sources.push('Claude Code’s record of the two requests')
     for (const c of cmp.changes) {
-      // Tools loaded through ToolSearch change the tool definitions too, and that alone seldom costs the cache (in
-      // this machine's history, 1 load in 70): named below for what it is.
+      // Tools loaded through ToolSearch change the tool definitions too: the load is named for what it is, above where Claude
+      // Code or the API says the definitions differed, below where nothing confirms a cause.
       if (c.id === 'shape' && input.toolsLoaded !== null) continue
       const isConfirmed = CONFIRMS.has(c.id) || (c.id === 'shape' && isNothingRead)
       add({ id: c.id, level: isConfirmed ? 'confirmed' : 'suspected', text: `Changed with this request: ${c.text}`, source: 'the request record' }, c.id)
@@ -504,14 +512,13 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
     )
   }
 
-  // Tools Claude loaded just before: seldom a cause, so what earlier loads of the same tools did here is said with it.
-  if (input.toolsLoaded !== null && !causes.some(c => c.level === 'confirmed')) {
+  // Tools Claude loaded just before, where nothing confirms a cause: what earlier loads of the same tools did here is said with it.
+  if (input.toolsLoaded !== null && loaded !== null && !causes.some(c => c.level === 'confirmed')) {
     const { names, before } = input.toolsLoaded
-    const what = names.length === 1 ? `Claude loaded the tool ${names[0]}` : `Claude loaded ${names.length} tools (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''})`
     const record = before === null || before.loads === 0 ? '' : `; loading ${names.length === 1 ? 'it' : 'one of them'} rebuilt the cache ${before.rebuilt} of ${before.loads} times before on this machine`
     const isUsual = before !== null && before.loads >= 3 && before.rebuilt === 0
-    if (isUsual) ruledOut.push(`${what} just before: ${before.loads} earlier loads kept the cache`)
-    else add({ id: 'tool-load', level: 'suspected', text: `${what} just before this request${record}`, source: 'Project Sentinel' }, 'tool-load')
+    if (isUsual) ruledOut.push(`${capital(loaded)} just before: ${before.loads} earlier loads kept the cache`)
+    else add({ id: 'tool-load', level: 'suspected', text: `${capital(loaded)} just before this request${record}`, source: 'Project Sentinel' }, 'tool-load')
   }
 
   // A request sent twice, and what happened just before: only for a rebuild nothing above confirmed.
@@ -567,6 +574,9 @@ export function judgeRebuild(input: RebuildInput): RebuildVerdict {
 }
 
 const capital = (s: string): string => (s === '' ? s : s.charAt(0).toUpperCase() + s.slice(1))
+
+/** "Claude loaded 12 tools (a, b, c, …)", as the incident's timeline says it too (app/historian.ts toolsLoaded). */
+const loadWords = (names: readonly string[]): string => (names.length === 1 ? `Claude loaded the tool ${names[0]}` : `Claude loaded ${names.length} tools (${names.slice(0, 3).join(', ')}${names.length > 3 ? ', …' : ''})`)
 const listWords = (list: readonly string[]): string => (list.length <= 1 ? (list[0] ?? '') : `${list.slice(0, -1).join(', ')} and ${list.at(-1)}`)
 
 /** The verdict in lines, for `/cr cache` and the debug log. */

@@ -217,7 +217,8 @@ export class CacheGuardian {
     if (this.steps.size > 50) this.steps.delete(this.steps.keys().next().value as string)
   }
 
-  stepAnswered(key: string, usage: { input_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number; model: string }): void {
+  /** A request of the conversation answered: weighed against the one before. Resolves to when it was sent, if that was seen. */
+  stepAnswered(key: string, usage: { input_tokens: number; cache_read_input_tokens: number; cache_creation_input_tokens: number; model: string }): number | null {
     const start = this.steps.get(key)
     this.steps.delete(key)
     const effort = start?.effort ?? null
@@ -230,6 +231,7 @@ export class CacheGuardian {
       effort,
       fingerprint: { model: usage.model, effort, tools: this.tools === null ? null : fingerprint(this.tools), policy: this.sentPolicy, style: this.style === undefined ? null : (this.style ?? 'default') },
     })
+    return start?.at ?? null
   }
 
   /**
@@ -595,9 +597,10 @@ export class CacheGuardian {
   }
 
   /**
-   * The cache for the status bar. It shows while it can matter: when the person is away and the
-   * cache is worth keeping (its time left, or that it lapsed), or just after a costly rebuild;
-   * while Claude works, its requests keep the cache warm and the reading would only be noise.
+   * The cache for the status bar: whether it is warm, and for how long. It shows while it can matter: when the person is away
+   * and the cache is worth keeping (its time left, or that it lapsed); while Claude works, its requests keep the cache warm and
+   * the reading would only be noise. A costly rebuild is no state of the cache: it is said in the bar's top line (its incident,
+   * or `recentMiss` until there is one) and in the reading's card, never in place of warm or cold.
    */
   hud(now: number, isTurnRunning = false): HudModel['cache'] {
     const s = this.state
@@ -614,7 +617,7 @@ export class CacheGuardian {
     // Near the expiry with no refresh coming before it: amber, worth a look.
     const isRefreshing = this.plan.at !== null && expiresAt !== null && this.plan.at < expiresAt
     const isNear = leftMs !== null && ttl !== null && leftMs <= Cache.leadMs(ttl) && !isRefreshing
-    const text = recent !== null ? `rebuilt ${shortCount(recent.recached)}` : warmth === 'warm' ? (leftMs === null ? 'warm' : leftWords(leftMs)) : warmth === 'cold' ? 'cold' : 'lapsed?'
+    const text = warmth === 'warm' ? (leftMs === null ? 'warm' : leftWords(leftMs)) : warmth === 'cold' ? 'cold' : 'lapsed?'
     return {
       warmth,
       ttl: s.ttl?.value ?? null,
@@ -622,12 +625,12 @@ export class CacheGuardian {
       leftMs,
       fraction,
       text,
-      tone: recent !== null || isNear ? 'warn' : warmth === 'warm' ? 'normal' : 'muted',
+      tone: isNear ? 'warn' : warmth === 'warm' ? 'normal' : 'muted',
       cachedTokens: s.lastPrefix,
       keepWarm: (this.ctx.settings().cache.keepWarm || this.ctx.hold() !== null) && s.keepWarm.verified !== 'no',
       nextRefreshAt: this.plan.at,
       recentMiss: recent === null ? null : { label: Cache.CAUSE_LABEL[recent.cause], recached: recent.recached, severity: recent.severity, at: recent.at },
-      isShown: recent !== null || (!isTurnRunning && s.lastPrefix >= this.ctx.settings().cache.minTokens),
+      isShown: !isTurnRunning && s.lastPrefix >= this.ctx.settings().cache.minTokens,
       isInUse: isTurnRunning,
     }
   }
@@ -655,9 +658,6 @@ export class CacheGuardian {
     })
   }
 }
-
-/** A count in a few characters: 446k, 1.2M. */
-const shortCount = (n: number): string => (n >= 1_000_000 ? `${Math.round(n / 100_000) / 10}M` : n >= 1000 ? `${Math.round(n / 1000)}k` : String(n))
 
 /** "52m", "1h", "<1m": the time a warm cache has left, as the status bar says it. */
 export function leftWords(ms: number): string {

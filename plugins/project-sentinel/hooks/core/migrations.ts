@@ -91,6 +91,21 @@ function freshFirst(settings: Settings): { settings: Settings; step: MigrationSt
   }
 }
 
+/**
+ * 2.1.1: Obsidian Glass is Claude Desktop's default look, for everyone who has not chosen another. A store without the setting
+ * (before 2.1.0) already reads as Obsidian Glass. One written by 2.1.0 holds Sentinel Glass whether it was chosen or only the
+ * default then, which the store cannot tell apart; the owner's call is that it moves (2.1.0 offered the choice for a day). Any
+ * other finish was chosen, and stays. Colors only, and Desktop only: nothing Project Sentinel does changes, so it is not
+ * announced; Settings → Display → Theme brings Sentinel Glass back, and from now on a stored Sentinel Glass is a choice.
+ */
+function obsidianDefault(settings: Settings): { settings: Settings; step: MigrationStep } {
+  const hasChanged = settings.ui.desktopTheme === 'glass'
+  return {
+    settings: hasChanged ? { ...settings, ui: { ...settings.ui, desktopTheme: 'obsidian' } } : settings,
+    step: { id: 'obsidian-default', hasChanged, trace: `Desktop theme ${hasChanged ? 'was Sentinel Glass, the old default: now Obsidian Glass' : `kept (${settings.ui.desktopTheme})`}`, announce: null },
+  }
+}
+
 /** Brings settings written under an older generation forward; a current one comes back as it is, with no steps. */
 export function bringForward(settings: Settings, raw: unknown): Migration {
   const from = settings.defaults
@@ -107,5 +122,6 @@ export function bringForward(settings: Settings, raw: unknown): Migration {
     run(nativeEffort(next, raw))
     run(freshFirst(next))
   }
+  if (from < 5) run(obsidianDefault(next))
   return { settings: { ...next, defaults: DEFAULTS_GENERATION }, from, steps }
 }

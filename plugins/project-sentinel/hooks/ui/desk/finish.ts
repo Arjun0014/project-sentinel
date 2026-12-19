@@ -1,13 +1,14 @@
 /**
- * The finishes of Claude Desktop's own look (docs/DESIGN.md "Desktop: finishes"): Sentinel Glass, the look as it has always
- * been and the default, and four more a person may choose under Settings → Display. A finish is colors and light only: the
- * same tree, the same words, places, sizes and controls under each, so a finish is resolved where the colors are made
- * (ink.ts, and the element table's text and fills: `finishUi`) and nowhere else.
+ * The finishes of Claude Desktop's own look (docs/DESIGN.md "Desktop: finishes"): Obsidian Glass, the default since 2.1.1,
+ * Sentinel Glass, the look as it was to 2.1.0, and three more a person may choose under Settings → Display. A finish is colors
+ * and light only: the same tree, the same words, places, sizes and controls under each, so a finish is resolved where the
+ * colors are made (ink.ts, and the element table's text and fills: `finishUi`) and nowhere else.
  *
  * Sentinel Glass works its colors out from the text's own (`oklch(from currentColor …)`), so it follows the session's
  * theme. The others are fixed palettes, read from the owner's two studies (December 2026): each sets its text too, so it
  * reads the same under a light and a dark theme. Values the studies blur (`backdrop-filter`) are drawn as see-through fills,
- * soft gradients and edges instead: an image cannot blur what lies under it.
+ * soft gradients and edges instead: an image cannot blur what lies under it. One thing under them still follows the session's
+ * theme: the ground of the app's own pickers and fields (`field`), whose words are the app's.
  *
  * Pure: which finish is in force is set by the drawing that begins (`setFinish`), and every drawing made under it is kept
  * apart from the others' (`ink.ts` once).
@@ -17,17 +18,20 @@ import type { Hue } from './ink'
 
 export type FinishId = 'glass' | 'obsidian' | 'frosted' | 'graphite' | 'darkFrost'
 
+/** The finish of an install that has not chosen one. */
+export const DEFAULT_FINISH: FinishId = 'obsidian'
+
 /** In the order they are offered: the default first. */
 export const FINISHES: readonly { id: FinishId; label: string; note: string }[] = [
-  { id: 'glass', label: 'Sentinel Glass', note: 'Vibrant glass in each section’s hue, after your theme' },
   { id: 'obsidian', label: 'Obsidian Glass', note: 'Smoked black glass, copper light' },
+  { id: 'glass', label: 'Sentinel Glass', note: 'Vibrant glass in each section’s hue, after your theme' },
   { id: 'frosted', label: 'Frosted Glass', note: 'Light pearl glass, cyan and lilac' },
   { id: 'graphite', label: 'Graphite', note: 'Matte charcoal, crisp edges' },
   { id: 'darkFrost', label: 'Dark Frosted Glass', note: 'Clear navy glass, teal and violet light' },
 ]
 
 /** A stored value as a finish: anything else, or nothing, is the default. */
-export const finishOf = (v: unknown): FinishId => FINISHES.find(f => f.id === v)?.id ?? 'glass'
+export const finishOf = (v: unknown): FinishId => FINISHES.find(f => f.id === v)?.id ?? DEFAULT_FINISH
 
 /** A soft light on the ground: where (in shares of the place), how wide and tall, its color. */
 export type Glow = { x: number; y: number; rx: number; ry: number; color: string }
@@ -78,6 +82,13 @@ export type Palette = {
   tip: { ground: string; rim: string }
   /** The status bar's ground: a gradient, and a light at its left. */
   bar: { from: string; to: string; glow: string }
+  /**
+   * The ground of the app's own pickers and fields. The app draws those in its own theme whatever the finish, with words of its
+   * own and a faint fill that lets the ground through, so their ground is worked out from the app's words (`currentColor`):
+   * dark under its light words (`night`), light under its dark ones (`day`), each an OKLCH lightness and an opacity, in the
+   * finish's hue and chroma. Under the theme the finish was made for, it is the finish's own sunken glass.
+   */
+  field: { h: number; c: number; night: [number, number]; day: [number, number] }
 }
 
 const OBSIDIAN: Palette = {
@@ -111,6 +122,7 @@ const OBSIDIAN: Palette = {
   chip: { from: '#ff976626', to: '#ff97661a', rim: '#ffffff20' },
   tip: { ground: '#1c1d21', rim: '#ffffff2a' },
   bar: { from: '#202126', to: '#2b2827', glow: '#304052' },
+  field: { h: 40, c: 0.008, night: [0.185, 0.9], day: [0.955, 0.96] },
 }
 
 const FROSTED: Palette = {
@@ -148,6 +160,7 @@ const FROSTED: Palette = {
   tip: { ground: '#f7f9ff', rim: '#2b456333' },
   // Opaque: the app sets the bar on a gray card of its own, dark under its dark theme, which would show through.
   bar: { from: '#d6f0f9', to: '#cad6fb', glow: '#ffffff99' },
+  field: { h: 275, c: 0.05, night: [0.31, 0.94], day: [1, 0.66] },
 }
 
 const GRAPHITE: Palette = {
@@ -174,6 +187,7 @@ const GRAPHITE: Palette = {
   chip: { from: '#35373b', to: '#35373b', rim: '#393b3e' },
   tip: { ground: '#2a2b2e', rim: '#45474b' },
   bar: { from: '#252629', to: '#252629', glow: '#25262900' },
+  field: { h: 260, c: 0.004, night: [0.2, 1], day: [0.96, 1] },
 }
 
 /** Dark Frosted Glass at the study's own default: transparency 62, reflections 86 (a veil of 38%, an edge light of 86%). */
@@ -217,10 +231,12 @@ const DARK_FROST: Palette = {
   chip: { from: '#abedff33', to: '#80b6ff14', rim: '#ceeaff40' },
   tip: { ground: '#0e1a2f', rim: '#ceeaff40' },
   bar: { from: '#16263a', to: '#3d4378', glow: '#246575' },
+  field: { h: 252, c: 0.045, night: [0.2, 0.78], day: [0.955, 0.95] },
 }
 
 export const PALETTES: Record<Exclude<FinishId, 'glass'>, Palette> = { obsidian: OBSIDIAN, frosted: FROSTED, graphite: GRAPHITE, darkFrost: DARK_FROST }
 
+/** Before any drawing sets one: Sentinel Glass, the drawings every surface but Desktop's own look makes. */
 let current: FinishId = 'glass'
 
 /** The finish the drawing that begins is made in: set by the surface's own drawing (register.tsx kitOf), before anything is drawn. */

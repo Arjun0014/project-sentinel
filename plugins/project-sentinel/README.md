@@ -17,8 +17,8 @@ for secrets and risky actions on your machine, the **Agents** section
 and a band above the status bar show the subagents running and what each is doing, and **Kit** is
 an optional pixel companion that shows what Claude is doing. It works in the terminal and in Claude
 Desktop's Code tab, needs Claude Code 2.1.289 or newer, and was called Control Room before 1.4.0.
-On Desktop, Settings → Display → *Theme* draws the panel and the status bar in Sentinel Glass (the
-default) or in Obsidian Glass, Frosted Glass, Graphite or Dark Frosted Glass.
+On Desktop, Settings → Display → *Theme* draws the panel and the status bar in Obsidian Glass (the
+default since 2.1.1) or in Sentinel Glass, Frosted Glass, Graphite or Dark Frosted Glass.
 An install from before 1.7.0 keeps its own settings. In an existing install, an untouched built-in
 Ask/Deny set moves to Claude Code's own permissions once (that set is now the Guarded profile).
 Project Sentinel never switches the main conversation's model; the Agent Model Policy (off by

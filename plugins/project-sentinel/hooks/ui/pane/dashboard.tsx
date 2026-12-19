@@ -189,11 +189,12 @@ const readingTone = (t: Tone): Tone => (t === 'warn' || t === 'bad' ? t : 'norma
 
 export type Reading = { value: string; tone: Tone; sub: string }
 
+/** The cache's vital sign: what it is, warm or lapsed, as the status bar says it; a rebuild of the last minutes is said under it. */
 export function cacheReading(cache: GlanceModel['cache']): Reading {
   return {
-    value: cache === null || cache.warmth === 'none' ? G.none : cache.recentMiss !== null ? 'Rebuilt' : cache.warmth === 'warm' ? 'Warm' : cache.warmth === 'cold' ? 'Lapsed' : 'Unknown',
-    tone: cache?.recentMiss != null ? 'warn' : 'normal',
-    sub: cache === null || cache.warmth === 'none' ? 'nothing cached yet' : cache.recentMiss !== null ? `${fmt.tokens(cache.recentMiss.recached)} written again` : `${fmt.tokens(cache.cachedTokens)}${cache.warmth === 'warm' && cache.leftMs !== null && !cache.isInUse ? ` · ${fmt.countdown(cache.leftMs)} left` : ''}`,
+    value: cache === null || cache.warmth === 'none' ? G.none : cache.warmth === 'warm' ? 'Warm' : cache.warmth === 'cold' ? 'Lapsed' : 'Unknown',
+    tone: 'normal',
+    sub: cache === null || cache.warmth === 'none' ? 'nothing cached yet' : cache.recentMiss !== null ? `${fmt.tokens(cache.recentMiss.recached)} written again just now` : `${fmt.tokens(cache.cachedTokens)}${cache.warmth === 'warm' && cache.leftMs !== null && !cache.isInUse ? ` · ${fmt.countdown(cache.leftMs)} left` : ''}`,
   }
 }
 

@@ -25,7 +25,7 @@ import type { Host } from './host'
 import { type Kit, placementOf, uiOf } from './ui/kit'
 import { CardNumbers, glassHud } from './ui/desk/bar'
 import { finishUi } from './ui/desk/elements'
-import { PALETTES, finishOf, setFinish } from './ui/desk/finish'
+import { DEFAULT_FINISH, PALETTES, finishOf, setFinish } from './ui/desk/finish'
 import { isGlass } from './ui/desk/parts'
 import { hudView } from './ui/hud'
 import { viewOf } from './ui/nav'
@@ -278,12 +278,13 @@ export const register: Register = on => {
   const actions = actionsOf(rt)
   /**
    * The surface's element table and what it is drawn with. `finish`: Claude Desktop's (ui/desk/finish.ts), set here, where every
-   * drawing begins, so all of the drawing is made in it; only Desktop's own look takes one, every other drawing Sentinel Glass's.
+   * drawing begins, so all of the drawing is made in it; only Desktop's own look takes one (the status bar and the panel, which
+   * pass the setting), every other drawing Sentinel Glass's, the transcript's rows (Focus) included.
    */
-  const kitOf = (table: Parameters<typeof uiOf>[0], columns: number, surface: RenderSurface, placement?: Kit['placement'], finish: DesktopTheme = 'glass'): Kit => {
+  const kitOf = (table: Parameters<typeof uiOf>[0], columns: number, surface: RenderSurface, placement?: Kit['placement'], finish?: DesktopTheme): Kit => {
     const caps = Views.capsOf(rt.engineVersion)
     const ui = uiOf(table, surface)
-    const isOwnLook = surface === 'desktop' && caps.card === true && ui.Svg !== undefined
+    const isOwnLook = surface === 'desktop' && caps.card === true && ui.Svg !== undefined && finish !== undefined
     const id = isOwnLook ? finishOf(finish) : 'glass'
     setFinish(id)
     return {
@@ -690,7 +691,7 @@ export const register: Register = on => {
           <ui.Client key="kit" module="./kit.client.tsx" props={kitProps} flexGrow={1} />
         )
     }
-    const kit = kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, undefined, hud.finish)
+    const kit = kitOf($.ui.resolve(e), e.props.bodyColumns, e.surface, undefined, hud.finish ?? DEFAULT_FINISH)
     const own = isGlass(kit)
       ? barCards.apart(kit, glassHud(kit, hud, stage, e.props.maxRows), JSON.stringify([hud, e.props.bodyColumns, e.props.maxRows]))
       : hudView(kit, hud, stage, e.props.maxRows)

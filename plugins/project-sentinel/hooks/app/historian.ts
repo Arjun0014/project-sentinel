@@ -51,6 +51,11 @@ export type AnsweredRequest = {
   expected: number
   /** The context's first request, whose cache had to be written to begin with. */
   isInit: boolean
+  /**
+   * When the request was sent (its step began); null when not seen. What was loaded before then went with it; a load after it
+   * waits for the next one, for Claude Code may answer a request after a tool it asked for has run.
+   */
+  startedAt: number | null
 }
 
 export class Historian {
@@ -76,8 +81,8 @@ export class Historian {
   private ended = new Map<string, LiveContext>()
   private seen = new Set<string>()
   private endedTasks = new Set<string>()
-  /** Tools loaded through ToolSearch since the conversation's last request. */
-  private loaded: string[] = []
+  /** Tools loaded through ToolSearch and not yet sent with a request: each with when it was loaded. */
+  private loaded: { name: string; at: number }[] = []
   private timer: Timer | null = null
   private writing: Promise<void> = Promise.resolve()
   private batches = 0
@@ -114,6 +119,8 @@ export class Historian {
     this.record = History.unpackProject(record)
     this.incidents = Incidents.incidentsOf(incidents)
     this.loads = History.toolLoadsOf(loads)
+    // The record kept to 2.1.0 counted loads against the wrong request: never read, and gone once.
+    void host.storeDelete(STORE_ENTRIES.formerToolLoads).catch(() => undefined)
     this.isLoaded = true
     this.opened()
     this.changed()
@@ -206,10 +213,19 @@ export class Historian {
     this.learnLoads(r)
   }
 
+  /**
+   * The tools that went with a request sent at `at`: those loaded before it was sent. Claude Code may answer a request after a
+   * tool it asked for has run (ToolSearch answers at once), so a load is the next request's, never the one being answered.
+   */
+  private carried(at: number | null): string[] {
+    const sent = at === null ? this.loaded : this.loaded.filter(l => l.at <= at)
+    return [...new Set(sent.map(l => l.name))]
+  }
+
   /** What loading each tool did to the cache: told only by a request over a prompt large enough to see it. */
   private learnLoads(r: AnsweredRequest): void {
-    const names = this.loaded
-    this.loaded = []
+    const names = this.carried(r.startedAt)
+    this.loaded = r.startedAt === null ? [] : this.loaded.filter(l => l.at > r.startedAt!)
     if (names.length === 0 || r.expected < History.LOAD_LEARN_TOKENS) return
     const rebuilt = isRebuild(r.expected, r.read) && r.expected - r.read >= LIMITS.incidentTokens ? 1 : 0
     const learned = Object.fromEntries(names.map(n => [n, { loads: 1, rebuilt, at: this.rt.clock() }]))
@@ -222,7 +238,8 @@ export class Historian {
   toolsLoaded(names: readonly string[]): void {
     const own = names.filter(n => n !== '' && n.length <= 120)
     if (own.length === 0) return
-    this.loaded = [...new Set([...this.loaded, ...own])]
+    const at = this.rt.clock()
+    this.loaded = [...this.loaded.filter(l => !own.includes(l.name)), ...own.map(name => ({ name, at }))].slice(-200)
     this.mark(own.length === 1 ? `Claude loaded the tool ${own[0]}` : `Claude loaded ${own.length} tools (${own.slice(0, 3).join(', ')}${own.length > 3 ? ', …' : ''})`)
   }
 
@@ -303,7 +320,8 @@ export class Historian {
       tally(miss.cause)
       return
     }
-    const names = [...this.loaded]
+    // The tools sent with the rebuilt request: loaded before it went (`miss.at`), whenever the request before it was answered.
+    const names = this.carried(miss.at)
     const tools = names.length === 0 ? null : { names, before: History.worstLoad(this.loads, names) }
     const where = this.where()
     const answeredAt = this.rt.clock()

@@ -3,6 +3,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import { Runtime } from '../hooks/app/runtime'
 import * as Views from '../hooks/app/views'
 import { classicSettings, defaultSettings } from '../hooks/core/settings'
+import { cacheReading } from '../hooks/ui/pane/dashboard'
 import type { Settings } from '../hooks/core/settings'
 import { fakeHost, flush } from './fixtures/fake-host'
 
@@ -312,6 +313,30 @@ describe('Cache Guardian', () => {
     expect(rt.cache.state.misses[0]).toMatchObject({ cause: 'compact', kind: 'lifecycle' })
     expect(kept.toasts.length).toBe(toasts)
     expect(Views.hudOf(rt).cache?.recentMiss).toBeNull()
+  })
+
+  test('the status bar’s cache says warm or cold, never a rebuild: a costly one is a chip of the top line for five minutes, then gone', async () => {
+    const f = await started(() => undefined, ONE_HOUR)
+    const { rt } = f
+    await turn(f, rt, [{ prompt: 300_000, read: 0 }])
+    // Nothing anyone changed: the whole cache written again.
+    await turn(f, rt, [{ prompt: 301_000, read: 0 }])
+    const hud = Views.hudOf(rt)
+    expect(hud.cache?.recentMiss).toMatchObject({ recached: 300_000 })
+    expect(hud.cache).toMatchObject({ warmth: 'warm', tone: 'normal', text: '1h', isShown: true })
+    expect(hud.cache?.text).not.toContain('rebuilt')
+    // The Dashboard's vital sign says the same: what the cache is, the rebuild under it.
+    expect(cacheReading(hud.cache)).toMatchObject({ value: 'Warm', tone: 'normal', sub: '300k written again just now' })
+    const chip = (h: typeof hud) => h.chips.find(c => c.key === 'rebuild' || c.key === 'incident')
+    expect(chip(hud)?.text).toMatch(/^(Cache rebuilt 300k|300k-token cache rebuild)$/)
+    // Its incident, once the evidence is read, says it instead: one chip for one rebuild.
+    await f.advance(2000)
+    expect(Views.hudOf(rt).chips.filter(c => c.key === 'rebuild' || c.key === 'incident')).toHaveLength(1)
+    await f.advance(6 * MIN)
+    const later = Views.hudOf(rt)
+    expect(later.cache?.recentMiss).toBeNull()
+    expect(later.chips.some(c => c.key === 'rebuild')).toBe(false)
+    expect(later.cache).toMatchObject({ warmth: 'warm', text: '54m' })
   })
 
   test('the main conversation is never routed: every request keeps the model Claude Code chose, whatever the prompt or the stored settings', async () => {

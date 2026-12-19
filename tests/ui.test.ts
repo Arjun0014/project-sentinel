@@ -834,13 +834,30 @@ describe('ui', () => {
     expect(saved(w).cache).toMatchObject({ keepWarm: true, maxIdleMinutes: 180 })
     expect(textOf(await ui.drawn())).toContain('Next refresh at')
     await ui.unmount()
-    // The status bar names the costly rebuild for a few minutes, in place of the time left.
+    // The status bar names the costly rebuild in its top line for a few minutes (no incident is open for it: its cause was
+    // explained); the cache's own reading stays what the cache is, warm and its time left.
     const band = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'AbovePrompt', props: bandProps(160) })
-    expect(textOf(await band.drawn())).toContain('CACHE ● rebuilt 300k')
+    const bandText = textOf(await band.drawn())
+    // A chip's words are its button's label there; its mark beside it.
+    expect((await band.find({ type: 'Button', key: 'chip-rebuild' }))?.props.label).toBe('Cache rebuilt 300k')
+    expect(bandText).toMatch(/CACHE ● \d+[hm]/)
+    expect(bandText).not.toMatch(/CACHE ● rebuilt/)
+    // Pressed, the chip opens the cache's own page.
+    const elsewhere = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
+    await go(elsewhere, w, 'dashboard')
+    await elsewhere.unmount()
+    await band.press({ key: 'chip-rebuild' })
+    await w.clock.advance(300)
+    const opened = await $.ui.mount({ plugin: 'project-sentinel', surface: 'terminal', component: 'Pane', requestId: 'control-room', props: paneProps(66) })
+    expect(textOf(await opened.drawn())).toContain('CACHE HEALTH')
+    await opened.unmount()
     await band.unmount()
     const desktop = await $.ui.mount({ plugin: 'project-sentinel', surface: 'desktop', component: 'AbovePrompt', props: bandProps(120) })
     expect((await desktop.find({ type: 'Svg' }))?.props.alt).toBeDefined()
-    expect(textOf(await desktop.drawn())).toContain('rebuilt 300k')
+    const desktopText = textOf(await desktop.drawn())
+    expect((await desktop.find({ type: 'Button', key: 'chip-rebuild' }))?.props.label).toBe('Cache rebuilt 300k')
+    expect(desktopText).not.toContain('Rebuilt')
+    expect(desktopText).toMatch(/Cache\d+[hm]( left)?/)
   })
 
   test('the status bar: what is happening and the run cost on top, then Context, Work and Cache, each its own shape', { timeoutMs: 30_000 }, async ($, on) => {

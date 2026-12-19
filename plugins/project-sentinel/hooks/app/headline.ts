@@ -201,7 +201,9 @@ export function runNowOf(rt: Runtime, now: number): { state: HudHeadline['state'
  * the guard, the machine, the budget, a watcher, queued work due, agents, the level. The
  * chips that name a place open it; each shows only while it matters.
  */
-export function chipsOf(hud: Pick<HudModel, 'failing' | 'attention' | 'guard' | 'load' | 'agents' | 'quest'> & { ops?: HudOps | null; incidents?: HudModel['incidents']; isWorking?: boolean }): HudChip[] {
+export function chipsOf(
+  hud: Pick<HudModel, 'failing' | 'attention' | 'guard' | 'load' | 'agents' | 'quest'> & { ops?: HudOps | null; incidents?: HudModel['incidents']; rebuild?: Pick<NonNullable<NonNullable<HudModel['cache']>['recentMiss']>, 'recached' | 'at'> | null; isWorking?: boolean },
+): HudChip[] {
   const chips: HudChip[] = []
   const ops = hud.ops ?? null
   if (hud.failing.length > 0) chips.push({ key: 'failing', text: `${hud.failing.join(', ')} failing`, tone: 'bad', opens: 'activity' })
@@ -209,6 +211,10 @@ export function chipsOf(hud: Pick<HudModel, 'failing' | 'attention' | 'guard' | 
   // An incident nobody has seen to yet stays across contexts, until it is.
   const incident = hud.incidents?.latest ?? null
   if (incident !== null) chips.push({ key: 'incident', text: incident.title, tone: incident.severity === 'critical' ? 'bad' : 'warn', opens: 'incident', ref: incident.id })
+  // A costly rebuild of a few minutes ago, said here and not as the cache's state: until its incident says it (the same moment), or
+  // where none does (one explained and noted). The cache's own reading stays warm or cold.
+  const rebuild = hud.rebuild ?? null
+  if (rebuild !== null && incident?.at !== rebuild.at) chips.push({ key: 'rebuild', text: `Cache rebuilt ${fmt.tokens(rebuild.recached)}`, tone: 'warn', opens: 'cache' })
   // Decisions to review: the headline says it when one blocks the run.
   if (ops !== null && ops.review > 0 && (ops.blocking === 0 || hud.isWorking === true)) chips.push({ key: 'review', text: `Review ${ops.review}`, tone: 'warn', opens: 'ops' })
   if (hud.guard.isOn && hud.guard.continued > 0) chips.push({ key: 'guard', text: `Kept going ×${hud.guard.continued}`, tone: 'warn' })

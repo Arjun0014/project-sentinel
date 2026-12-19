@@ -5,7 +5,8 @@ This page records the decisions behind the UI, so later changes keep it that way
 
 **There are two presentation systems over the same models** (the owner's decision of 16 December 2026). The *terminal's* is compact,
 calm and drawn in characters; everything on this page is about it unless a paragraph says otherwise. *Claude Desktop's* is its own:
-vibrant, layered glass with section colors and drawn figures ([Desktop: Sentinel Glass](#desktop-sentinel-glass)). They share every model,
+vibrant, layered glass with section colors and drawn figures ([Desktop: Sentinel Glass](#desktop-sentinel-glass)), drawn in one of five
+finishes, Obsidian Glass by default ([Desktop: finishes](#desktop-finishes)). They share every model,
 action, word helper and control key, never their drawing: a change of looks on one side does not touch the other.
 
 ## Principles
@@ -156,8 +157,9 @@ holds no control, for a click may not reach it. Claude Desktop 19.9903 does not 
 
 ### Desktop: finishes
 
-Since 2.1, Settings → Display → *Theme* (`ui.desktopTheme`) sets the finish Desktop's own look is drawn in. **Sentinel Glass**, all
-of the above, is the default. The four others follow the owner's studies of December 2026: **Obsidian Glass** (smoked black glass,
+Since 2.1, Settings → Display → *Theme* (`ui.desktopTheme`) sets the finish Desktop's own look is drawn in. **Obsidian Glass** is the
+default since 2.1.1 (the owner's call); **Sentinel Glass**, all of the above, was the default to 2.1.0 and is offered second. The four
+besides it follow the owner's studies of December 2026: **Obsidian Glass** (smoked black glass,
 copper light, a coral action), **Frosted Glass** (light pearl glass on a cyan and lilac ground, dark ink, an indigo action),
 **Graphite** (matte charcoal, crisp hairlines, neutral controls, a coral action) and **Dark Frosted Glass** (clear navy glass, teal and
 violet light, edge highlights, an ice-blue action), at the study's default of transparency 62 and reflections 86.
@@ -180,17 +182,24 @@ violet light, edge highlights, an ice-blue action), at the study's default of tr
   trace of it on the glass). What is on or under way, violet in Sentinel Glass, is the studies' blue.
 - *Approximations.* The studies blur what lies under the glass (`backdrop-filter`); an image cannot, so the glass is a see-through
   fill over the finish's own drawn ground, with SVG gradients, alpha, a brighter top rim and, in Dark Frosted Glass, a directional
-  edge light. The app's native controls (a picker, a text field, the focus ring) and Code blocks keep the app's own look.
-- *Native controls stay readable.* The app draws a picker or a field in its own theme whatever the finish, so under its light theme
-  a dark finish would put dark words on dark glass. Under the four finishes each stands on a plain fill of the app's own surface
-  (`userMessageBackground`, which the app resolves in its theme), placed as the app places the control (`groundOf`): no border, so
-  nothing moves; its corners are square. The one thing a finish adds to the tree; the tests compare pages without it. In the same
-  way the status bar's reading cards, which the app lifts onto a ground of its own in its theme, keep the app's own text colors
-  (`hostUi`).
+  edge light. The app's native controls (a picker, a text field, the focus ring) and Code blocks keep the app's own look; the
+  pane's own edges around the page and its scroll bar are the app's.
+- *Native controls stay readable, in the finish's glass.* The app draws a picker or a field in its own theme whatever the finish,
+  its words in its own color and its face a faint tint that lets what is under it through, and it takes no color from a plugin;
+  so under its light theme a dark finish would put dark words on dark glass. Under the four finishes each stands on a ground of its
+  own (`groundOf`, `ink.ts controlGround`): a drawing rounded as the control is (8 pixels), with a hairline, in the finish's hue
+  (`Palette.field`), and the one drawing of those finishes that works its colors out from the app's words (`currentColor`), as
+  Sentinel Glass does: dark under light words, light under dark ones. Under the theme a finish was made for it is the finish's own
+  sunken glass (smoked for Obsidian Glass, navy for Dark Frosted Glass, white for Frosted Glass); under the other, a near solid
+  field the words read on (4.5:1 and more, tested). Placed as the app places the control, with no border, so nothing moves: the one
+  thing a finish adds to the tree; the tests compare pages without it. To 2.1.0 it was a flat square of the app's own surface,
+  which showed as a gray box on the glass. In the same way the status bar's reading cards, which the app lifts onto a ground of
+  its own in its theme, keep the app's own text colors (`hostUi`).
 - *Outside every profile and request.* Like the rest of Display it is no part of a profile, adds nothing to the system prompt, sends
   no note to Claude and leaves the cache alone. A change redraws at once and is kept with the other settings. An absent or unknown
-  value is Sentinel Glass. Only Desktop's own look offers it: the terminal, VS Code, the phones and an older engine's Desktop keep
-  theirs.
+  value is Obsidian Glass; settings saved by 2.1.0 holding Sentinel Glass, then the default whether chosen or not, move to it once
+  (`core/migrations.ts`), unannounced, for it changes colors only. Only Desktop's own look offers it: the terminal, VS Code, the
+  phones, an older engine's Desktop and the transcript's rows (Focus) keep theirs.
 - *Four Desktop labels* changed with it: Runtime's *Activity log* (was *What happened*), Security's *Priority findings* (*The
   gravest*) and *Detection rules* (*What happens when it finds one*), and a security kind's *Notify* (*Tell me*). The terminal, the
   commands and every stored value keep their words.
@@ -322,8 +331,8 @@ A mission HUD: one line says what is happening, the line under it carries the ru
 In the terminal (150 columns):
 
 ```
-◎ Linting · step 3 of 4                                                ▲ RAM 83%    ◆ Control Room
-  WORK ●━●━◎─○ 2/4    CONTEXT ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇█▇▇▇▇▇ 47% · hands off 80%    CACHE ● rebuilt 446k      5H ▂▂▂▂▂▂ 63% · 2h14m
+◎ Linting · step 3 of 4                               ▲ Cache rebuilt 446k    ▲ RAM 83%    ◆ Control Room
+  WORK ●━●━◎─○ 2/4    CONTEXT ▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇▇█▇▇▇▇▇ 47% · hands off 80%    5H ▂▂▂▂▂▂ 63% · 2h14m
 ```
 
 On Desktop:
@@ -363,8 +372,9 @@ progress.
 **On the right, only what needs a look**, as chips, the most pressing first: a failing check by
 name (`✗ Lint failing`, red; not counted again as an issue), calls that need a look
 (`▲ 2 issues`), the guard keeping Claude going, a busy machine in the terminal (`▲ RAM 92%`, amber
-near a ceiling, red at it; Desktop has its Machine cell instead), running agents, the Quest log's
-level. The orchestration layer adds four, each only while it has something to say, each a control
+near a ceiling, red at it; Desktop has its Machine cell instead), a costly cache rebuild of the last
+five minutes (`▲ Cache rebuilt 446k`, opening Context → Cache, until the rebuild's own incident chip says it),
+running agents, the Quest log's level. The orchestration layer adds four, each only while it has something to say, each a control
 that opens what it is about: Operations at its own card, the agents, an incident's evidence, Runtime: its mark in its tone, then its words as the button's label (Claude
 Code 2.1.289 takes a button's label only; a button with styled text inside is refused there, and the
 whole status bar with it). `▲ Review 2` (an amber mark: decisions waiting for the person; when one
@@ -388,12 +398,14 @@ gray, read as a tag rather than a button). Desktop's glass draws it in coral, br
   own: after a handoff or a `/clear` it reads `—` until a request made in the fresh context is
   answered, never the old context's figure (1.8); after a plugin reload a figure not yet proven
   for this context is drawn with `~` (`~47%`), and Autopilot does not act on it.
-- **Cache** is a clock face emptying as the prompt cache's lifetime runs out (`◕ 42m left`),
-  shown in the terminal only while it can matter: when you are away, or for a few minutes after a
-  costly rebuild (`● rebuilt 446k`, amber). While Claude works, its requests keep the cache warm.
-  On Desktop it keeps its cell: `warm` while Claude works (with what it holds where there is room,
-  `warm · 345k`), the time left while you are away, `—` before anything is cached. While a turn
-  runs it never reads `lapsed?`: Claude Code's own requests keep it warm.
+- **Cache** is a clock face emptying as the prompt cache's lifetime runs out (`◕ 42m left`): what
+  the cache is, warm or cold, and nothing else. In the terminal it shows only while it can matter,
+  when you are away; while Claude works, its requests keep the cache warm. On Desktop it keeps its
+  cell: `warm` while Claude works (with what it holds where there is room, `warm · 345k`), the time
+  left while you are away, `—` before anything is cached. While a turn runs it never reads
+  `lapsed?`: Claude Code's own requests keep it warm. A rebuild is an event, not a state: the top
+  line's chip says it (to 2.1.0 the reading itself said `rebuilt 446k` for five minutes, in place of
+  warm or cold), and the reading's card adds a line on it.
 - **Machine** (Desktop) is CPU and memory as two slim level bars with their percentages
   (`CPU ▮ 34%  RAM ▮ 85%`), amber near a ceiling and red at it; in a narrower band the caption reads
   `CPU · RAM` and the labels go, and in a compact one the bars go too.

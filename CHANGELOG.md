@@ -8,6 +8,35 @@ match. `claude plugin tag plugins/project-sentinel` checks this when tagging a r
 
 ## [Unreleased]
 
+### Changed
+
+- **Obsidian Glass is Claude Desktop's default look.** An install that never chose a theme draws in it; Sentinel Glass, the
+  default to 2.1.0, is offered second under Settings → Display → *Theme* and kept wherever it is chosen from now on. Settings saved
+  by 2.1.0 hold Sentinel Glass whether it was chosen or only the default then, which they cannot tell apart: they move to
+  Obsidian Glass once (defaults generation 5), unannounced, for only the colors change. Any other finish stays as chosen. The
+  terminal, VS Code, older engines and the transcript's rows keep their look.
+- **The status bar's Cache reading says whether the cache is warm, and nothing else.** For five minutes after a costly rebuild it
+  used to read `rebuilt 248k` in amber in place of warm or cold. A rebuild is now a chip of the top line, `▲ Cache rebuilt 248k`,
+  which opens Context → Cache, until the rebuild's own incident chip says it; the reading's card on Desktop still names it. The
+  Dashboard's Cache tile does the same: *Warm* or *Lapsed*, with `248k written again just now` under it, not *Rebuilt*.
+
+### Fixed
+
+- **Desktop themes reach the app's own fields and pickers.** Under Obsidian Glass, Frosted Glass, Graphite and Dark Frosted Glass
+  every native control (*Find a setting*, the servers' *Auto*, the Theme picker, the queue and watcher fields, the permission
+  pickers, about thirty pages in all) stood on a flat, square-cornered patch of the app's own gray. It now stands on the finish's
+  own sunken glass, rounded as the control is and edged with a hairline, worked out from the app's text so its words keep their
+  contrast under the app's light and dark theme alike. Nothing moves: the same places and sizes, tested on every page in every
+  finish.
+- **A tool loaded through ToolSearch is counted against the request that carried it.** Claude Code may report the answer to the
+  request that asked for a tool after the tool has run (ToolSearch answers at once); the loaded tools were then counted against that
+  answer, so the next request, which sent them and wrote the cache again, found none: its incident fell back to *Connect MCP
+  servers and plugins before the work starts*, and the record of what loads do to the cache read *kept the cache* for loads that
+  had rebuilt it. Each load now belongs to the first request sent after it. Where Claude Code or the API says the tool definitions
+  differed and tools were loaded just before, the incident names the load (`The tool definitions differed …: Claude loaded 12
+  tools (…) just before it`) and says to load the tools a run needs at its start. The record kept to 2.1.0 (`cache.loads.v1`)
+  counted loads against the wrong request: it is no longer read, deleted once, and learned again (`cache.loads.v2`).
+
 ## [2.1.0] - 2026-12-19
 
 Claude Desktop's look in five finishes, Sentinel Glass still the default. The prompt cache's two clocks, the conversation's last

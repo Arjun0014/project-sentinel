@@ -52,8 +52,10 @@ const isGlass = (tree: unknown): boolean => sources(tree).some(s => s.includes('
 
 const props = (bodyColumns: number, bodyRows = 36) => ({ title: 'Control Room', isFocused: true, bodyColumns, placement: 'dock' as const, scroll: { offset: 0, bodyRows }, view: {} })
 const cmd = (args: string) => ({ command: 'cr', args, origin: { kind: 'composer' as const }, presentation: { isFullscreen: true, columns: 120 } })
+/** Sentinel Glass, chosen: since 2.1.1 the default is Obsidian Glass (tests/themes.test.ts draws every finish). */
 const settingsWith = (patch: (s: Settings) => void): Settings => {
   const s = defaultSettings()
+  s.ui.desktopTheme = 'glass'
   patch(s)
   return s
 }

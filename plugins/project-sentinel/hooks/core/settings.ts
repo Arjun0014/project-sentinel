@@ -221,10 +221,10 @@ export function defaultSystems(): SystemSettings {
 
 /**
  * The marker of the defaults settings were written under (see ControlRoomSettings.defaults): 2 for 1.7.0's,
- * 3 for 1.8.0's (native permissions), 4 for 2.0's (native effort, no compact fallback). An older store is brought
- * forward once, at its load (core/migrations.ts).
+ * 3 for 1.8.0's (native permissions), 4 for 2.0's (native effort, no compact fallback), 5 for 2.1.1's (Obsidian Glass on
+ * Claude Desktop). An older store is brought forward once, at its load (core/migrations.ts).
  */
-export const DEFAULTS_GENERATION = 4
+export const DEFAULTS_GENERATION = 5
 
 export const NOTIFY_EVENTS = ['decision', 'handoff', 'budget', 'finding', 'watcher', 'done', 'usage'] as const satisfies readonly NotifyEvent[]
 
@@ -272,7 +272,7 @@ export function defaultSettings(): Settings {
     notify: { enabled: true, events: { decision: true, handoff: true, budget: true, finding: true, watcher: true, done: false, usage: false }, quietFrom: null, quietTo: null },
     security: { enabled: false, actions: { ...DEFAULT_SECURITY_ACTIONS }, rules: [], exceptions: [] },
     extensions: { smart: 'suggest', packs: [] },
-    ui: { hud: 'band', hudSize: 'standard', toasts: true, openOnStart: false, liveLoad: true, companion: false, reducedMotion: false, desktopTheme: 'glass' },
+    ui: { hud: 'band', hudSize: 'standard', toasts: true, openOnStart: false, liveLoad: true, companion: false, reducedMotion: false, desktopTheme: 'obsidian' },
     customProfiles: [],
   }
 }
@@ -519,7 +519,7 @@ export function normalizeSettings(raw: unknown): Settings {
       liveLoad: bool(ui.liveLoad, d.ui.liveLoad),
       companion: bool(ui.companion, d.ui.companion),
       reducedMotion: bool(ui.reducedMotion, d.ui.reducedMotion),
-      // Claude Desktop's finish (ui/desk/finish.ts): an absent or unknown value is Sentinel Glass, the look as it was.
+      // Claude Desktop's finish (ui/desk/finish.ts): an absent or unknown value is the default, Obsidian Glass.
       desktopTheme: pick(ui.desktopTheme, ['glass', 'obsidian', 'frosted', 'graphite', 'darkFrost'] as const, d.ui.desktopTheme),
     },
     customProfiles: normalizeCustomProfiles(raw.customProfiles),

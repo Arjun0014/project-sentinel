@@ -4,12 +4,13 @@ import type { On } from 'claude-code'
 
 import { Runtime } from '../hooks/app/runtime'
 import * as Views from '../hooks/app/views'
+import { bringForward } from '../hooks/core/migrations'
 import { policySections, policyText } from '../hooks/core/policy'
 import { applyProfile, listProfiles } from '../hooks/core/profiles'
 import { defaultSettings, normalizeSettings, systemsOf } from '../hooks/core/settings'
 import type { Settings } from '../hooks/core/settings'
-import { HOST_SURFACE, groundOf } from '../hooks/ui/desk/elements'
-import { FINISHES, type FinishId, PALETTES, finishOf, setFinish } from '../hooks/ui/desk/finish'
+import { groundOf } from '../hooks/ui/desk/elements'
+import { DEFAULT_FINISH, FINISHES, type FinishId, PALETTES, finishOf, setFinish } from '../hooks/ui/desk/finish'
 import * as figures from '../hooks/ui/desk/figures'
 import * as draw from '../hooks/ui/desk/ink'
 import { SECTIONS } from '../hooks/ui/nav'
@@ -20,9 +21,9 @@ import { go } from './fixtures/pane'
 import { SESSION } from './fixtures/world'
 
 /**
- * Claude Desktop's finishes (2.1): one setting under Settings → Display, Sentinel Glass by default and for anything else, outside
- * every profile, never in a request; and under each finish the same page: the same words, controls, places and sizes, only
- * other colors. Sentinel Glass is drawn exactly as before.
+ * Claude Desktop's finishes (2.1): one setting under Settings → Display, Obsidian Glass by default (2.1.1) and for anything else,
+ * outside every profile, never in a request; and under each finish the same page: the same words, controls, places and sizes,
+ * only other colors. Sentinel Glass is drawn exactly as before.
  */
 
 const IDS = FINISHES.map(f => f.id)
@@ -42,16 +43,27 @@ const all = (tree: unknown, type: string): Node[] => {
 const keyOf = (n: Node): string => (typeof n.props?.key === 'string' ? n.props.key : '')
 const controls = (tree: unknown): string[] => [...all(tree, 'Button'), ...all(tree, 'Input'), ...all(tree, 'Select')].map(keyOf)
 const sources = (tree: unknown): string[] => all(tree, 'Svg').map(n => String(n.props?.source ?? ''))
-/** Each native control (a picker, a field), and whether it stands on the app's own surface. */
+/** The drawing under a native control (ink.ts controlGround): the one drawing of another finish worked out from the app's words. */
+const isControlGround = (source: string): boolean => source.includes(`rx="${draw.CONTROL_RADIUS}"`) && source.includes('from currentColor') && !source.includes('<defs>')
+/** Each native control (a picker, a field), and whether it stands on a ground of its own: its Box's ground, its drawing beside it. */
 function natives(tree: unknown): { key: string; isGrounded: boolean }[] {
   const out: { key: string; isGrounded: boolean }[] = []
-  const walk = (n: unknown, parent: Node | null): void => {
+  const walk = (n: unknown, up: Node[]): void => {
     if (!isNode(n)) return
-    if (n.type === 'Select' || n.type === 'Input') out.push({ key: keyOf(n), isGrounded: parent !== null && isGround(parent) })
-    for (const c of n.children ?? []) walk(c, n)
+    if (n.type === 'Select' || n.type === 'Input') {
+      const ground = up.at(-2)
+      out.push({ key: keyOf(n), isGrounded: ground !== undefined && isGround(ground) && keyOf(ground) === `${keyOf(n)}-ground` && sources(ground).some(isControlGround) })
+    }
+    for (const c of n.children ?? []) walk(c, [...up, n])
   }
-  walk(tree, null)
+  walk(tree, [])
   return out
+}
+/** The control a ground holds. */
+function controlIn(ground: Node): Node | undefined {
+  let found: Node | undefined
+  each(ground, n => void ((n.type === 'Select' || n.type === 'Input') && found === undefined && (found = n)))
+  return found
 }
 
 /** What a color is: a finish may change it, nothing else. */
@@ -61,10 +73,10 @@ const PAINT = new Set(['color', 'backgroundColor', 'borderColor', 'dimColor', 's
  * does to the layout), its words. Two finishes of one page must be the same here.
  */
 /** The ground another finish sets a native control on (ui/desk/elements.ts groundOf): the one thing it adds, which moves nothing. */
-const isGround = (n: unknown): n is Node => isNode(n) && n.type === 'Box' && n.props?.backgroundColor === HOST_SURFACE && keyOf(n).endsWith('-ground')
+const isGround = (n: unknown): n is Node => isNode(n) && n.type === 'Box' && keyOf(n).endsWith('-ground') && n.props?.backgroundColor === undefined
 function skeleton(n: unknown): unknown {
   // The status bar's spacers before its cards (ui/desk/bar.tsx CardNumbers) come and go with any change of the drawing.
-  if (Array.isArray(n)) return n.filter(c => !(isNode(c) && /^blank-\d+$/.test(keyOf(c)))).map(c => (isGround(c) ? skeleton(c.children?.[0]) : skeleton(c)))
+  if (Array.isArray(n)) return n.filter(c => !(isNode(c) && /^blank-\d+$/.test(keyOf(c)))).map(c => (isGround(c) ? skeleton(controlIn(c)) : skeleton(c)))
   // Figures that move with the clock between two drawings (a call running for 3 s) are data, not the finish.
   if (typeof n === 'string') return n.replace(/\d+/g, '#')
   if (!isNode(n)) return n
@@ -115,16 +127,37 @@ async function underway($: Engine, w: ReturnType<typeof scene>): Promise<void> {
 }
 
 describe('the setting', () => {
-  test('Sentinel Glass by default, for a value it does not know, and where none was ever saved; the others kept as chosen', () => {
-    expect(defaultSettings().ui.desktopTheme).toBe('glass')
-    expect(normalizeSettings({}).ui.desktopTheme).toBe('glass')
-    expect(normalizeSettings({ ui: { hud: 'band' } }).ui.desktopTheme).toBe('glass')
-    expect(normalizeSettings({ ui: { desktopTheme: 'neon' } }).ui.desktopTheme).toBe('glass')
-    expect(normalizeSettings({ ui: { desktopTheme: 7 } }).ui.desktopTheme).toBe('glass')
+  test('Obsidian Glass by default, for a value it does not know, and where none was ever saved; the others kept as chosen, Sentinel Glass too', () => {
+    expect(DEFAULT_FINISH).toBe('obsidian')
+    expect(defaultSettings().ui.desktopTheme).toBe('obsidian')
+    expect(normalizeSettings({}).ui.desktopTheme).toBe('obsidian')
+    expect(normalizeSettings({ ui: { hud: 'band' } }).ui.desktopTheme).toBe('obsidian')
+    expect(normalizeSettings({ ui: { desktopTheme: 'neon' } }).ui.desktopTheme).toBe('obsidian')
+    expect(normalizeSettings({ ui: { desktopTheme: 7 } }).ui.desktopTheme).toBe('obsidian')
     for (const id of IDS) expect(normalizeSettings({ ui: { desktopTheme: id } }).ui.desktopTheme).toBe(id)
-    expect(finishOf(undefined)).toBe('glass')
+    expect(finishOf(undefined)).toBe('obsidian')
     expect(finishOf('darkFrost')).toBe('darkFrost')
-    expect(FINISHES.map(f => f.label)).toEqual(['Sentinel Glass', 'Obsidian Glass', 'Frosted Glass', 'Graphite', 'Dark Frosted Glass'])
+    expect(finishOf('glass')).toBe('glass')
+    // The default is offered first.
+    expect(FINISHES.map(f => f.label)).toEqual(['Obsidian Glass', 'Sentinel Glass', 'Frosted Glass', 'Graphite', 'Dark Frosted Glass'])
+  })
+
+  test('an install that never chose moves to Obsidian Glass once: 2.1.0 stored Sentinel Glass as its default; a finish chosen stays; nothing is announced', () => {
+    const at2_1_0 = (theme: string) => {
+      const raw = { ...defaultSettings(), defaults: 4, ui: { ...defaultSettings().ui, desktopTheme: theme } }
+      return bringForward(normalizeSettings(raw), raw)
+    }
+    const moved = at2_1_0('glass')
+    expect(moved.settings.ui.desktopTheme).toBe('obsidian')
+    expect(moved.settings.defaults).toBe(5)
+    expect(moved.steps.find(s => s.id === 'obsidian-default')).toMatchObject({ hasChanged: true, announce: null })
+    for (const id of ['frosted', 'graphite', 'darkFrost', 'obsidian'] as const) expect(at2_1_0(id).settings.ui.desktopTheme, id).toBe(id)
+    // From now on a stored Sentinel Glass was chosen: it is kept, and nothing runs again.
+    const chosen = normalizeSettings({ ...defaultSettings(), ui: { ...defaultSettings().ui, desktopTheme: 'glass' } })
+    expect(bringForward(chosen, chosen)).toMatchObject({ steps: [], settings: { ui: { desktopTheme: 'glass' } } })
+    // A store from before 2.1 holds no theme: it reads as the default already, and only the rest of its own steps run.
+    const old = { profile: 'classic', defaults: 3, ui: { hud: 'band' } }
+    expect(bringForward(normalizeSettings(old), old).settings.ui.desktopTheme).toBe('obsidian')
   })
 
   test('outside every profile: applying one keeps the finish, and a finish is no change to a profile', () => {
@@ -176,7 +209,7 @@ describe('in the runtime', () => {
 describe('every page in every finish', () => {
   test('Settings → Display offers it on Claude Desktop only; choosing one draws the page again at once, and Sentinel Glass again is the page as it was', { timeoutMs: 40_000 }, async ($, on) => {
     if (!drawsGlass) return
-    const w = scene(on)
+    const w = scene(on, s => void (s.ui.desktopTheme = 'glass'))
     await underway($, w)
     const ui = await mount($, 'desktop', 120)
     await go(ui, w, 'settings', 'display')
@@ -185,7 +218,9 @@ describe('every page in every finish', () => {
     await ui.select({ key: 'ui-theme', value: 'obsidian' })
     await w.clock.advance(300)
     const dark = await ui.drawn()
-    expect(sources(dark).some(s => s.includes('from currentColor'))).toBe(false)
+    // Every drawing in the finish's own colors, but the grounds of the app's own controls, which follow the app's words.
+    expect(sources(dark).some(s => s.includes('from currentColor') && !isControlGround(s))).toBe(false)
+    expect(sources(dark).some(isControlGround)).toBe(true)
     expect(all(dark, 'Text').every(t => typeof t.props?.color === 'string' && t.props.color !== '')).toBe(true)
     expect(JSON.stringify(dark)).toContain(PALETTES.obsidian.ink)
     await ui.select({ key: 'ui-theme', value: 'glass' })
@@ -243,12 +278,13 @@ describe('every page in every finish', () => {
           const tree = await pane.drawn()
           drawn[id][`${p.tab}/${p.view}@${columns}`] = JSON.stringify(skeleton(tree))
           icons[id][`${p.tab}/${p.view}@${columns}`] = iconsOf(tree)
-          // A native control is drawn by the app in its own theme: under another finish it stands on the app's own surface.
+          // A native control is drawn by the app in its own theme: under another finish it stands on a ground of its own, worked
+          // out from the app's words.
           for (const c of natives(tree)) expect(c.isGrounded, `${id} ${p.tab}/${p.view} ${c.key}`).toBe(id !== 'glass')
           met[id] += natives(tree).length
           if (id !== 'glass') {
-            // Every color is the finish's own: nothing worked out from the text's, every text in a color it names.
-            expect(sources(tree).filter(s => s.includes('currentColor')), `${id} ${p.tab}/${p.view}`).toEqual([])
+            // Every color is the finish's own: nothing worked out from the text's but those grounds, every text in a color it names.
+            expect(sources(tree).filter(s => s.includes('currentColor') && !isControlGround(s)), `${id} ${p.tab}/${p.view}`).toEqual([])
             expect(all(tree, 'Text').filter(t => typeof t.props?.color !== 'string').length, `${id} ${p.tab}/${p.view}`).toBe(0)
           }
         }
@@ -281,7 +317,7 @@ describe('every page in every finish', () => {
         await w.clock.advance(300)
         const tree = await bar.drawn()
         per.push(JSON.stringify(skeleton(tree)))
-        const glass = sources(tree).some(s => s.includes('from currentColor'))
+        const glass = sources(tree).some(s => s.includes('from currentColor') && !isControlGround(s))
         expect(glass, `${id} at ${columns}`).toBe(id === 'glass')
         // A reading's card is lifted by the app onto a ground of its own, in its theme: its words keep the app's colors.
         const cards = all(tree, 'Box').filter(b => b.props?.display === 'none' && b.props?.position === 'absolute')
@@ -343,7 +379,8 @@ describe('the palettes', () => {
       expect(row.alignSelf, kind).toBe('center')
       expect(groundOf(kind, 'k', true, 'flex-start').alignSelf, kind).toBe('center')
       expect(groundOf(kind, 'k', false, 'center').alignSelf, kind).toBeUndefined()
-      expect(row.backgroundColor).toBe(HOST_SURFACE)
+      // No flat square of the app's surface: the drawing inside it is the ground, its hairline inside the place.
+      expect(row.backgroundColor).toBeUndefined()
       expect(row.borderStyle, 'a border would make it larger').toBeUndefined()
       expect(row.key).toBe('k-ground')
     }
@@ -352,6 +389,34 @@ describe('the palettes', () => {
     expect(groundOf('line', 'k', false, undefined).alignSelf).toBeUndefined()
     expect(groundOf('lines', 'k', false, undefined).alignSelf).toBeUndefined()
     expect(groundOf('line', 'k', true, undefined).minWidth).toBe(0)
+  })
+
+  test('the ground of the app’s own controls: rounded as they are, in the finish’s hue, dark under the app’s light words and light under its dark ones', () => {
+    // The app's words are near white under its dark theme (l = 1) and near black under its light one (l = 0): the ground's
+    // lightness, read at either end, keeps them at 4.5:1 and more; the finish's own theme gets the finish's own field.
+    const at = (source: string, l: number): { light: number; alpha: number } => {
+      const m = /fill="oklch\(from currentColor (?:calc\(([-.\d]+) \+ ([-.\d]+)\*l\)|([-.\d]+)) [-.\d]+ \d+\/(?:calc\(([-.\d]+) \+ ([-.\d]+)\*l\)|([-.\d]+))\)"/.exec(source)
+      expect(m, source).not.toBeNull()
+      const value = (a?: string, b?: string, c?: string) => (c !== undefined ? Number(c) : Number(a) + Number(b) * l)
+      return { light: value(m![1], m![2], m![3]), alpha: value(m![4], m![5], m![6]) }
+    }
+    for (const id of IDS.filter(x => x !== 'glass')) {
+      setFinish(id)
+      const source = draw.controlGround()
+      expect(isControlGround(source), id).toBe(true)
+      expect(source, id).toContain(` ${PALETTES[id as Exclude<FinishId, 'glass'>].field.h}/`)
+      const night = at(source, 1)
+      const day = at(source, 0)
+      expect(night.light, `${id} under the app's dark theme`).toBeLessThanOrEqual(0.32)
+      expect(day.light, `${id} under the app's light theme`).toBeGreaterThanOrEqual(0.95)
+      // See-through only as far as the words keep their ground: the finish's own theme may let its glass show through.
+      const own = PALETTES[id as Exclude<FinishId, 'glass'>].isLight ? day : night
+      const other = PALETTES[id as Exclude<FinishId, 'glass'>].isLight ? night : day
+      expect(own.alpha, id).toBeGreaterThanOrEqual(0.6)
+      expect(other.alpha, `${id}: the other theme's words need a near solid ground`).toBeGreaterThanOrEqual(0.9)
+    }
+    setFinish('glass')
+    expect(draw.controlGround()).toBe('')
   })
 
   test('text keeps its contrast on the finish’s own glass: 4.5:1 and more for words, 3:1 for the secondary', () => {
